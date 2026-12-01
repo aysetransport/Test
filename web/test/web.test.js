@@ -1933,7 +1933,7 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
   await k.context().close(); await a.context().close(); await cloud.schliessen();
 });
 
-test('Tourenplanung: unbekannter Name legt niemanden an, sondern fragt „Meintest du …?“', async () => {
+test('Tourenplanung: unbekannter Name wird eingetragen (niemand angelegt), mit Hinweis und „Meintest du …?“', async () => {
   const s = await geraet(null, { bereich: 'touren' });
   const tid = await s.evaluate(() => {
     FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 100', status: 'AKTIV' });
@@ -1945,8 +1945,17 @@ test('Tourenplanung: unbekannter Name legt niemanden an, sondern fragt „Meinte
   await s.locator('#dialog h2', { hasText: '„Fatik“ gibt es nicht im Personal' }).waitFor();
   assert.deepEqual(await s.locator('[data-meintest]').allTextContents().then(l => l.map(x => x.split(' ').slice(0, 2).join(' '))), ['Fatih Akyüz']);
   assert.equal(await s.evaluate(() => alle('mitarbeiter').length), 2, 'niemand angelegt');
+  assert.equal(await s.evaluate(id => S.touren[id].fahrerId, tid), 'name:Fatik', 'trotzdem eingetragen');
   await s.locator('[data-meintest]').click();
   assert.equal(await s.evaluate(id => maName(S.touren[id].fahrerId), tid), 'Fatih Akyüz');
+  // Völlig Unbekanntes: eingetragen, nur Hinweis (Meldung + an der Tour), kein Dialog
+  const bf = s.locator(`[data-tour-zeile="${tid}"] [data-feld="beifahrer"]`).first();
+  await bf.fill('Zoltan, Neu'); await bf.press('Tab');
+  await s.locator('#toast', { hasText: '„Zoltan Neu“ ist nicht im Personal' }).waitFor();
+  assert.equal(await s.evaluate(id => S.touren[id].beifahrerIds, tid), 'name:Zoltan Neu');
+  await s.locator(`[data-tour-zeile="${tid}"]`).getByText('„Zoltan Neu“ nicht im Personal').waitFor();
+  assert.equal(await s.locator(`[data-tour-zeile="${tid}"] [data-feld="beifahrer"]`).first().inputValue(), 'Zoltan Neu');
+  assert.equal(await s.evaluate(() => alle('mitarbeiter').length), 2, 'niemand angelegt');
   // Nur der Nachname reicht als Vorschlag; völlig Unbekanntes: nur Hinweis
   assert.deepEqual(await s.evaluate(() => aehnlicheMitarbeiter('eybilen').map(m => m.name)), ['Mehmet Eybilen']);
   assert.deepEqual(await s.evaluate(() => aehnlicheMitarbeiter('Zoltan').length), 0);
