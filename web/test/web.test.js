@@ -939,7 +939,8 @@ test('Tourenplanung im CRM: Tagesplan, Hinweise, Auffüllen, Personal, Rechnung,
   // Personal: Mitarbeiter mit Abwesenheit und Auswertung
   await s.evaluate(() => { bereichWechseln('personal'); gehe('#/mitarbeiter/' + maZumNamen('Ali Demir').id); });
   await s.locator('#detail h2', { hasText: 'Ali Demir' }).waitFor();
-  assert.ok((await s.locator('#detail').textContent()).includes('Möbel Krause (2)'));
+  // Auswertung zählt standardmäßig nur den laufenden Monat: am Monatsersten liegt die Tour von gestern davor
+  assert.ok((await s.locator('#detail').textContent()).includes(`Möbel Krause (${gestern.slice(0, 7) === tag.slice(0, 7) ? 2 : 1})`));
   await s.locator('[data-ma=abwesenheit]').first().click();
   await s.locator('#abwesenheit-form [name=von]').fill(tag); await s.locator('#abwesenheit-form [name=bis]').fill(tag);
   await s.locator('#abw-hinweis', { hasText: 'Tour(en) eingeplant' }).waitFor();
@@ -1774,6 +1775,7 @@ test('Bestehende Rechnungen korrigieren: Zahlung zurücknehmen, Korrekturrechnun
   const kid = await s.evaluate(() => location.hash.split('/').pop());
   const entwurf = await s.evaluate(([k, r]) => ({ von: S.belege[k].korrekturVon === r, pos: S.belege[k].positionen === S.belege[r].positionen, bnr: S.belege[k].bestellnummer, alt: S.belege[r].status, nr: S.belege[k].nummer !== S.belege[r].nummer }), [kid, ids.r2]);
   assert.deepEqual(entwurf, { von: true, pos: true, bnr: 'B-77', alt: 'TEILBEZAHLT', nr: true }, 'alte Rechnung gilt weiter, solange die Korrektur Entwurf ist');
+  await s.waitForFunction(k => $('#detail').dataset.id === 'beleg' + k, kid); // hashchange zeichnet erst danach: sonst landet die Eingabe im alten Formular
   await s.locator('#beleg-form [name="einzel"]').first().fill('200,00');
   await s.locator('#beleg-speichern').click();
   await s.waitForFunction(k => positionen(S.belege[k])[0].einzelCent === 20000, kid); // erst gespeichert, dann festschreiben (auf langsamen Rechnern sonst alter Preis)
