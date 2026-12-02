@@ -1962,6 +1962,27 @@ test('Tourenplanung: unbekannter Name wird eingetragen (niemand angelegt), mit H
   await s.close();
 });
 
+test('Fehlersuche: freie Namen werden beim Anlegen des Mitarbeiters aufgelöst und beim Übernehmen behalten; Storno im Buchhaltungs-CSV ergibt 0', async () => {
+  const s = await geraet(null, { bereich: 'touren' });
+  const r = await s.evaluate(() => {
+    FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 100', status: 'AKTIV' });
+    const heut = heute(), gestern = plusTage(heut, -1);
+    const t1 = TourAktionen.neu(gestern, { kennzeichen: 'RS-AT 100', auftraggeber: 'X', fahrerId: 'name:Zoltan Neu', beifahrerIds: 'name:Max Muster' });
+    TourAktionen.uebernehmen(gestern, heut, true);
+    const kopiert = [tourenAm(heut)[0].fahrerId, tourenAm(heut)[0].beifahrerIds];
+    const id = PersonalAktionen.speichern({ name: 'Neu Zoltan', rolle: 'FAHRER' }); // gleicher Name, andere Reihenfolge
+    return { kopiert, gestern: S.touren[t1].fahrerId === id, heute: tourenAm(heut)[0].fahrerId === id, bf: tourenAm(heut)[0].beifahrerIds };
+  });
+  assert.deepEqual(r, { kopiert: ['name:Zoltan Neu', 'name:Max Muster'], gestern: true, heute: true, bf: 'name:Max Muster' });
+  const csv = await s.evaluate(() => {
+    const f = Aktionen.firmaSpeichern({ name: 'Krause', status: 'AKTIV' }), id = BelegAktionen.neu('RECHNUNG', f);
+    merke('belege', { ...S.belege[id], positionen: JSON.stringify([{ bez: 'Fahrt', menge: 1, einzelCent: 10000 }]), status: 'STORNIERT', geaendertAm: jetztIso() });
+    return buchhaltungCsv('2000-01-01', '2100-01-01').split('\r\n').slice(1).filter(Boolean).map(z => z.split(';')[5]);
+  });
+  assert.deepEqual(csv, ['100,00', '-100,00'], 'Original und Gegenbuchung');
+  await s.close();
+});
+
 test('Rollkarte (PDF) → Tour mit Stoppliste: Vorschau, Korrektur, Übernahme', async () => {
   // Rollkarte wie vom Auftraggeber (Tabelle mit Kopfzeile, zweizeilige Adressen, Zeitfenster mit Ankunft, Routenzeile)
   const p = await (await browser.newContext()).newPage();
