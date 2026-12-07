@@ -1412,6 +1412,10 @@ test('Runde 4: Aufgaben, Kalender, Zeiterfassung mit ArbZG, Entwürfe, Excel, Fa
       verstoss: Object.values(lenkzeitPruefung(tachotageVon(m.id))).flat().map(x => x[1]) }; });
   assert.deepEqual([t.nr, t.quelle, t.beginn, t.ende, t.lenk, t.alias, t.km], ['DF000099', 'TACHO', '06:00', '14:20', 480, 'RS-AT 100', 1300]);
   assert.ok(t.verstoss.some(x => x.includes('über 4,5 h gelenkt')), t.verstoss);
+  // Tagesbeginn wird vom Vortag übernommen; Zeit ohne gesteckte Karte zählt nicht als Arbeit
+  const k2 = fahrerkarte({ tage: [{ datum: '2026-11-10', wechsel: [[0, 'RUHE'], [1380, 'ARBEIT']] }, { datum: '2026-11-11', wechsel: [[120, 'RUHE'], [360, 'LENKEN'], [420, 'LENKEN', true], [600, 'RUHE']] }] });
+  const d2 = await s.evaluate(b => tachoLesen(new Uint8Array(b).buffer).tage.map(t => { const x = tachoTag(t); return [x.ARBEIT, x.LENKEN, x.RUHE]; }), [...k2]);
+  assert.deepEqual(d2, [[60, 0, 1380], [120, 60, 1260]], 'Nachtarbeit läuft über Mitternacht, Zeit ohne Karte ist Ruhe');
   // Fahrer-Modus: Stempeluhr und Abliefern mit Unterschrift
   await s.evaluate(id => { S.einstellungen.ichId = id; bereichWechseln('fahrer'); }, ids.a);
   await s.locator('[data-stempel=start]').click();

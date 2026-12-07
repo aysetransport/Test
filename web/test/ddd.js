@@ -9,7 +9,7 @@ function fahrerkarte({ kartenNr = 'DF000012345670', nachname = 'Demir', vorname 
     text(nachname, 36), text(vorname, 36), Buffer.from([0x19, 0x85, 0x03, 0x14]), Buffer.from('de')]);
   const ARTEN = { RUHE: 0, BEREIT: 1, ARBEIT: 2, LENKEN: 3 };
   let vorher = 0; const recs = tage.map(t => {
-    const w = Buffer.alloc(t.wechsel.length * 2); t.wechsel.forEach(([min, art], i) => w.writeUInt16BE((ARTEN[art] << 11) | min, i * 2));
+    const w = Buffer.alloc(t.wechsel.length * 2); t.wechsel.forEach(([min, art, ohneKarte], i) => w.writeUInt16BE((ARTEN[art] << 11) | (ohneKarte ? 0x2000 : 0) | min, i * 2));
     const kopf = Buffer.alloc(12); const laenge = 12 + w.length; kopf.writeUInt16BE(vorher, 0); kopf.writeUInt16BE(laenge, 2); zeit(t.datum + 'T00:00:00Z').copy(kopf, 4); kopf.writeUInt16BE(0x0001, 8); kopf.writeUInt16BE(t.km || 0, 10);
     vorher = laenge; return Buffer.concat([kopf, w]);
   });
