@@ -1418,6 +1418,9 @@ test('Runde 4: Aufgaben, Kalender, Zeiterfassung mit ArbZG, Entwürfe, Excel, Fa
   const k2 = fahrerkarte({ tage: [{ datum: '2026-11-10', wechsel: [[0, 'RUHE'], [1380, 'ARBEIT']] }, { datum: '2026-11-11', wechsel: [[120, 'RUHE'], [360, 'LENKEN'], [420, 'LENKEN', true], [600, 'RUHE']] }] });
   const d2 = await s.evaluate(b => tachoLesen(new Uint8Array(b).buffer).tage.map(t => { const x = tachoTag(t); return [x.ARBEIT, x.LENKEN, x.RUHE]; }), [...k2]);
   assert.deepEqual(d2, [[60, 0, 1380], [120, 60, 1260]], 'Nachtarbeit läuft über Mitternacht, Zeit ohne Karte ist Ruhe');
+  // Gen2-Karte mit zwei Tätigkeitsspeichern: spätere Tage (Gen1-Fahrtenschreiber) stehen nur im Gen1-Teil
+  const k3 = fahrerkarte({ tage: [{ datum: '2026-11-10', wechsel: [[0, 'RUHE'], [300, 'LENKEN'], [600, 'RUHE']] }, { datum: '2026-12-07', wechsel: [[0, 'RUHE'], [360, 'ARBEIT'], [700, 'RUHE']] }], tage2: [{ datum: '2026-11-09', wechsel: [[0, 'RUHE'], [300, 'LENKEN'], [600, 'RUHE']] }, { datum: '2026-11-10', wechsel: [[0, 'RUHE'], [300, 'LENKEN'], [600, 'RUHE']] }] });
+  assert.deepEqual(await s.evaluate(b => tachoLesen(new Uint8Array(b).buffer).tage.map(t => t.datum), [...k3]), ['2026-11-09', '2026-11-10', '2026-12-07'], 'beide Speicher werden gelesen');
   // Fahrer-Modus: Stempeluhr und Abliefern mit Unterschrift
   await s.evaluate(id => { S.einstellungen.ichId = id; bereichWechseln('fahrer'); }, ids.a);
   await s.locator('[data-stempel=start]').click();
