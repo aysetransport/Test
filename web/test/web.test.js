@@ -3590,3 +3590,17 @@ test('Runde 4: Wiederholaufgaben, Beleg kopieren, Verzugszinsen, Rechner, Warnno
   assert.equal(await s.evaluate(() => alle('aufgabenIntern').filter(a => a.prioritaet === 'HOCH' && /^Unfall RS-AT 9/.test(a.titel)).length), 1);
   await s.close();
 });
+
+test('Neue Oberfläche: Neuzeichnen im Hintergrund lässt Liste und Detail nicht neu einblenden', async () => {
+  const s = await geraet(null, { reducedMotion: 'no-preference' });
+  const laufend = await s.evaluate(async () => {
+    S.einstellungen.oberflaeche = 'neu'; oberflaecheSetzen(); bereichWechseln('uebersicht');
+    await new Promise(r => setTimeout(r, 1000)); // Einblenden beim Bereichswechsel ist vorbei
+    zeichneImHintergrund(); // wie nach dem Abgleich
+    await new Promise(r => requestAnimationFrame(() => r())); // CSS-Animationen entstehen erst mit dem nächsten Bild
+    if (!document.querySelector('#liste :is(.kachel,.kennzahl,.karte), #liste .tabelle tbody tr')) return -1; // ohne Karten prüft der Test nichts
+    return document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#liste,#detail')).length;
+  });
+  assert.equal(laufend, 0);
+  await s.close();
+});
