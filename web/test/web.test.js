@@ -3446,3 +3446,66 @@ test('Zahlungsvorschlag, Firmen nach Umsatz, Konto in Zeiten und Lohnbüro-Expor
   assert.ok(csv.split('\r\n')[0].includes('Überstundenkonto bis Vormonat;Tage Verpflegungspauschale'));
   await s.close();
 });
+
+test('Lager: einlagern mit Platz und Foto, Stellplätze, Suche, Etikett, Auslagern mit Tour, Lagergeld abrechnen, Abgleich mit der Cloud', async () => {
+  const cloud = await starteCloud();
+  const s = await geraet(cloud.url, { bereich: 'lager' });
+  await melde(s, PIN, true); await aktuell(s);
+  const fa = await s.evaluate(() => { const id = uuid(); merke('auftraggeber', { id, name: 'Möbel Krause', geaendertAm: jetztIso() }); S.einstellungen.lagerPlaetze = 'A1-A3, Halle'; nachAenderung(); return id; });
+  await s.locator('[data-lager-neu]').click();
+  await s.locator('#lager-form [name=artikel]').fill('Sofa grau');
+  await s.locator('#lager-form [name=firmaId]').selectOption(fa);
+  await s.locator('#lager-form [name=kunde]').fill('Frau Müller');
+  await s.locator('#lager-form [name=platz]').fill('A2');
+  await s.locator('#lager-form [name=volumen]').fill('2,5');
+  await s.locator('#lager-form [name=eingang]').fill('2026-10-01');
+  await s.locator('#lager-form [name=satz]').fill('60');
+  await s.locator('#lager-foto').setInputFiles({ name: 'sofa.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await s.locator('#lager-form .knopf.voll').click();
+  await s.locator('#toast', { hasText: 'Eingelagert' }).waitFor();
+  const x = await s.evaluate(() => Object.values(S.lager)[0]);
+  assert.deepEqual([x.platz, x.volumenL, x.satzCent, x.firmaId === fa], ['A2', 2500, 6000, true]);
+  assert.equal(await s.evaluate(i => anlagenVon(i).length, x.id), 1);
+  // zweite Einlagerung auf belegtem Platz → Warnung, beim zweiten Speichern trotzdem
+  await s.locator('[data-lager-neu]').click();
+  await s.locator('#lager-form [name=artikel]').fill('Tisch');
+  await s.locator('#lager-form [name=platz]').fill('A2');
+  await s.locator('#lager-form .knopf.voll').click();
+  await s.locator('#toast', { hasText: 'gibt es schon' }).waitFor();
+  await s.locator('#lager-form [name=platz]').fill('Halle');
+  await s.locator('#lager-form .knopf.voll').click();
+  await s.locator('#lager-tabelle tr[data-lager]').nth(1).waitFor();
+  // Suche und Stellplätze
+  await s.locator('#lager-suche').fill('müller');
+  assert.equal(await s.locator('#lager-tabelle tr[data-lager]:not([hidden])').count(), 1);
+  await s.locator('[data-lager-ansicht="PLAETZE"]').click();
+  assert.deepEqual(await s.locator('.lager-platz.belegt b').allTextContents(), ['A2', 'Halle']);
+  assert.equal(await s.locator('.lager-platz:not(.belegt)').count(), 2);
+  // Etikett mit QR, Aufruf über den Code
+  await s.evaluate(() => { window.__druck = ''; window.druckeHtml = h => { window.__druck = h; }; });
+  await s.locator('[data-lager-platz="A2"]').click();
+  await s.locator('#lager-etikett').click();
+  assert.ok((await s.evaluate(() => window.__druck)).includes('<path') && (await s.evaluate(() => window.__druck)).includes('Sofa grau'));
+  await s.evaluate(() => document.querySelector('#dialog').close());
+  await s.evaluate(i => { location.hash = '#/lager/' + i; }, x.id);
+  await s.locator('#lager-form [name=artikel]').waitFor();
+  assert.equal(await s.locator('#lager-form [name=artikel]').inputValue(), 'Sofa grau');
+  // Lagergeld Oktober: 31 Tage × 60 €/30 = 62 €; zweimal abrechnen zählt nicht doppelt
+  const ids = await s.evaluate(() => { document.querySelector('#dialog').close(); return lagergeldAbrechnen('2026-10'); });
+  assert.equal(ids.length, 1);
+  assert.equal(await s.evaluate(i => belegSummen(S.belege[i]).netto, ids[0]), 6200);
+  assert.equal(await s.evaluate(() => lagergeldAbrechnen('2026-10').length), 0);
+  // Auslagern mit Tour
+  await s.evaluate(i => lagerDialog(S.lager[i]), x.id);
+  await s.locator('#lager-aus').click();
+  await s.locator('#auslagern-form .knopf.voll').click();
+  const aus = await s.evaluate(i => { const y = S.lager[i]; return [y.status, y.ausgang === heute(), S.touren[y.tourId] && S.touren[y.tourId].kundeName]; }, x.id);
+  assert.deepEqual(aus, ['AUSGELAGERT', true, 'Frau Müller']);
+  // Cloud: zweites Gerät bekommt das Lager
+  await abgleich(s);
+  const b = await geraet(cloud.url, { bereich: 'lager' });
+  await melde(b); await aktuell(b);
+  assert.equal(await b.evaluate(() => alle('lager').length), 2);
+  assert.equal(await b.evaluate(i => S.lager[i].status, x.id), 'AUSGELAGERT');
+  await s.close(); await b.close(); await cloud.schliessen();
+});

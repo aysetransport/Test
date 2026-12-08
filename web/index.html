@@ -599,6 +599,9 @@ pre.vorschau{white-space:pre-wrap;font:inherit;background:var(--flaeche2);paddin
 .kal-zelle{background:var(--flaeche);border-radius:14px;min-height:100px;padding:6px;cursor:pointer;overflow:hidden;min-width:0;border:0;text-align:left}
 .kal-gitter.woche .kal-zelle{min-height:260px}
 @media (max-width:600px){#zeiten-uebersicht .konto{display:none}}
+.lager-plaetze{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:8px 0}
+.lager-platz{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px;border-radius:12px;border:1px solid var(--linie);background:var(--flaeche);color:var(--text);text-align:left;cursor:pointer;min-height:64px}
+.lager-platz span{font-size:12px;color:var(--leise);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.lager-platz.belegt{background:color-mix(in srgb,var(--primaer) 12%,var(--flaeche));border-color:color-mix(in srgb,var(--primaer) 40%,transparent)}
 .kal-zelle.fremd{background:transparent;box-shadow:inset 0 0 0 1px var(--linie)}.kal-zelle.fremd .kal-kopf b{color:var(--leise);font-weight:500}.kal-zelle.we{background:color-mix(in srgb,var(--flaeche) 70%,var(--bg))}
 .kal-zelle.heute .kal-kopf b{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:999px;background:var(--primaer);color:#fff}
 .kal-zelle:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--primaer) 35%,transparent)}
@@ -1362,7 +1365,7 @@ function loskoppeln(ziel = location.hash) {
   return true;
 }
 const CRM_TABELLEN = ['adressen', 'ansprechpartner', 'preise', 'aktivitaeten', 'aufgaben', 'dokumente', 'chancen', 'belege', 'fahrzeuge', 'fahrzeugeintraege',
-  'mitarbeiter', 'personaleintraege', 'abwesenheiten', 'einsatzarten', 'touren', 'zeiten', 'aufgabenIntern', 'tachotage', 'stopps', 'eingangsrechnungen'];
+  'mitarbeiter', 'personaleintraege', 'abwesenheiten', 'einsatzarten', 'touren', 'zeiten', 'aufgabenIntern', 'tachotage', 'stopps', 'eingangsrechnungen', 'lager'];
 /** Leerer Datenstand (alle Tabellen leer, Grundeinstellungen). */
 const LEER = () => ({ faelle: {}, verlauf: {}, anlagen: {}, auftraggeber: {}, ...Object.fromEntries(CRM_TABELLEN.map(t => [t, {}])), seit: 0, kennung: '', apiUrl: '', nurLokal: false,
   einstellungen: { firma: '', bearbeiter: '', funktion: '', wiedervorlageTage: 7 } });
@@ -1815,6 +1818,7 @@ async function abgleich() {
     // Jeder Aufruf beim Cloud-Skript kostet Sekunden – die Version genügt einmal pro Stunde.
     if (!(SYNC.versionOk && SYNC.versionOk.url === apiUrl() && Date.now() - SYNC.versionOk.zeit < 3600000)) {
       const st = await api('status');
+      try { localStorage.setItem('crm-cloud-api', String(st.api)); } catch {}
       if (!(st.api >= CLOUD_API)) { SYNC.versionOk = null; throw new Error(VERALTET); }
       SYNC.versionOk = { url: apiUrl(), zeit: Date.now() };
     }
@@ -2250,9 +2254,9 @@ function formularFeld(e, [name, label, art = ''], liste = '') {
 /** Bereiche der App: Name, Symbol. Am PC als Leiste links, am Handy unten (vier frei wählbar + „Mehr“). */
 const BEREICHE = { uebersicht: ['Übersicht', '🏠', 'Heute'], fahrer: ['Meine Touren', '🧭', 'Heute'], kalender: ['Kalender', '📆', 'Heute'], termine: ['Termine', '📅', 'Heute'], aufgaben: ['Aufgaben', '✅', 'Heute'],
   touren: ['Touren', '🚚', 'Disposition'], personal: ['Personal', '👥', 'Disposition'], zeiten: ['Zeiten', '⏱', 'Disposition'], fuhrpark: ['Fuhrpark', '🚐', 'Disposition'],
-  firmen: ['Firmen', '🏢', 'Kunden'], faelle: ['Schäden', '⚠', 'Kunden'], postfach: ['Postfach', '✉', 'Kunden'], finanzen: ['Finanzen', '€', 'Kunden'], auswertung: ['Statistik', '📊', 'Auswertung'] };
+  lager: ['Lager', '📦', 'Disposition'], firmen: ['Firmen', '🏢', 'Kunden'], faelle: ['Schäden', '⚠', 'Kunden'], postfach: ['Postfach', '✉', 'Kunden'], finanzen: ['Finanzen', '€', 'Kunden'], auswertung: ['Statistik', '📊', 'Auswertung'] };
 /** Bereiche über die ganze Breite (ohne Detail-Spalte). */
-const BREIT = new Set(['touren', 'auswertung', 'uebersicht', 'kalender', 'zeiten', 'fahrer']);
+const BREIT = new Set(['touren', 'auswertung', 'uebersicht', 'kalender', 'zeiten', 'fahrer', 'lager']);
 const NAV_UNTEN_VORGABE = ['uebersicht', 'touren', 'kalender', 'faelle'];
 /** Bereiche der Tab-Leiste am Handy (je Rolle bzw. Einstellung). */
 const navUnten = () => { if (rolle() === 'FAHRER') return ['fahrer', 'zeiten', 'aufgaben', 'kalender'];
@@ -2528,6 +2532,7 @@ function globaleSuche(text) {
     ...gruppe('Ansprechpartner', alle('ansprechpartner').filter(k => p(k.name, k.email, k.telefon)).map(k => ({ ziel: '#/firma/' + k.firmaId, bereich: 'firmen', text: k.name, unter: (S.auftraggeber[k.firmaId] || {}).name || '' }))),
     ...gruppe('Schadensfälle', filtereUndSortiere(faelle(), 'ALLE', s).map(f => ({ ziel: '#/fall/' + f.id, bereich: 'faelle', text: `${f.fallnummer} · ${anzeigeName(f)}`, unter: status(f).label }))),
     ...gruppe('Personal', mitarbeiterListe().filter(m => p(m.name, m.telefon, m.personalnummer)).map(m => ({ ziel: '#/mitarbeiter/' + m.id, bereich: 'personal', text: m.name, unter: heuteStatus(m).text }))),
+    ...gruppe('Lager', alle('lager').filter(x => p(x.artikel, x.kunde, x.platz, (S.auftraggeber[x.firmaId] || {}).name)).map(x => ({ befehl: () => { bereichWechseln('lager'); lagerDialog(x); }, text: `${x.artikel} · ${x.kunde || ''}`, unter: `${x.platz || 'ohne Platz'} · ${LAGER_STATUS[x.status] || ''}` }))),
     ...gruppe('Fahrzeuge', fahrzeugListe().filter(z => p(z.kennzeichen, z.bezeichnung, z.marke, z.modell, z.fin)).map(z => ({ ziel: '#/fahrzeug/' + z.id, bereich: 'fuhrpark', text: z.kennzeichen, unter: [z.bezeichnung, fahrzeugStatus(z)[0]].filter(Boolean).join(' · ') }))),
     ...gruppe('Touren', alle('touren').filter(t => p(t.tourNr, t.name, t.kennzeichen, tourAuftraggeberName(t))).sort((a, b) => b.datum.localeCompare(a.datum)).map(t => ({ tourTag: t.datum, text: `${datumText(t.datum)} · ${t.kennzeichen || ''}`, unter: tourText(t) }))),
     ...gruppe('Aufgaben', aufgabenListe().filter(a => p(a.titel, a.text)).map(a => ({ aufgabe: a.id, text: a.titel, unter: [a.erledigt ? 'erledigt' : a.faelligAm ? 'bis ' + datumText(a.faelligAm) : 'offen', maName(a.zustaendigId)].filter(Boolean).join(' · ') }))),
@@ -2670,6 +2675,7 @@ function autoVorschlaege() {
   }
   for (const x of tourenAm(t).filter(x => x.status === 'UNTERWEGS' && x.kennzeichen && !kontrolleHeute(x))) l.push({ art: 'tour', bezugId: x.id, titel: `Ohne Abfahrtskontrolle unterwegs: ${x.kennzeichen}`, datum: t, text: `${maName(x.fahrerId) || 'Fahrer'} hat heute keine Abfahrtskontrolle eingetragen`, tage: 0 });
   for (const m of mitarbeiterListe(true)) { const k = ueberstundenKonto(m); if (k != null && k > 40 * 60) l.push({ art: 'mitarbeiter', bezugId: m.id, titel: `Überstundenkonto hoch: ${m.name}`, datum: t, text: `${stdText(k)} – Freizeitausgleich oder Auszahlung planen`, tage: 0 }); }
+  for (const x of lagerBestand().filter(x => x.eingang && lagerTage(x) > 90)) l.push({ art: x.firmaId ? 'firma' : '', bezugId: x.firmaId || '', titel: `Lange im Lager: ${x.artikel}${x.kunde ? ' (' + x.kunde + ')' : ''}`, datum: plusTage(x.eingang, 90), text: `seit ${lagerTage(x)} Tagen auf Platz ${x.platz || '–'} – Auslieferung oder Lagergeld klären`, tage: tageZwischen(t, plusTage(x.eingang, 90)) });
   for (const z of alle('fahrzeuge')) for (const a of tankAuffaellig(z).filter(a => a.x.datum >= plusTage(t, -30))) l.push({ art: 'fahrzeug', bezugId: z.id, titel: `Hoher Verbrauch: ${z.kennzeichen}`, datum: a.x.datum, text: `${verbrauchText(a.wert)} statt ${verbrauchText(a.schnitt)} – Tankbeleg prüfen`, tage: 0 });
   const ab = plusTage(t, -365), haeufig = (feld, art, name) => {
     const n = {}; for (const f of faelle()) { const d = f.schadensdatum || f.meldedatum; if (f[feld] && d && d >= ab) n[f[feld]] = (n[f[feld]] || 0) + 1; }
@@ -3114,7 +3120,7 @@ function zeichneListe(r = route()) {
     }
     const inhalt = { termine: () => zeichneTermine(), postfach: () => zeichnePostfach(r), finanzen: () => zeichneFinanzen(r), fuhrpark: () => zeichneFuhrpark(r), uebersicht: () => zeichneUebersicht(),
       touren: () => zeichneTouren(), personal: () => zeichnePersonal(r), auswertung: () => zeichneAuswertung(), kalender: () => zeichneKalender(), aufgaben: () => zeichneAufgaben(),
-      zeiten: () => zeichneZeiten(), fahrer: () => zeichneFahrer() }[bereichSichtbar(ANSICHT.bereich) ? ANSICHT.bereich : rolle() === 'FAHRER' ? 'fahrer' : 'uebersicht'];
+      zeiten: () => zeichneZeiten(), fahrer: () => zeichneFahrer(), lager: () => zeichneLager() }[bereichSichtbar(ANSICHT.bereich) ? ANSICHT.bereich : rolle() === 'FAHRER' ? 'fahrer' : 'uebersicht'];
     el.innerHTML = inhalt ? inhalt() : zeichneFirmenliste(r);
     if (ANSICHT.bereich === 'uebersicht') uebersichtAnpassen(el);
     if (fokus) { const s = $('#firmen-suche'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
@@ -3943,6 +3949,7 @@ function zeichneFirma(id) {
     offeneCh.length && ['Offene Chancen', `${offeneCh.length} · ${geld(summe(offeneCh.map(c => c.wertCent)))}`],
     summe(ch.filter(c => c.phase === 'GEWONNEN').map(c => c.wertCent)) && ['Gewonnen', geld(summe(ch.filter(c => c.phase === 'GEWONNEN').map(c => c.wertCent)))],
     ['Letzter Kontakt', letzterKontakt(id) ? datumText(letzterKontakt(id)) : 'noch keiner'],
+    lagerBestand().some(x => x.firmaId === id) && ['Im Lager', (l => `${l.length} Positionen · ${m3(l.reduce((n, x) => n + (x.volumenL || 0), 0))}`)(lagerBestand().filter(x => x.firmaId === id))],
     kundenwerte()[id] && ['Kundenwert (12 Monate)', `${kundenwerte()[id].klasse}-Kunde · ${geld(kundenwerte()[id].umsatz)} netto`]].filter(Boolean);
   el.dataset.id = 'firma' + id;
   const tel = e.telefon && e.telefon.replace(/[^\d+]/g, ''), web = e.website && (/^https?:/i.test(e.website) ? e.website : 'https://' + e.website);
@@ -8827,6 +8834,159 @@ function wochenplanHtml(tag, personal = false) {
     <tr><td class="leise">Abwesend</td>${tage.map(d => `<td class="leise">${esc(mitarbeiterListe(true).filter(m => abwesendAm(m.id, d)).map(m => m.name.split(' ')[0]).join(', '))}</td>`).join('')}</tr></table></div>`;
 }
 
+// ============================== Lager (Einlagerungen) ==============================
+const LAGER_STATUS = { EINGELAGERT: 'eingelagert', AUSGELAGERT: 'ausgelagert' };
+/** Lager braucht das Cloud-Skript ab API 19 – ein älteres würde die Einträge beim Abgleich verwerfen. */
+const lagerMoeglich = () => !mitCloud() || Number(localStorage.getItem('crm-cloud-api') || 0) >= 19;
+const lagerBestand = () => alle('lager').filter(x => x.status !== 'AUSGELAGERT');
+const m3 = l => ((l || 0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' m³';
+/** Tage im Lager (Eingangs- und Ausgangstag zählen). */
+const lagerTage = (x, bis = heute()) => Math.max(1, tageZwischen(x.eingang, x.ausgang && x.ausgang < bis ? x.ausgang : bis) + 1);
+/** Stellplätze aus der Einstellung „A1-A20, B1-B5, Halle“. */
+function lagerPlaetze() {
+  return String(S.einstellungen.lagerPlaetze || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).flatMap(t => {
+    const m = /^([A-Za-zÄÖÜ]*)(\d+)\s*-\s*\1?(\d+)$/.exec(t); if (!m) return [t];
+    const n = []; for (let i = Number(m[2]); i <= Number(m[3]) && n.length < 500; i++) n.push(m[1] + i); return n;
+  });
+}
+const LagerAktionen = {
+  speichern(x) { const d = merke('lager', { status: 'EINGELAGERT', ...x, id: x.id || uuid(), firmaId: x.firmaId || '', geaendertAm: jetztIso() }); nachAenderung(); return d.id; },
+  auslagern(x, datum, tour) {
+    let tourId = '';
+    if (tour) tourId = TourAktionen.speichern({ datum, auftraggeberId: x.firmaId || '', name: `Auslieferung aus Lager: ${x.artikel}`, kundeName: x.kunde || '', notiz: `Lagerplatz ${x.platz || '–'} · ${x.packstuecke || 1} Packstück(e)` });
+    merke('lager', { ...x, status: 'AUSGELAGERT', ausgang: datum, tourId: tourId || x.tourId || '', geaendertAm: jetztIso() }); nachAenderung(); return tourId;
+  },
+  loeschen(x) { for (const a of anlagenVon(x.id)) { entferne('anlagen', a, { fallId: a.fallId }); Dateien.loesche(a.id); } entferne('lager', x, { firmaId: x.firmaId || '', geaendertAm: jetztIso() }); nachAenderung(); },
+};
+/** Lagergeld für einen Zeitraum: Monatssatz taggenau (30 Tage = 1 Monat), ab dem Tag nach „abgerechnet bis“. @return { tage, cent, von, bis } */
+function lagergeld(x, von, bis) {
+  const a = [x.eingang, x.abgerechnetBis ? plusTage(x.abgerechnetBis, 1) : '', von].filter(Boolean).sort().pop(), e = [x.ausgang || '9999-12-31', bis].sort()[0];
+  if (!x.satzCent || !a || e < a) return { tage: 0, cent: 0, von: a, bis: e };
+  const tage = tageZwischen(a, e) + 1; return { tage, cent: Math.round(x.satzCent * tage / 30), von: a, bis: e };
+}
+/** Lagergeld eines Monats je Auftraggeber als Rechnungsentwurf. @return Kennungen der Belege */
+function lagergeldAbrechnen(monat) {
+  const von = monat + '-01', bis = isoTag(new Date(Number(monat.slice(0, 4)), Number(monat.slice(5, 7)), 0)), jeFirma = {};
+  for (const x of alle('lager').filter(x => x.firmaId && S.auftraggeber[x.firmaId])) { const g = lagergeld(x, von, bis); if (g.cent) (jeFirma[x.firmaId] = jeFirma[x.firmaId] || []).push([x, g]); }
+  return Object.entries(jeFirma).map(([fid, l]) => {
+    const id = BelegAktionen.neu('RECHNUNG', fid, { leistungVon: von, leistungBis: bis, notiz: `Lagergeld ${monat}`,
+      positionen: JSON.stringify(l.map(([x, g]) => ({ bez: `Lagerung ${x.artikel}${x.kunde ? ' (' + x.kunde + ')' : ''}, Platz ${x.platz || '–'}, ${datumText(g.von)}–${datumText(g.bis)}`, einheit: 'Tage', menge: g.tage, einzelCent: Math.round(x.satzCent / 30) }))) });
+    for (const [x, g] of l) merke('lager', { ...S.lager[x.id], abgerechnetBis: g.bis, geaendertAm: jetztIso() });
+    return id;
+  });
+}
+function zeichneLager() {
+  if (!lagerMoeglich()) return seitenkopf('Lager') + '<div class="karte block hinweis-box"><b>Cloud-Skript aktualisieren</b><p>Für das Lager braucht die Cloud die neue Fassung des Skripts. Der Hauptadmin kann es unter Einstellungen → Cloud-Skript mit einem Tipp aktualisieren; danach erscheint hier das Lager.</p></div>';
+  const ansicht = ANSICHT.lagerAnsicht || 'BESTAND', t = heute(), mon = t.slice(0, 7), bestand = lagerBestand(), plaetze = lagerPlaetze();
+  const volumen = bestand.reduce((n, x) => n + (x.volumenL || 0), 0), kap = Number(String(S.einstellungen.lagerKapazitaet || '').replace(',', '.')) * 1000;
+  const liste = (ansicht === 'BESTAND' ? bestand : ansicht === 'AUS' ? alle('lager').filter(x => x.status === 'AUSGELAGERT') : alle('lager')).sort((a, b) => String(a.platz || '~').localeCompare(String(b.platz || '~'), 'de', { numeric: true }) || String(a.eingang).localeCompare(String(b.eingang)));
+  const zeile = x => { const tg = lagerTage(x); return `<tr class="klickbar" data-lager="${x.id}"><td><b>${esc(x.platz || '–')}</b></td><td>${esc(x.artikel)}${anlagenVon(x.id).length ? ' 📷' : ''}<br><span class="leise">${esc(x.kunde || '')}</span></td><td>${esc((S.auftraggeber[x.firmaId] || {}).name || '–')}</td>
+    <td class="r">${x.packstuecke || ''}</td><td class="r">${x.volumenL ? m3(x.volumenL) : ''}</td><td>${esc(datumText(x.eingang))}${x.ausgang ? ' – ' + esc(datumText(x.ausgang)) : ''}</td><td class="r" style="${!x.ausgang && tg > 90 ? 'color:var(--rot-t)' : ''}">${tg}</td><td class="r">${x.satzCent ? geld(x.satzCent) : ''}</td></tr>`; };
+  const belegt = new Map(); for (const x of bestand) if (x.platz) belegt.set(x.platz, [...(belegt.get(x.platz) || []), x]);
+  return seitenkopf('Lager', '<button class="knopf voll" data-lager-neu>＋ Einlagerung</button>', `<button class="knopf" data-lager-abrechnen>🧾 Lagergeld abrechnen</button><button class="knopf" data-lager-inventur>🖨 Inventurliste</button><button class="knopf" data-lager-csv>CSV</button><button class="knopf" data-lager-einstellungen>⚙ Stellplätze</button>`)
+    + `<div class="kennzahlen vier"><div class="kennzahl"><b>${bestand.length}</b><span>Positionen eingelagert</span></div><div class="kennzahl ${kap && volumen > kap * 0.9 ? 'rot' : ''}"><b>${m3(volumen)}</b><span>${kap ? `belegt von ${m3(kap)} (${Math.round(volumen / kap * 100)} %)` : 'belegt'}</span></div>
+      <div class="kennzahl"><b>${geld(bestand.reduce((n, x) => n + (x.satzCent || 0), 0))}</b><span>Lagergeld je Monat</span></div><div class="kennzahl"><b>${alle('lager').filter(x => String(x.eingang).startsWith(mon)).length} / ${alle('lager').filter(x => String(x.ausgang || '').startsWith(mon)).length}</b><span>Ein- / Ausgänge ${esc(ZEIT_DIMS.monat[2](mon))}</span></div></div>
+    <div class="chips">${[['BESTAND', 'Im Lager'], ['AUS', 'Ausgelagert'], ['ALLE', 'Alle'], ['PLAETZE', 'Stellplätze']].map(([k, l]) => `<button class="chip" data-lager-ansicht="${k}" aria-pressed="${ansicht === k}">${l}</button>`).join('')}</div>
+    ${ansicht === 'PLAETZE' ? (plaetze.length ? `<div class="lager-plaetze">${plaetze.map(p => { const l = belegt.get(p) || []; return `<button class="lager-platz ${l.length ? 'belegt' : ''}" data-lager-platz="${esc(p)}" title="${esc(l.map(x => x.artikel).join(', ') || 'frei')}"><b>${esc(p)}</b><span>${l.length ? esc(l.length === 1 ? l[0].artikel : l.length + ' Positionen') : 'frei'}</span></button>`; }).join('')}</div>
+        <p class="leise">${plaetze.filter(p => belegt.has(p)).length} von ${plaetze.length} Plätzen belegt${[...belegt.keys()].filter(p => !plaetze.includes(p)).length ? ` · außerdem belegt: ${esc([...belegt.keys()].filter(p => !plaetze.includes(p)).join(', '))}` : ''}</p>`
+      : '<div class="leer"><b>Noch keine Stellplätze</b>Unter „⚙ Stellplätze“ eintragen, z. B. „A1-A20, B1-B10, Halle“.</div>')
+    : `<input type="search" id="lager-suche" class="suchfeld" placeholder="Artikel, Kunde, Platz, Auftraggeber …" aria-label="Lager durchsuchen">
+    <div class="tabelle-rahmen" tabindex="0"><table class="tabelle" id="lager-tabelle"><tr><th>Platz</th><th>Artikel / Endkunde</th><th>Auftraggeber</th><th class="r">Stück</th><th class="r">Volumen</th><th>Eingang – Ausgang</th><th class="r">Tage</th><th class="r">€/Monat</th></tr>
+      ${liste.map(zeile).join('') || '<tr><td colspan="8" class="leise">Nichts im Lager.</td></tr>'}</table></div>`}`;
+}
+function lagerDialog(x, vorgabe = {}) {
+  const neu = !x, e = x || { eingang: heute(), packstuecke: 1, ...vorgabe }, frei = lagerPlaetze().filter(p => !lagerBestand().some(y => y.platz === p && y.id !== e.id));
+  dialog(`<form method="dialog" id="lager-form"><h2>${neu ? '📦 Einlagerung' : '📦 ' + esc(e.artikel)}</h2>${!neu ? `<p class="leise">${LAGER_STATUS[e.status] || ''} · seit ${lagerTage(e)} Tag(en)${e.tourId && S.touren[e.tourId] ? ' · Auslieferung am ' + esc(datumText(S.touren[e.tourId].datum)) : ''}</p>` : ''}
+    <label class="feld">Artikel / Beschreibung<input name="artikel" required value="${esc(e.artikel || '')}" placeholder="z. B. Sofa 3-Sitzer grau, 2 Kartons"></label>
+    <div class="zeile"><label class="feld fuell">Auftraggeber<select name="firmaId"><option value="">– ohne –</option>${auftraggeberListe().map(f => `<option value="${f.id}" ${f.id === e.firmaId ? 'selected' : ''}>${esc(firmaName(f))}</option>`).join('')}</select></label>
+      <label class="feld fuell">Endkunde<input name="kunde" value="${esc(e.kunde || '')}"></label></div>
+    <div class="zeile"><label class="feld fuell">Stellplatz<input name="platz" list="lager-frei" value="${esc(e.platz || '')}"></label><datalist id="lager-frei">${frei.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+      <label class="feld" style="width:90px">Packstücke<input name="packstuecke" inputmode="numeric" value="${e.packstuecke ?? ''}"></label><label class="feld" style="width:110px">Volumen m³<input name="volumen" inputmode="decimal" value="${e.volumenL ? String(e.volumenL / 1000).replace('.', ',') : ''}"></label></div>
+    <div class="zeile"><label class="feld fuell">Eingang<input type="date" name="eingang" value="${esc(e.eingang || '')}" required></label><label class="feld fuell">Lagergeld je Monat in Euro<input name="satz" inputmode="decimal" value="${e.satzCent ? esc(geldOhneSymbol(e.satzCent)) : ''}"></label></div>
+    <label class="feld">Notiz (Zustand, Schäden bei Eingang …)<textarea name="notiz">${esc(e.notiz || '')}</textarea></label>
+    ${!neu ? `<div class="zeile">${anlagenVon(e.id).map(a => `<button type="button" class="knopf" data-lager-dok="${a.id}">📎 ${esc(a.anzeigename)}</button>`).join('')}</div>` : ''}
+    <label class="knopf">📷 Fotos<input type="file" id="lager-foto" accept="image/*" capture="environment" multiple hidden></label><span class="leise" id="lager-fotos"></span>
+    <div class="dialog-knoepfe">${!neu ? `<button type="button" class="knopf text gefahr" id="lager-loeschen">Löschen</button><button type="button" class="knopf" id="lager-etikett">🏷 Etikett</button>${e.status !== 'AUSGELAGERT' ? '<button type="button" class="knopf tonal" id="lager-aus">Auslagern …</button>' : ''}` : ''}<button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Speichern</button></div></form>`);
+  let fotos = [];
+  $('#lager-foto').onchange = ev => { fotos = fotos.concat([...ev.target.files]); $('#lager-fotos').textContent = fotos.length + ' Foto(s)'; };
+  if (!neu) {
+    $('#lager-loeschen').onclick = () => bestaetige('Einlagerung löschen?', `„${e.artikel}“ wird mit Fotos gelöscht.`, 'Löschen', () => LagerAktionen.loeschen(e));
+    $('#lager-etikett').onclick = () => lagerEtikett([e]);
+    if ($('#lager-aus')) $('#lager-aus').onclick = () => auslagernDialog(e);
+    for (const b of document.querySelectorAll('[data-lager-dok]')) b.onclick = () => oeffneAnlage(S.anlagen[b.dataset.lagerDok]);
+  }
+  $('#lager-form').onsubmit = async ev => {
+    ev.preventDefault();
+    const w = Object.fromEntries([...new FormData(ev.target)].map(([k, v]) => [k, String(v).trim()])), zahl = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
+    if (w.platz && lagerBestand().some(y => y.platz === w.platz && y.id !== e.id) && !dubletteFrage((f, t) => { toast(t, 6000); return false; }, null, w.platz)) return;
+    const id = LagerAktionen.speichern({ ...e, artikel: w.artikel, firmaId: w.firmaId, kunde: w.kunde, platz: w.platz, packstuecke: w.packstuecke ? Math.round(zahl(w.packstuecke)) : null,
+      volumenL: w.volumen ? Math.round(zahl(w.volumen) * 1000) : null, eingang: w.eingang, satzCent: w.satz ? Math.round(zahl(w.satz) * 100) : null, notiz: w.notiz });
+    try { for (const f of fotos) await legeAnlage(id, f, 'Foto Lager – '); } catch (fehler) { toast('Fotos nicht gespeichert: ' + (fehler.message || fehler)); }
+    $('#dialog').close(); nachAenderung(); toast(neu ? 'Eingelagert' : 'Gespeichert');
+  };
+}
+function auslagernDialog(x) {
+  dialog(`<form method="dialog" id="auslagern-form"><h2>Auslagern: ${esc(x.artikel)}</h2><p class="leise">${esc([x.kunde, x.platz && 'Platz ' + x.platz].filter(Boolean).join(' · '))}</p>
+    <label class="feld">Datum<input type="date" name="datum" value="${heute()}" required></label>
+    <label class="zeile eng"><input type="checkbox" name="tour" checked> Auslieferungstour an diesem Tag anlegen</label>
+    <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Auslagern</button></div></form>`);
+  $('#auslagern-form').onsubmit = ev => {
+    ev.preventDefault(); const f = ev.target, tourId = LagerAktionen.auslagern(x, f.datum.value, f.tour.checked);
+    $('#dialog').close(); toast(tourId ? 'Ausgelagert – Tour angelegt' : 'Ausgelagert');
+  };
+}
+/** Etiketten mit QR-Code (A4, 2 je Zeile); der Code öffnet die Einlagerung in der App. */
+function lagerEtikett(l) {
+  druckeHtml(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Lageretiketten</title><style>@page{size:A4;margin:10mm}body{font:12pt Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+    .e{border:1px dashed #999;padding:5mm;display:flex;gap:4mm;align-items:center;break-inside:avoid}.e b{font-size:22pt;display:block}</style></head><body>
+    ${l.map(x => `<div class="e">${qrSvg(`${appAdresse()}#/lager/${x.id}`, 110)}<div><b>${esc(x.platz || '–')}</b>${esc(x.artikel)}<br>${esc(x.kunde || '')}<br>${esc((S.auftraggeber[x.firmaId] || {}).name || '')}<br>Eingang ${esc(datumText(x.eingang))} · ${x.packstuecke || 1} Stück</div></div>`).join('')}</body></html>`);
+}
+function lagerInventur() {
+  const l = lagerBestand().sort((a, b) => String(a.platz || '~').localeCompare(String(b.platz || '~'), 'de', { numeric: true }));
+  druckeHtml(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Inventur ${datumText(heute())}</title><style>@page{size:A4;margin:12mm}body{font:10pt Arial,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:4px;text-align:left}</style></head><body>
+    <h2>Inventurliste Lager · ${esc(datumText(heute()))}</h2><table><tr><th>Platz</th><th>Artikel</th><th>Endkunde</th><th>Auftraggeber</th><th>Stück</th><th>Eingang</th><th>✓ vorhanden</th><th>Bemerkung</th></tr>
+    ${l.map(x => `<tr><td>${esc(x.platz || '')}</td><td>${esc(x.artikel)}</td><td>${esc(x.kunde || '')}</td><td>${esc((S.auftraggeber[x.firmaId] || {}).name || '')}</td><td>${x.packstuecke || ''}</td><td>${esc(datumText(x.eingang))}</td><td></td><td></td></tr>`).join('')}</table>
+    <p>${l.length} Positionen · gezählt von: ______________________ am __________</p></body></html>`);
+}
+const lagerCsv = () => '\ufeff' + [['Platz', 'Artikel', 'Endkunde', 'Auftraggeber', 'Packstücke', 'Volumen m³', 'Eingang', 'Ausgang', 'Tage', 'Lagergeld je Monat', 'Status', 'Notiz'],
+  ...alle('lager').map(x => [x.platz || '', x.artikel, x.kunde || '', (S.auftraggeber[x.firmaId] || {}).name || '', x.packstuecke ?? '', x.volumenL ? String(x.volumenL / 1000).replace('.', ',') : '', x.eingang || '', x.ausgang || '', lagerTage(x),
+    x.satzCent ? (x.satzCent / 100).toFixed(2).replace('.', ',') : '', LAGER_STATUS[x.status] || '', x.notiz || ''])].map(z => z.map(csvZelle).join(';')).join('\r\n') + '\r\n';
+document.addEventListener('click', e => {
+  if (ANSICHT.bereich !== 'lager' || !e.target.closest('#liste')) return;
+  const z = e.target.closest('[data-lager]'), an = e.target.closest('[data-lager-ansicht]'), pl = e.target.closest('[data-lager-platz]');
+  if (z) { lagerDialog(S.lager[z.dataset.lager]); return; }
+  if (an) { ANSICHT.lagerAnsicht = an.dataset.lagerAnsicht; zeichneListe(); return; }
+  if (pl) { const l = lagerBestand().filter(x => x.platz === pl.dataset.lagerPlatz); if (l.length === 1) lagerDialog(l[0]); else if (!l.length) lagerDialog(null, { platz: pl.dataset.lagerPlatz }); else aktionsblatt('Platz ' + pl.dataset.lagerPlatz, '', l.map(x => [x.artikel, x.kunde || '', () => lagerDialog(x)])); return; }
+  if (e.target.closest('[data-lager-neu]')) lagerDialog(null);
+  if (e.target.closest('[data-lager-inventur]')) lagerInventur();
+  if (e.target.closest('[data-lager-csv]')) ladeHerunter(`Lager_${heute()}.csv`, lagerCsv());
+  if (e.target.closest('[data-lager-einstellungen]')) {
+    dialog(`<form method="dialog" id="lagerplatz-form"><h2>⚙ Stellplätze</h2><label class="feld">Stellplätze (Bereiche mit Bindestrich)<input name="plaetze" value="${esc(S.einstellungen.lagerPlaetze || '')}" placeholder="A1-A20, B1-B10, Halle"></label>
+      <label class="feld">Kapazität in m³ (optional)<input name="kap" inputmode="decimal" value="${esc(S.einstellungen.lagerKapazitaet || '')}"></label>
+      <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Speichern</button></div></form>`);
+    $('#lagerplatz-form').onsubmit = ev => { ev.preventDefault(); S.einstellungen.lagerPlaetze = ev.target.plaetze.value.trim(); S.einstellungen.lagerKapazitaet = ev.target.kap.value.trim(); speichere(); $('#dialog').close(); ANSICHT.lagerAnsicht = 'PLAETZE'; zeichneListe(); };
+  }
+  if (e.target.closest('[data-lager-abrechnen]')) {
+    const vm = isoTag(new Date(Number(heute().slice(0, 4)), Number(heute().slice(5, 7)) - 2, 1)).slice(0, 7);
+    dialog(`<form method="dialog" id="lagergeld-form"><h2>🧾 Lagergeld abrechnen</h2><p class="leise">Je Auftraggeber ein Rechnungsentwurf; schon abgerechnete Tage zählen nicht doppelt.</p>
+      <label class="feld">Monat<input type="month" name="monat" value="${vm}" required></label><div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Entwürfe anlegen</button></div></form>`);
+    $('#lagergeld-form').onsubmit = ev => { ev.preventDefault(); const ids = lagergeldAbrechnen(ev.target.monat.value); $('#dialog').close(); nachAenderung(); toast(ids.length ? `${ids.length} Rechnungsentwurf/-entwürfe angelegt – unter Finanzen prüfen und senden` : 'Für diesen Monat ist nichts abzurechnen (Lagergeld und Auftraggeber eintragen).', 6000); };
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'lager-suche') return;
+  const q = e.target.value.trim().toLowerCase();
+  for (const tr of document.querySelectorAll('#lager-tabelle tr[data-lager]')) tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q);
+});
+/** QR-Etikett gescannt: Einlagerung öffnen. */
+function lagerAufruf() {
+  const m = /^#\/lager\/([\w-]+)/.exec(location.hash); if (!m) return;
+  history.replaceState(null, '', '#/'); const x = S.lager && S.lager[m[1]];
+  if (!x || x.geloescht) { toast('Diese Einlagerung gibt es in der App nicht (mehr).'); return; }
+  ANSICHT.bereich = 'lager'; zeichne(); lagerDialog(x);
+}
+addEventListener('hashchange', lagerAufruf); setTimeout(lagerAufruf, 0);
+
 // ============================== Fahrer-Modus („Meine Touren“) ==============================
 /** Für das Handy des Fahrers: eigene Touren, Stempeluhr, Losfahren, Abliefern mit Unterschrift und Foto, Schaden melden. */
 const stempel = () => { try { return JSON.parse(localStorage.getItem('stempel') || 'null'); } catch { return null; } };
@@ -12342,7 +12502,7 @@ document.addEventListener('click', e => {
 // ausgewählter Tab gefüllt. Quelle: Lucide (ISC-Lizenz) – Apples SF Symbols dürfen außerhalb von Apple-Plattformen nicht verwendet werden.
 // Die Sammlung (#symbole) erzeugt tools/symbole.js aus diesen beiden Listen. Windows behält seine Fluent-Symbole.
 // SYMBOLE-ANFANG
-const SYMBOL_BEREICH = { ui: 'sparkles', uebersicht: 'house', fahrer: 'navigation', kalender: 'calendar', termine: 'calendar-clock', aufgaben: 'circle-check-big', touren: 'truck', personal: 'users', zeiten: 'timer', fuhrpark: 'van', firmen: 'building-2', faelle: 'triangle-alert', postfach: 'mail', finanzen: 'euro', auswertung: 'chart-column', einstellungen: 'settings', thema: 'sun-moon', hilfe: 'circle-help', menue: 'menu', zurueck: 'chevron-left', suche: 'search', neu: 'plus', sync: 'refresh-cw', mehr: 'ellipsis' };
+const SYMBOL_BEREICH = { lager: 'package', ui: 'sparkles', uebersicht: 'house', fahrer: 'navigation', kalender: 'calendar', termine: 'calendar-clock', aufgaben: 'circle-check-big', touren: 'truck', personal: 'users', zeiten: 'timer', fuhrpark: 'van', firmen: 'building-2', faelle: 'triangle-alert', postfach: 'mail', finanzen: 'euro', auswertung: 'chart-column', einstellungen: 'settings', thema: 'sun-moon', hilfe: 'circle-help', menue: 'menu', zurueck: 'chevron-left', suche: 'search', neu: 'plus', sync: 'refresh-cw', mehr: 'ellipsis' };
 const SYMBOL_EMOJI = { '＋': 'plus', '✉': 'mail', '✓': 'check', '⚙': 'settings', '⚠': 'triangle-alert', '✎': 'pencil', '💬': 'message-circle', '📄': 'file-text', '🖨': 'printer', '⏱': 'timer', '🗑': 'trash-2', '🚚': 'truck', '📎': 'paperclip', '✕': 'x', '🧾': 'receipt-euro', '€': 'euro', '🚩': 'flag', '☎': 'phone', '📅': 'calendar', '✅': 'circle-check', '👤': 'user', '↩': 'reply', '🏢': 'building-2', '🔁': 'repeat', '🚐': 'van', '↗': 'external-link', '📨': 'mail-open', '📊': 'chart-column', '⧉': 'copy', '📞': 'phone', '⛽': 'fuel', '✍': 'signature', '🔗': 'link', '🕓': 'clock', '⛔': 'ban', '🔍': 'search', '🌐': 'globe', '🧭': 'navigation', '💳': 'credit-card', '🖼': 'image', '📥': 'inbox', '↔': 'arrow-left-right', '📍': 'map-pin', '🗄': 'archive', '📁': 'folder', '📌': 'pin', '👑': 'crown', '🏖': 'tree-palm', '📋': 'clipboard-list', '📱': 'smartphone', '💶': 'banknote', '↪': 'forward', '❗': 'circle-alert', '✔': 'check', '🏷': 'tag', '⚡': 'zap', '☰': 'menu', '👥': 'users', '⋯': 'ellipsis', '🎯': 'target', '🧮': 'calculator', '📒': 'notebook', '🎓': 'graduation-cap', '🔑': 'key-round', '📦': 'package', '🔧': 'wrench', '⏲': 'alarm-clock', '📭': 'mailbox', '💾': 'save', '👍': 'thumbs-up', '🩺': 'stethoscope', '🛠': 'hammer', '🏆': 'trophy', '📚': 'library', '📷': 'camera', '⏵': 'play', '➤': 'send', '🔎': 'search', '🧹': 'eraser', '📤': 'upload', '⚑': 'flag', '🎲': 'dices', '🏠': 'house', '📆': 'calendar-days', '☀': 'sun', '🌙': 'moon', '🌓': 'sun-moon', '⌨': 'keyboard', '🔐': 'lock-keyhole', '⏎': 'corner-down-left', '🪪': 'id-card', '📝': 'notebook-pen', '⭐': 'star', '🎂': 'cake', '✨': 'sparkles', '↶': 'undo-2', '★': 'star', '☆': 'star', '⏳': 'hourglass', '↺': 'rotate-ccw', '💰': 'coins', '📉': 'trending-down', '🧩': 'puzzle', '🎉': 'party-popper', '⏸': 'pause', '⏹': 'square', '🤒': 'thermometer', '❔': 'circle-help', '⏰': 'alarm-clock', '👁': 'eye', '☑': 'square-check', '📕': 'book', '🗜': 'file-archive', '📘': 'book', '📗': 'book', '📰': 'newspaper', '🛡': 'shield', '🏳': 'flag', '🕗': 'clock', '🚫': 'ban', '🔕': 'bell-off', '◀': 'chevron-left', '▶': 'chevron-right', '▲': 'chevron-up', '▼': 'chevron-down', '⋮': 'ellipsis-vertical', '⤓': 'download', '🗗': 'picture-in-picture-2' };
 // SYMBOLE-ENDE
 const ico = (name, klasse = '') => `<svg class="ico ${klasse}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
