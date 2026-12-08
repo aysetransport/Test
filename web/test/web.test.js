@@ -3604,3 +3604,19 @@ test('Neue Oberfläche: Neuzeichnen im Hintergrund lässt Liste und Detail nicht
   assert.equal(laufend, 0);
   await s.close();
 });
+
+test('Zeichnen liest jede Tabelle nur einmal je Durchgang (Firmenliste fragt nicht je Firma alle Kontakte ab)', async () => {
+  const s = await geraet(null);
+  const r = await s.evaluate(() => {
+    let f0; for (let i = 0; i < 50; i++) { const f = 'F' + i; Aktionen.crmSpeichern('auftraggeber', { id: f, name: 'Firma ' + i });
+      Aktionen.crmSpeichern('aktivitaeten', { firmaId: f, datum: plusTage(heute(), -i), art: 'ANRUF', text: 'x' }); f0 = f0 || f; }
+    const orig = Object.values; let n = 0;
+    Object.values = o => { if (o === S.aktivitaeten) n++; return orig(o); };
+    try { bereichWechseln('firmen'); } finally { Object.values = orig; }
+    const l = vonFirma('aktivitaeten', f0); l.push('kaputt'); // Kopie: Aufrufer dürfen sortieren/anhängen
+    return { n, aufgeraeumt: ZWISCHEN.an === 0 && ZWISCHEN.m.size === 0, kopie: vonFirma('aktivitaeten', f0).length };
+  });
+  assert.ok(r.n <= 2, 'Kontakte je Zeichnen ' + r.n + '× gelesen');
+  assert.deepEqual([r.aufgeraeumt, r.kopie], [true, 1]);
+  await s.close();
+});
