@@ -3129,3 +3129,18 @@ test('Vorschläge aus Daten: Frist, Mahnung, Zahlungsverhalten, Geld-Vorschau, w
   assert.equal(r.tour, 1, 'wiederkehrende Tour wird vorgeschlagen');
   await s.close();
 });
+
+test('Tour senden: Bitte um Fahrerkarten-Auslesen hängt an der Nachricht, wenn sie fällig ist', async () => {
+  const s = await geraet(null, { bereich: 'touren' });
+  const r = await s.evaluate(() => {
+    const a = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', telefon: '0171 1111', fahrerkarteNr: '1234567890' });
+    const b = PersonalAktionen.speichern({ name: 'Ben Ott', rolle: 'FAHRER', telefon: '0172 2222' });
+    const ma = id => alle('mitarbeiter').find(m => m.id === id);
+    const offen = kartenBitte(ma(a)), ohneKarte = kartenBitte(ma(b)), gruppe = kartenBitteGruppe([ma(a), ma(b)]);
+    return { offen, ohneKarte, gruppe };
+  });
+  assert.ok(r.offen.includes('Fahrerkarte auslesen') && r.offen.includes('noch nie ausgelesen'), r.offen);
+  assert.equal(r.ohneKarte, '');
+  assert.equal(r.gruppe, 'Fahrerkarte auslesen lassen: Ali.');
+  await s.close();
+});
