@@ -2889,6 +2889,8 @@ test('Postfach: Absender-Infos, erkannte Verweise und E-Rechnung im Anhang mit e
   assert.ok(vor.notiz.startsWith('Aus E-Mail vom 15.11.2026'));
   await s.locator('#eingang-form button.voll').click();
   await s.waitForFunction(() => Object.values(S.eingangsrechnungen).some(e => e.nummer === 'WR-4711'));
+  // Die Anlage wird erst nach dem Speichern der Rechnung angelegt
+  await s.waitForFunction(() => { const x = Object.values(S.eingangsrechnungen).find(e => e.nummer === 'WR-4711'); return x && alle('anlagen').some(a => a.fallId === x.id); });
   const e = await s.evaluate(() => { const x = Object.values(S.eingangsrechnungen).find(e => e.nummer === 'WR-4711'); return [x.nettoCent, x.mwstCent, x.eRechnung, alle('anlagen').filter(a => a.fallId === x.id).length]; });
   assert.deepEqual(e, [20000, 3800, true, 1]);
   // Lieferant umbenannt → trotzdem als schon erfasst erkannt (Nummer + Betrag)
