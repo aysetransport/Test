@@ -3105,3 +3105,25 @@ test('Vorschuss-App (Chef): Anmeldung nur als Hauptadmin, Mitarbeiterstamm aus d
     assert.equal(await s.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('vorschuss-v1')).eintraege).length), 0);
   } finally { await kontext.close(); await cloud.schliessen(); }
 });
+
+test('Vorschläge aus Daten: Frist, Mahnung, Zahlungsverhalten, Geld-Vorschau, wiederkehrende Touren', async () => {
+  const s = await geraet(null, { bereich: 'aufgaben' });
+  const r = await s.evaluate(() => {
+    const t = heute(), fid = uuid();
+    Aktionen.crmSpeichern('fahrzeuge', { kennzeichen: 'XX-AB 1', huBis: plusTage(t, 10) });
+    Aktionen.crmSpeichern('auftraggeber', { id: fid, name: 'Testfirma' });
+    const pos = JSON.stringify([{ bez: 'Leistung', menge: 1, einzelCent: 10000 }]);
+    Aktionen.crmSpeichern('belege', { firmaId: fid, art: 'RECHNUNG', nummer: 'R1', datum: plusTage(t, -60), faelligAm: plusTage(t, -30), status: 'OFFEN', positionen: pos, mwstProzent: 19, bezahltCent: 0 });
+    for (const [i, tage] of [[1, 40], [2, 50]]) Aktionen.crmSpeichern('belege', { firmaId: fid, art: 'RECHNUNG', nummer: 'B' + i, datum: plusTage(t, -200 * i), faelligAm: plusTage(t, -200 * i + 14), status: 'BEZAHLT', bezahltAm: plusTage(t, -200 * i + tage), positionen: pos, mwstProzent: 19, bezahltCent: 11900 });
+    for (const w of [1, 2]) Aktionen.crmSpeichern('touren', { datum: plusTage(t, -7 * w), kennzeichen: 'XX-AB 1', einsatzart: 'Montage', auftraggeber: 'Testfirma', reihenfolge: 1 });
+    zeichne();
+    return { zahl: zahlungsHinweis(fid), geld: liquiditaetHtml(), tour: tourVorschlaege(plusTage(t, 7)).length, vorschlaege: autoVorschlaege().map(v => v.titel) };
+  });
+  assert.ok(r.vorschlaege.some(x => /HU.*XX-AB 1/.test(x)), 'Frist wird vorgeschlagen');
+  assert.ok(r.vorschlaege.some(x => /Mahnen: Testfirma/.test(x)), 'überfällige Rechnung wird zur Mahn-Aufgabe');
+  assert.match(await s.locator('#vorschlaege').innerText(), /Mahnen: Testfirma/);
+  assert.match(r.zahl, /Zahlt im Schnitt nach 45 Tagen/);
+  assert.match(r.geld, /Geld in den nächsten 8 Wochen/);
+  assert.equal(r.tour, 1, 'wiederkehrende Tour wird vorgeschlagen');
+  await s.close();
+});
