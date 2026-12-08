@@ -3393,3 +3393,21 @@ test('Änderungsprotokoll, Schnellantwort-Bausteine und tägliche Mitteilung', a
   assert.deepEqual(m.slice(0, 3), [false, true, false]); assert.match(m[3][0], /1 Touren heute/);
   await s.close();
 });
+
+test('Kontoauszug: Exportformate von Sparkasse, Volksbank, ING, DKB und Commerzbank werden gelesen', async () => {
+  const s = await geraet(null);
+  const r = await s.evaluate(() => [
+    // Sparkasse (CSV-CAMT)
+    '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"\n"DE1";"01.12.26";"01.12.26";"GUTSCHR. UEBERW.";"RE 2026-001";"Alpha GmbH";"DE2";"X";"1.190,00";"EUR";"Umsatz gebucht"',
+    // Volksbank
+    'Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung\nGiro;DE1;X;VB;01.12.2026;01.12.2026;Alpha GmbH;DE2;Y;Gutschrift;RE 2026-001;1190,00;EUR;5000,00',
+    // ING (Vorspann, Saldo vor Betrag)
+    'Umsatzanzeige;Datei erstellt am: 08.12.2026\n\nIBAN;DE1\n\nBuchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n01.12.2026;01.12.2026;Alpha GmbH;Gutschrift;RE 2026-001;5.000,00;EUR;1.190,00;EUR',
+    // DKB (neues Format, Komma, Anführungszeichen)
+    '"Girokonto","DE1"\n"Kontostand vom 08.12.2026:","5.000,00 €"\n\n"Buchungsdatum","Wertstellung","Status","Zahlungspflichtige*r","Zahlungsempfänger*in","Verwendungszweck","Umsatztyp","IBAN","Betrag (€)","Gläubiger-ID","Mandatsreferenz","Kundenreferenz"\n"01.12.26","01.12.26","Gebucht","Alpha GmbH","Wir","RE 2026-001","Eingang","DE2","1.190,00 €","","",""',
+    // Commerzbank (Umsatzart vor Betrag)
+    'Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie\n01.12.2026;01.12.2026;Gutschrift;Alpha GmbH RE 2026-001;1190,00;EUR;DE1;Sonstiges',
+  ].map(t => bankUmsaetze(t).map(u => [u.datum, u.cent, /Alpha/.test(u.text) && /RE 2026-001/.test(u.text)])));
+  for (const [i, l] of r.entries()) assert.deepEqual(l, [['2026-12-01', 119000, true]], 'Format ' + i);
+  await s.close();
+});
