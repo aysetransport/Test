@@ -1,8 +1,8 @@
 {
   "name": "schadensfaelle",
-  "productName": "Schadensfälle",
-  "version": "4.23.0",
-  "description": "Schadensfälle bei Transportaufträgen nachhaken und bearbeiten",
+  "productName": "Ayse CRM",
+  "version": "4.24.0",
+  "description": "Ayse CRM – Kunden, Touren, Schadensfälle und Finanzen für Transportunternehmen",
   "main": "main.js",
   "private": true,
   "author": "Ayse Transport UG",
@@ -29,7 +29,7 @@
   },
   "build": {
     "appId": "de.aysetransport.schaden",
-    "productName": "Schadensfälle",
+    "productName": "Ayse CRM",
     "files": [
       "main.js",
       "preload.js",
@@ -49,12 +49,13 @@
       "icon": "app/icon-rund.png"
     },
     "nsis": {
+      "include": "installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Schadensfälle",
-      "artifactName": "Schadensfaelle-Setup-${version}.exe"
+      "shortcutName": "Ayse CRM",
+      "artifactName": "Ayse-CRM-Setup-${version}.exe"
     },
     "publish": [
       {

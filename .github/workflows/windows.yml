@@ -46,10 +46,10 @@ jobs:
       - name: Installieren und installiertes Programm starten
         shell: pwsh
         run: |
-          $setup = Get-ChildItem dist\Schadensfaelle-Setup-*.exe | Select-Object -First 1
+          $setup = Get-ChildItem dist\Ayse-CRM-Setup-*.exe | Select-Object -First 1
           Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S'
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\schadensfaelle\Schadensfälle.exe'
-          if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 2 | Select-Object FullName; throw "Nicht installiert: $exe" }
+          $exe = (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 2 -Filter 'Ayse CRM.exe' | Select-Object -First 1).FullName
+          if (-not $exe) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 2 | Select-Object FullName; throw "Nicht installiert: Ayse CRM.exe" }
           node scripts/rauchtest.js $exe
 
       # Als Release statt als Build-Datei: Releases zählen nicht zum (begrenzten) Speicher für Build-Dateien.
@@ -60,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $setup = Get-ChildItem dist\Schadensfaelle-Setup-*.exe | Select-Object -First 1
+          $setup = Get-ChildItem dist\Ayse-CRM-Setup-*.exe | Select-Object -First 1
           $notiz = "Neuester Installer der Windows-App: $($setup.Name) (Commit $env:GITHUB_SHA)"
           gh release view windows-app *> $null
           if ($LASTEXITCODE -ne 0) { gh release create windows-app --title "Windows-App" --notes $notiz --target $env:GITHUB_SHA }
@@ -79,7 +79,7 @@ jobs:
         run: |
           if (-not $env:GH_TOKEN) { Write-Host "Kein SCHADEN_TOKEN hinterlegt – App-Update wird nicht veröffentlicht."; exit 0 }
           if (-not (Test-Path dist\latest.yml)) { throw "dist\latest.yml fehlt (build.publish in package.json?)" }
-          $setup = Get-ChildItem dist\Schadensfaelle-Setup-*.exe | Select-Object -First 1
+          $setup = Get-ChildItem dist\Ayse-CRM-Setup-*.exe | Select-Object -First 1
           $neu = @($setup.Name, "$($setup.Name).blockmap", "latest.yml")
           $R = "aysetransport/schaden"
           gh release view windows-app -R $R *> $null

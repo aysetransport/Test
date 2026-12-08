@@ -17,7 +17,8 @@ const { autoUpdater } = require('electron-updater');
 const ORDNER = path.join(__dirname, 'app');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
-if (process.env.SCHADEN_DATEN) app.setPath('userData', process.env.SCHADEN_DATEN); // Tests: eigener Datenordner
+// Datenordner bleibt „Schadensfälle“ (frühere Benennung), damit nach der Umbenennung der App alle Daten erhalten bleiben
+app.setPath('userData', process.env.SCHADEN_DATEN || path.join(app.getPath('appData'), 'Schadensfälle')); // Tests: eigener Datenordner
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let fenster = null;

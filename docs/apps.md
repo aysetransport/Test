@@ -33,7 +33,7 @@ Mail-Passwörter erreichen die Oberfläche nie; sie liegen verschlüsselt in der
 | `scripts/vorbereiten.js` | Kopiert die Oberfläche aus `web/` nach `desktop/app/` (vor jedem Build/Test) |
 | `test/` | `mail.test.js` (gegen GreenMail), `webupdate.test.js`, `app.test.js` (gestartete App mit Playwright) |
 
-**Speicherorte** (Electron-`userData`-Ordner, unter Windows `%APPDATA%\Schadensfälle\` – der App-Name stammt noch aus der Anfangszeit, siehe `productName` in `desktop/package.json`; in Tests `SCHADEN_DATEN`):
+**Speicherorte** (Electron-`userData`-Ordner, unter Windows `%APPDATA%\Schadensfälle\` – die App heißt „Ayse CRM“; der Ordnername bleibt aus der Anfangszeit, damit die Daten erhalten bleiben (`app.setPath` in `desktop/main.js`); in Tests `SCHADEN_DATEN`):
 `mailkonto*.json` (Konten, Passwort über Windows verschlüsselt), `fenster.json` (Fensterlage), `webupdate/`
 (geladene Oberfläche + `zustand.json`), sowie der Browser-Speicher der Oberfläche (localStorage/IndexedDB).
 
