@@ -18,7 +18,7 @@ window.API_URL = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXCaHAVOOCjwh
 })();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Stand dieser Oberfläche (von tools/app-update.js gesetzt) – für das In-App-Update der Windows- und Android-App.
-window.WEB_STAND = 1796692236; window.WEB_VERSION = '4.24.0';
+window.WEB_STAND = 1796692705; window.WEB_VERSION = '4.24.0';
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -150,9 +150,10 @@ header .symbol .ico,#suche-knopf .ico{width:21px;height:21px;margin:0}
 /* Status: Punkt (grün = aktuell); Text nur, wenn etwas zu tun ist */
 #sync{display:inline-flex;align-items:center;gap:6px;border:0;cursor:pointer;white-space:nowrap;font-size:var(--t-fuss);font-weight:500;padding:6px 12px;border-radius:999px;min-height:32px;background:var(--flaeche2);color:var(--text)}
 #sync:not([data-zustand=anmelden]):not([data-zustand=fehler]){position:relative;overflow:hidden;color:transparent;text-indent:200%;white-space:nowrap;width:44px;height:44px;padding:0;justify-content:center;background:var(--glas);border:1px solid var(--glas-rand);-webkit-backdrop-filter:var(--linse,) var(--unschaerfe);backdrop-filter:var(--linse,) var(--unschaerfe);box-shadow:inset 0 1px 0 var(--glas-licht),var(--schatten)}
-#sync:not([data-zustand=anmelden]):not([data-zustand=fehler])::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--sys-grau)} /* genau mittig, unabhängig vom versteckten Text */
-#sync[data-zustand=aktuell]::before{background:var(--sys-gruen)!important}
-#sync[data-zustand=beschaeftigt]::before{background:var(--sys-orange)!important}
+#sync:not([data-zustand=anmelden]):not([data-zustand=fehler])::before{content:"–";position:absolute;inset:0;display:grid;place-items:center;text-indent:0;font:700 19px/1 var(--schrift-rund,inherit);color:var(--sys-grau)} /* Form + Farbe: – lokal, ✓ aktuell, ↻ gleicht ab; mittig, unabhängig vom versteckten Text */
+#sync[data-zustand=aktuell]::before{content:"✓";color:var(--sys-gruen)!important}
+#sync[data-zustand=beschaeftigt]::before{content:"↻";color:var(--sys-orange)!important}
+@media (prefers-reduced-motion:no-preference){#sync[data-zustand=beschaeftigt]::before{animation:dreht 1.2s linear infinite}}
 #sync[data-zustand=fehler]{background:var(--rot-f);color:var(--rot-t)}
 #sync[data-zustand=anmelden]{background:var(--primaer);color:#fff}
 /* Suche (iPad/PC in der Leiste; Handy: eigener Knopf unten, Feld schwebt oben) */
@@ -952,6 +953,22 @@ html.fenster *{scrollbar-width:none}
 @media (pointer:coarse){#app-titel{min-height:44px}}
 :root[data-oberflaeche=neu] .kennzahl b{transform-origin:left center;transition:transform .3s var(--ani,ease)}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){:root[data-oberflaeche=neu] .kennzahl:hover b{transform:scale(1.07)}}
+/* Navigation: Gruppen einklappbar, Suchfeld im „Mehr“-Menü (Handy) */
+button.nav-gruppe{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:transparent;cursor:pointer;text-align:left;min-height:32px}
+button.nav-gruppe:not(:empty)::after{content:"›";font-size:15px;transition:transform .2s;transform:rotate(90deg)}
+button.nav-gruppe[aria-expanded=false]::after{transform:none}
+.nav-filter{display:none}
+@media (min-width:1181px){body:not(.nav-schmal) .nav-gross .nav-knopf.gruppe-zu{display:none}}
+@media (max-width:899px){
+  body.nav-offen .nav-gross .nav-knopf.gruppe-zu{display:none}
+  body.nav-offen .nav-filter{display:block;width:calc(100% - 16px);margin:6px 8px 2px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--flaeche2);color:var(--text);font-size:16px}
+  .nav-gross .nav-knopf[hidden]{display:none}
+  /* Neue Oberfläche: nur der aktive Tab zeigt seinen Namen (groß genug zum Lesen), die übrigen nur ihr Symbol */
+  :root[data-oberflaeche=neu] .nav-klein{display:flex}
+  :root[data-oberflaeche=neu] .nav-klein .nav-knopf{flex:1 1 0}
+  :root[data-oberflaeche=neu] .nav-klein .nav-knopf[aria-current=page]{flex:2.7 1 0}
+  :root[data-oberflaeche=neu] .nav-klein .nav-knopf:not([aria-current=page]) .nav-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 @keyframes wackel{0%{transform:rotate(0) scale(1)}18%{transform:rotate(-3.5deg) scale(1.05)}36%{transform:rotate(3deg) scale(1.05)}54%{transform:rotate(-1.8deg) scale(1.04)}72%{transform:rotate(1deg) scale(1.02)}100%{transform:rotate(0) scale(1)}}
 @media (prefers-reduced-motion:no-preference){
   :root[data-oberflaeche=neu] :is(.knopf.voll,.knopf.tonal,#neu-knopf):active{animation:wackel .5s ease}
@@ -1750,7 +1767,7 @@ function zeichneSync() {
   else if (SYNC.fehler) { text = SYNC.fehler; farbe = 'rot'; }
   else if (wartend || !SYNC.zuletzt) text = 'Speichere …';
   else { text = 'Cloud aktuell'; farbe = 'gruen'; }
-  el.textContent = text; el.className = farbe; if (window.WIN) setTimeout(statusleisteZeichnen, 0); el.dataset.zustand = !mitCloud() ? 'lokal' : !PIN ? 'anmelden' : SYNC.laeuft || wartend || !SYNC.zuletzt ? 'beschaeftigt' : SYNC.fehler ? 'fehler' : 'aktuell';
+  el.textContent = text; el.title = el.ariaLabel = text; el.className = farbe; if (window.WIN) setTimeout(statusleisteZeichnen, 0); el.dataset.zustand = !mitCloud() ? 'lokal' : !PIN ? 'anmelden' : SYNC.laeuft || wartend || !SYNC.zuletzt ? 'beschaeftigt' : SYNC.fehler ? 'fehler' : 'aktuell';
 }
 
 // ---------- Anmeldung ----------
@@ -2106,6 +2123,11 @@ function navZahlen() {
   return { termine: w.ueberfaellig.length + w.heute.length, postfach: Object.values(mails()).filter(ungelesen).length,
     faelle: kennzahlen(faelle()).faellig, personal: mitarbeiterListe(true).filter(m => personalFristen(m).some(f => f.tage < 0)).length };
 }
+document.addEventListener('input', e => {
+  if (!e.target.matches('.nav-filter')) return;
+  const q = e.target.value.trim().toLowerCase();
+  for (const b of document.querySelectorAll('#navi .nav-gross .nav-knopf[data-bereich]')) b.hidden = !!q && !b.textContent.toLowerCase().includes(q);
+});
 /** Zeichnet die Navigation (Seitenleiste bzw. Tab-Leiste) neu. */
 function zeichneNavi() {
   if (rolle() === 'GESPERRT') return;
@@ -2120,7 +2142,7 @@ function zeichneNaviInhalt() {
     <span class="nav-symbol" aria-hidden="true">${winSymbol(k, BEREICHE[k][1])}</span><span class="nav-text">${esc(tab ? tabName(k) : t(BEREICHE[k][0]))}</span>${z[k] ? `<span class="zahl">${z[k] > 99 ? '99+' : z[k]}</span>` : ''}</button>`;
   const unten = navUnten(), mehrAktiv = !unten.includes(aktiv);
   const gruppen = [...new Set(Object.values(BEREICHE).map(b => b[2]))];
-  $('#navi').innerHTML = `<div class="nav-gross">${gruppen.map(g => `<div class="nav-gruppe">${esc(g)}</div>${Object.keys(BEREICHE).filter(k => BEREICHE[k][2] === g && bereichSichtbar(k)).map(k => knopf(k)).join('')}`).join('')}
+  $('#navi').innerHTML = `<div class="nav-gross"><input class="nav-filter" type="search" placeholder="Bereich suchen …" aria-label="Bereich suchen" autocomplete="off">${gruppen.map(g => { const zu = (S.einstellungen.navZu || []).includes(g); return `<button class="nav-gruppe" data-nav-gruppe="${esc(g)}" aria-expanded="${!zu}">${esc(g)}</button>${Object.keys(BEREICHE).filter(k => BEREICHE[k][2] === g && bereichSichtbar(k)).map(k => knopf(k, zu && aktiv !== k ? 'gruppe-zu' : '')).join('')}`; }).join('')}
       <div class="nav-gruppe"></div><button class="nav-knopf" data-nav-einstellungen><span class="nav-symbol" aria-hidden="true">${winSymbol('einstellungen', '⚙')}</span><span class="nav-text">Einstellungen</span></button>
       <button class="nav-knopf" data-nav-thema><span class="nav-symbol" aria-hidden="true">${winSymbol('thema', { hell: '☀', dunkel: '🌙' }[S.einstellungen.thema] || '🌓')}</span><span class="nav-text">Darstellung: ${{ hell: 'hell', dunkel: 'dunkel' }[S.einstellungen.thema] || THEMA_STANDARD()}</span></button>
       ${window.desktop && window.desktop.fenster && window.desktop.fenster.neu ? `<button class="nav-knopf" data-nav-fenster title="Aktuelle Ansicht in einem eigenen Fenster (Strg+Umschalt+N) – Strg-Klick auf einen Bereich öffnet ihn dort"><span class="nav-symbol" aria-hidden="true">🗗</span><span class="nav-text">Neues Fenster</span></button>` : ''}
@@ -2269,7 +2291,9 @@ $('#navi').addEventListener('click', e => {
   if (b && b.dataset.bereich === ANSICHT.bereich && !route().art && scrollY > 0) { // Apple: aktiven Tab nochmal tippen → nach oben
     window.scrollTo({ top: 0, behavior: bewegung() ? 'smooth' : 'auto' }); return; }
   if (b) { document.body.classList.remove('nav-offen'); bereichWechseln(b.dataset.bereich); return; }
-  if (e.target.closest('[data-nav-mehr]')) { document.body.classList.add('nav-offen'); return; }
+  const ng = e.target.closest('[data-nav-gruppe]');
+  if (ng) { const l = new Set(S.einstellungen.navZu || []), g = ng.dataset.navGruppe; l.has(g) ? l.delete(g) : l.add(g); S.einstellungen.navZu = [...l]; speichere(); zeichneNavi(); return; }
+  if (e.target.closest('[data-nav-mehr]')) { document.body.classList.add('nav-offen'); const f = $('#navi .nav-filter'); if (f) { f.value = ''; f.dispatchEvent(new Event('input')); } return; }
   if (e.target.closest('[data-nav-einstellungen]')) { document.body.classList.remove('nav-offen'); gehe('#/einstellungen'); return; }
   if (e.target.closest('[data-nav-thema]')) { S.einstellungen.thema = { auto: 'hell', hell: 'dunkel', dunkel: 'auto' }[S.einstellungen.thema || 'auto']; speichere(); themaSetzen(); zeichneNavi(); return; }
   if (e.target.closest('[data-nav-ui]')) { S.einstellungen.oberflaeche = S.einstellungen.oberflaeche === 'klassisch' ? 'neu' : 'klassisch'; speichere(); oberflaecheSetzen(); zeichneNavi(); return; }
@@ -2407,6 +2431,8 @@ function neuMenue() {
   const eintraege = [['fall', '⚠', 'Schadensfall'], ['tour', '🚚', 'Tour (heute)'], ['firma', '🏢', 'Firma'], ['interessent', '🎯', 'Interessent'], ['mitarbeiter', '👤', 'Mitarbeiter'],
     ['abwesenheit', '🏖', 'Abwesenheit'], ['fahrzeug', '🚐', 'Fahrzeug'], ['rechnung', '€', 'Rechnung'], ['angebot', '📄', 'Angebot'], ['rechnung-touren', '🧾', 'Rechnung aus Touren'],
     ...(MAIL.konto ? [['mail', '✉', 'E-Mail']] : []), ['anruf', '📞', 'Anrufliste (Akquise)'], ['aufgabe', '✅', 'Aufgabe'], ['zeit', '⏱', 'Arbeitszeit'], ['tacho', '💳', 'Fahrerkarte einlesen'], ['kalk', '🧮', 'Preis kalkulieren'], ['brief', '✉', 'Brief'], ['monat', '🧾', 'Monatsabrechnung'], ['rollkarte', '📄', 'Tour aus Rollkarte (PDF)']];
+  const passend = { faelle: 'fall', touren: 'tour', firmen: 'firma', personal: 'mitarbeiter', zeiten: 'zeit', fuhrpark: 'fahrzeug', finanzen: 'rechnung', aufgaben: 'aufgabe', termine: 'aufgabe', kalender: 'aufgabe', postfach: 'mail' }[ANSICHT.bereich]; // Aktion zum aktuellen Bereich steht oben
+  const vorn = eintraege.findIndex(([k]) => k === passend); if (vorn > 0) eintraege.unshift(...eintraege.splice(vorn, 1));
   const fuerFahrer = new Set(['fall', 'aufgabe', 'zeit', 'abwesenheit']);
   if (rolle() === 'FAHRER') eintraege.splice(0, eintraege.length, ...eintraege.filter(([k]) => fuerFahrer.has(k)));
   { // Apple-Menü, mittleres Layout: drei Hauptaktionen oben (Symbol über Text), darunter Gruppen als Liste
@@ -2427,6 +2453,7 @@ function neuMenue() {
   };
 }
 $('#neu-knopf').onclick = neuMenue;
+document.addEventListener('click', e => { if (e.target.closest('[data-neu-menue]')) neuMenue(); });
 $('#app-titel').onclick = () => bereichWechseln('uebersicht');
 
 // ---------- Übersicht ----------
@@ -2475,7 +2502,7 @@ $('#liste').addEventListener('click', e => {
 /** Kontextmenüs (Rechtsklick): Anbieter der Bereiche, siehe kontextAnbieter(). */
 const KONTEXT = [];
 const ANSICHT = { filter: 'OFFEN', suche: '', notiz: '', bereich: 'firmen', firmenSuche: '', firmenStatus: '', firmaFuerNeuenFall: '' };
-try { const b = localStorage.getItem('crm-bereich'); if (b && b in BEREICHE) ANSICHT.bereich = b; } catch {}
+try { const b = localStorage.getItem('crm-bereich'), st = S.einstellungen.startseite; ANSICHT.bereich = st && st in BEREICHE ? st : b && b in BEREICHE ? b : 'uebersicht'; } catch {} // Einstellung „Startseite“, sonst zuletzt geöffnet, sonst Übersicht
 try { const b = new URLSearchParams(location.search).get('bereich'); if (NEBENFENSTER && b && b in BEREICHE) ANSICHT.bereich = b; } catch {}
 /** Aktuelle Route aus der Adresse (#/art/id), z. B. #/fall/… oder #/mail/…. */
 function route() {
@@ -2869,7 +2896,8 @@ function zeichneDetail(r = route()) {
   const f = r.art === 'fall' ? S.faelle[r.id] : null;
   if (!f || f.geloescht) {
     if (r.art === 'fall') { gehe('#/'); return; } // Fall wurde gelöscht (hier oder auf einem anderen Gerät)
-    el.innerHTML = '<div class="leer"><b>Nichts ausgewählt</b>Links etwas auswählen – oder oben suchen bzw. mit „＋ Neu“ anlegen.</div>';
+    const nz = navZahlen(), hinweis = [[nz.termine, 'fällige Termine', 'termine'], [nz.faelle, 'fällige Schäden', 'faelle'], [nz.postfach, 'ungelesene Mails', 'postfach']].filter(([n]) => n);
+    el.innerHTML = `<div class="leer"><b>Nichts ausgewählt</b>Links etwas auswählen – oder oben suchen bzw. neu anlegen.<br><br><button class="knopf voll" data-neu-menue>＋ Neu anlegen</button>${hinweis.length ? `<div class="chips" style="justify-content:center;margin-top:14px">${hinweis.map(([n, l, k]) => `<button class="chip" data-gehe-bereich="${k}">${n} ${esc(l)}</button>`).join('')}</div>` : ''}</div>`;
     return;
   }
   const fk = faelligkeit(f), anl = anlagenVon(f.id);
@@ -3223,6 +3251,7 @@ function zeichneEinstellungenVoll() {
     <div class="karte block"><h3>Bedienung</h3>
       <label class="feld">Wer nutzt dieses Gerät? (für „Meine Touren“, Stempeluhr und „Meine Aufgaben“)<select data-einst-wahl="ichId"><option value="">– niemand Bestimmtes –</option>${mitarbeiterListe(true).map(m => `<option value="${m.id}" ${e.ichId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="feld">Sprache der Bedienung (für Fahrer und Helfer; Kunden-Nachrichten, Belege und PDFs bleiben deutsch)<select data-einst-wahl="sprache">${Object.entries(SPRACHEN).map(([k, [n]]) => `<option value="${k}" ${sprache() === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="feld">Startseite<select data-einst-wahl="startseite">${[['', 'zuletzt geöffneter Bereich'], ...Object.entries(BEREICHE).map(([k, b]) => [k, b[0]])].map(([k, l]) => `<option value="${k}" ${(e.startseite || '') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="feld">Oberfläche<select data-einst-wahl="oberflaeche">${[['neu', 'neu (Glas, Animationen)'], ['klassisch', 'klassisch']].map(([k, l]) => `<option value="${k}" ${(e.oberflaeche || 'neu') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="feld">Darstellung<select data-einst-wahl="thema">${[['auto', 'automatisch (wie das Gerät)'], ['hell', 'hell'], ['dunkel', 'dunkel']].map(([k, l]) => `<option value="${k}" ${(e.thema || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><p class="leise" style="margin-bottom:8px">Diese vier Bereiche stehen am Handy in der unteren Leiste (die übrigen unter „Mehr“):</p>
       <div class="chips">${Object.entries(BEREICHE).map(([k, [l, sy]]) => `<button class="chip" data-nav-unten="${k}" aria-pressed="${navUnten().includes(k)}">${sy} ${l}</button>`).join('')}</div></div>
@@ -3394,7 +3423,7 @@ function zeichneFirmenliste(r) {
   }).join('');
   const faelleTreffer = such ? filtereUndSortiere(faelle(), 'ALLE', such) : [];
   const leer = !alle('auftraggeber').length
-    ? '<div class="leer">🏢<b>Noch keine Auftraggeber</b>Lege die erste Firma an oder importiere eine Liste (CSV/Excel). Auftraggeber aus Schadensfällen kommen automatisch dazu.</div>'
+    ? '<div class="leer">🏢<b>Noch keine Auftraggeber</b>Lege die erste Firma an oder importiere eine Liste (CSV/Excel). Auftraggeber aus Schadensfällen kommen automatisch dazu.<br><br><button class="knopf voll" data-neu-menue>Firma anlegen</button></div>'
     : `<div class="leer"><b>Keine Treffer</b>${such ? `Zu „${esc(ANSICHT.firmenSuche.trim())}“ wurde nichts gefunden.` : 'In dieser Ansicht gibt es keine Firmen.'}</div>`;
   return seitenkopf('Firmen', '<button class="knopf voll" data-neue-firma>＋ Firma</button>', `<button class="knopf" data-firmen-akt="interessent">🎯 Interessent</button>
       <button class="knopf" data-firmen-akt="anrufliste">📞 Anrufliste</button><button class="knopf" data-firmen-akt="serienmail">✉ Serienmail</button>
@@ -4998,7 +5027,7 @@ function zeichnePersonal(r) {
     <input class="suche" id="personal-suche" type="search" placeholder="Name, Telefon, Nummer …" aria-label="Personal durchsuchen" value="${esc(ANSICHT.personalSuche || '')}">
     <div class="chips" role="group" aria-label="Ansicht">${Object.entries(PERSONAL_FILTER).map(([k, l]) => `<button class="chip" data-personal-filter="${k}" aria-pressed="${f === k && !such}">${l}</button>`).join('')}</div>
     <div id="personal">${karten || (alleMa.length ? '<div class="leer"><b>Keine Treffer</b>In dieser Ansicht gibt es niemanden.</div>'
-      : '<div class="leer">👥<b>Noch kein Personal</b>Lege Mitarbeiter an oder importiere die Lohnabrechnungen.</div>')}</div>`;
+      : '<div class="leer">👥<b>Noch kein Personal</b>Lege Mitarbeiter an oder importiere die Lohnabrechnungen.<br><br><button class="knopf voll" data-neu-menue>Mitarbeiter anlegen</button></div>')}</div>`;
 }
 
 // ---------- Mitarbeiter ----------
@@ -8663,7 +8692,7 @@ function zeichneFuhrpark(r) {
     <div class="chips" role="group" aria-label="Status"><button class="chip" data-fuhrpark-status="" aria-pressed="${!st}">Alle</button>
       <button class="chip" data-fuhrpark-status="FRIST" aria-pressed="${st === 'FRIST'}">Frist fällig</button>${Object.entries(FAHRZEUG_STATUS).map(([k, [l]]) =>
       `<button class="chip" data-fuhrpark-status="${k}" aria-pressed="${st === k}">${l}</button>`).join('')}</div>
-    <div id="fahrzeuge">${karten || `<div class="leer">🚐<b>${alle('fahrzeuge').length ? 'Keine Treffer' : 'Noch keine Fahrzeuge'}</b>${alle('fahrzeuge').length ? 'In dieser Ansicht gibt es keine Fahrzeuge.' : 'Lege deine Fahrzeuge an – mit Fahrzeugschein, TÜV-, SP- und UVV-Fristen, Werkstatt, Tanken und Kosten.'}</div>`}</div>`;
+    <div id="fahrzeuge">${karten || `<div class="leer">🚐<b>${alle('fahrzeuge').length ? 'Keine Treffer' : 'Noch keine Fahrzeuge'}</b>${alle('fahrzeuge').length ? 'In dieser Ansicht gibt es keine Fahrzeuge.' : 'Lege deine Fahrzeuge an – mit Fahrzeugschein, TÜV-, SP- und UVV-Fristen, Werkstatt, Tanken und Kosten.'}${alle('fahrzeuge').length ? '' : '<br><br><button class="knopf voll" data-neu-menue>Fahrzeug anlegen</button>'}</div>`}</div>`;
 }
 
 /** Detailansicht eines Fahrzeugs: Daten, Fristen, Akte, Kosten, Touren. */
