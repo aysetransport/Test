@@ -1017,6 +1017,9 @@ button.nav-gruppe[aria-expanded=false]::after{transform:none}
 .auswahl-box{font-size:18px;line-height:1;margin-right:8px}.karte.ausgewaehlt,.aufgabe.ausgewaehlt{outline:2px solid var(--primaer);outline-offset:-2px}
 .auswahl-leiste{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:16px;background:var(--flaeche);border:1px solid var(--linie);box-shadow:0 8px 30px rgba(0,0,0,.18)}
 .auswahl-leiste select,.auswahl-leiste input{min-height:36px}
+
+.kontrolle-punkt{border:0;border-bottom:.5px solid var(--linie);margin:0;padding:8px 0;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.kontrolle-punkt legend{float:left;width:100%;font-weight:600;padding:0}
+.kontrolle-punkt .feld-eingabe{flex:1 1 100%}
 </style>
 </head>
 <body>
@@ -2637,6 +2640,12 @@ function autoVorschlaege() {
     const summe = bs.reduce((n, b) => n + offenCent(b), 0), stufe = Math.max(...bs.map(b => b.mahnstufe || 0)), ab = bs.map(b => b.faelligAm).sort()[0];
     l.push({ art: 'firma', bezugId: fid, titel: `Mahnen: ${firmaName(fa)} – ${bs.length} Rechnung${bs.length === 1 ? '' : 'en'}, ${geld(summe)}`, datum: ab, text: `seit ${datumText(ab)} überfällig · nächster Schritt: ${MAHNSTUFEN[Math.min(stufe, 3)]}`, tage: tageZwischen(t, ab) });
   }
+  const jetztM = zeitMin(jetztZeit()), fensterEnde = x => { const z = [...String(x || '').matchAll(/(\d{1,2})(?:[:.](\d{2}))?/g)].pop(); return z && Number(z[1]) <= 24 ? Number(z[1]) * 60 + Number(z[2] || 0) : null; };
+  for (const x of tourenAm(t).filter(x => !['ERLEDIGT', 'STORNIERT'].includes(x.status))) {
+    if (x.uhrzeit && x.status !== 'UNTERWEGS' && x.status !== 'PROBLEM' && jetztM > zeitMin(x.uhrzeit) + 20) l.push({ art: 'tour', bezugId: x.id, titel: `Noch nicht losgefahren: ${tourText(x)}`, datum: t, text: `Start war für ${x.uhrzeit} Uhr geplant – Fahrer anrufen?`, tage: 0 });
+    for (const st of stoppsVon(x.id).filter(st => st.status !== 'ERLEDIGT')) { const e = fensterEnde(st.zeitfenster); if (e != null && jetztM > e) l.push({ art: 'tour', bezugId: x.id, titel: `Zeitfenster verpasst: ${st.kundeName || st.adresse || 'Stopp'}`, datum: t, text: `Zeitfenster ${st.zeitfenster} ist vorbei – Kunde informieren`, tage: 0 }); }
+  }
+  for (const z of alle('fahrzeuge')) for (const a of tankAuffaellig(z).filter(a => a.x.datum >= plusTage(t, -30))) l.push({ art: 'fahrzeug', bezugId: z.id, titel: `Hoher Verbrauch: ${z.kennzeichen}`, datum: a.x.datum, text: `${verbrauchText(a.wert)} statt ${verbrauchText(a.schnitt)} – Tankbeleg prüfen`, tage: 0 });
   const ab = plusTage(t, -365), haeufig = (feld, art, name) => {
     const n = {}; for (const f of faelle()) { const d = f.schadensdatum || f.meldedatum; if (f[feld] && d && d >= ab) n[f[feld]] = (n[f[feld]] || 0) + 1; }
     for (const [id, c] of Object.entries(n)) if (c >= 3 && name(id)) l.push({ art, bezugId: id, titel: `${name(id)}: ${c} Schäden in 12 Monaten`, datum: t, text: art === 'mitarbeiter' ? 'Gespräch oder Schulung prüfen' : 'Zustand, Technik und Einsatz prüfen', tage: 0 });
@@ -3600,6 +3609,7 @@ function zeichneEinstellungenVoll() {
       <label class="feld">Wer nutzt dieses Gerät? (für „Meine Touren“, Stempeluhr und „Meine Aufgaben“)<select data-einst-wahl="ichId"><option value="">– niemand Bestimmtes –</option>${mitarbeiterListe(true).map(m => `<option value="${m.id}" ${e.ichId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="feld">Sprache der Bedienung (für Fahrer und Helfer; Kunden-Nachrichten, Belege und PDFs bleiben deutsch)<select data-einst-wahl="sprache">${Object.entries(SPRACHEN).map(([k, [n]]) => `<option value="${k}" ${sprache() === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <label class="feld">Startseite<select data-einst-wahl="startseite">${[['', 'zuletzt geöffneter Bereich'], ...Object.entries(BEREICHE).map(([k, b]) => [k, b[0]])].map(([k, l]) => `<option value="${k}" ${(e.startseite || '') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="feld">Foto bei Ablieferung (Fahrer-App)<select data-einst-wahl="fotoPflicht"><option value="">freiwillig</option><option value="1" ${e.fotoPflicht ? 'selected' : ''}>Pflicht – ohne Foto kein „Abgeliefert“</option></select></label>
       <label class="feld">Oberfläche<select data-einst-wahl="oberflaeche">${[['neu', 'neu (Glas, Animationen)'], ['klassisch', 'klassisch']].map(([k, l]) => `<option value="${k}" ${(e.oberflaeche || 'neu') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="feld">Darstellung<select data-einst-wahl="thema">${[['auto', 'automatisch (wie das Gerät)'], ['hell', 'hell'], ['dunkel', 'dunkel']].map(([k, l]) => `<option value="${k}" ${(e.thema || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><p class="leise" style="margin-bottom:8px">Diese vier Bereiche stehen am Handy in der unteren Leiste (die übrigen unter „Mehr“):</p>
       <div class="chips">${Object.entries(BEREICHE).map(([k, [l, sy]]) => `<button class="chip" data-nav-unten="${k}" aria-pressed="${navUnten().includes(k)}">${sy} ${l}</button>`).join('')}</div></div>
@@ -4841,6 +4851,83 @@ async function belegPdf(b) {
   return window.desktop.pdf(belegHtml(b));
 }
 /** Druckt HTML über einen unsichtbaren Rahmen – kein neues Fenster, das ein Popup-Blocker (oder die Windows-App) sperren könnte. */
+// ---------- QR-Code (für Aufkleber am Fahrzeug) ----------
+/** QR-Code (Byte-Modus, Fehlerkorrektur M, Version 1–10) als Matrix aus 0/1 – ohne fremde Bibliothek. maske: nur für Tests fest. */
+function qrMatrix(text, maske = -1) {
+  const daten = [...new TextEncoder().encode(text)];
+  const T = [null, [10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0], [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44]];
+  const AL = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+  let v = 1; while (v <= 10 && 4 + (v < 10 ? 8 : 16) + daten.length * 8 > (T[v][1] * T[v][2] + T[v][3] * T[v][4]) * 8) v++;
+  if (v > 10) throw new Error('Text zu lang für den QR-Code');
+  const [ec, b1, d1, b2, d2] = T[v], kap = b1 * d1 + b2 * d2, bits = [], put = (x, l) => { for (let i = l - 1; i >= 0; i--) bits.push((x >>> i) & 1); };
+  put(4, 4); put(daten.length, v < 10 ? 8 : 16); daten.forEach(b => put(b, 8)); put(0, Math.min(4, kap * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  const cw = []; for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let p = 0xEC; cw.length < kap; p ^= 0xEC ^ 0x11) cw.push(p);
+  // Reed-Solomon über GF(256), Polynom 0x11D
+  const EXP = [], LOG = []; for (let i = 0, x = 1; i < 255; i++) { EXP[i] = EXP[i + 255] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; }
+  const mul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
+  let gen = [1]; for (let i = 0; i < ec; i++) { const g = new Array(gen.length + 1).fill(0); gen.forEach((x, j) => { g[j] ^= x; g[j + 1] ^= mul(x, EXP[i]); }); gen = g; }
+  const rs = d => { const r = new Array(ec).fill(0); for (const x of d) { const f = x ^ r.shift(); r.push(0); for (let j = 0; j < ec; j++) r[j] ^= mul(gen[j + 1], f); } return r; };
+  const bl = []; for (let i = 0, o = 0; i < b1 + b2; i++) { const l = i < b1 ? d1 : d2, d = cw.slice(o, o += l); bl.push([d, rs(d)]); }
+  const alle = []; for (let i = 0; i < Math.max(d1, d2); i++) for (const [d] of bl) if (i < d.length) alle.push(d[i]);
+  for (let i = 0; i < ec; i++) for (const [, e] of bl) alle.push(e[i]);
+  // Matrix mit Funktionsmustern
+  const n = 17 + 4 * v, m = Array.from({ length: n }, () => new Array(n).fill(0)), fn = Array.from({ length: n }, () => new Array(n).fill(false));
+  const set = (x, y, b) => { m[y][x] = b ? 1 : 0; fn[y][x] = true; };
+  for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) for (let dy = -1; dy <= 7; dy++) for (let dx = -1; dx <= 7; dx++) {
+    const x = fx + dx, y = fy + dy, d = Math.max(Math.abs(dx - 3), Math.abs(dy - 3)); if (x >= 0 && y >= 0 && x < n && y < n) set(x, y, d !== 2 && d !== 4); }
+  for (let i = 8; i < n - 8; i++) { set(i, 6, i % 2 === 0); set(6, i, i % 2 === 0); }
+  const al = AL[v], letzte = al[al.length - 1];
+  for (const cx of al) for (const cy of al) { if ((cx === 6 && cy === 6) || (cx === 6 && cy === letzte) || (cx === letzte && cy === 6)) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }
+  const format = mk => { let r = mk; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const f = ((mk << 10) | r) ^ 0x5412, g = i => (f >>> i) & 1;
+    for (let i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) set(n - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) set(8, n - 15 + i, g(i)); set(8, n - 8, 1); };
+  format(0);
+  if (v >= 7) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = (v << 12) | r;
+    for (let i = 0; i < 18; i++) { const a = n - 11 + (i % 3), c = Math.floor(i / 3); set(a, c, (b >>> i) & 1); set(c, a, (b >>> i) & 1); } }
+  for (let rechts = n - 1, i = 0; rechts >= 1; rechts -= 2) { if (rechts === 6) rechts = 5;
+    for (let s = 0; s < n; s++) for (let j = 0; j < 2; j++) { const x = rechts - j, y = ((rechts + 1) & 2) === 0 ? n - 1 - s : s;
+      if (!fn[y][x] && i < alle.length * 8) { m[y][x] = (alle[i >>> 3] >>> (7 - (i & 7))) & 1; i++; } } }
+  const MASKEN = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x, y) => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+    (x, y) => (x * y) % 2 + (x * y) % 3, (x, y) => ((x * y) % 2 + (x * y) % 3) % 2, (x, y) => ((x + y) % 2 + (x * y) % 3) % 2];
+  const maskieren = k => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y][x] && MASKEN[k](x, y) === 0) m[y][x] ^= 1; };
+  const strafe = () => { let p = 0; const q = (a, b, k) => (k ? m[b][a] : m[a][b]);
+    for (let k = 0; k < 2; k++) for (let a = 0; a < n; a++) for (let b = 0, lauf = 0, vor = -1; b <= n; b++) { const c = b < n ? q(a, b, k) : -1; if (c === vor) lauf++; else { if (lauf >= 5) p += lauf - 2; lauf = 1; vor = c; } }
+    for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) if (m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) p += 3;
+    for (const mu of [[1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1]]) for (let a = 0; a < n; a++) for (let b = 0; b + 11 <= n; b++) { if (mu.every((w, i) => m[a][b + i] === w)) p += 40; if (mu.every((w, i) => m[b + i][a] === w)) p += 40; }
+    const dunkel = m.reduce((s, z) => s + z.reduce((t, w) => t + w, 0), 0); return p + 10 * Math.floor(Math.abs(dunkel * 20 - n * n * 10) / (n * n)); };
+  let beste = maske;
+  if (beste < 0) { let min = Infinity; for (let k = 0; k < 8; k++) { maskieren(k); format(k); const p = strafe(); if (p < min) { min = p; beste = k; } maskieren(k); } }
+  maskieren(beste); format(beste);
+  return m;
+}
+/** QR-Code als SVG (mit Ruhezone). */
+function qrSvg(text, groesse = 160) {
+  const m = qrMatrix(text), n = m.length; let d = '';
+  m.forEach((z, y) => z.forEach((w, x) => { if (w) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 8} ${n + 8}" width="${groesse}" height="${groesse}" shape-rendering="crispEdges" role="img" aria-label="QR-Code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+/** QR-Aufkleber fürs Fahrzeug: Scannen öffnet Tanken, Schaden melden, km-Stand und die Fahrzeugakte. */
+function fahrzeugQr(z) {
+  const link = `${appAdresse()}#/fahrzeug/${z.id}/qr`, svg = qrSvg(link, 220);
+  dialog(`<div><h2>🏷 QR-Aufkleber ${esc(z.kennzeichen)}</h2><p class="leise">Ins Fahrzeug kleben. Wer ihn mit dem Handy scannt und in der App angemeldet ist, kann sofort tanken, einen Schaden melden oder den km-Stand eintragen.</p>
+    <div style="display:grid;place-items:center;margin:12px 0">${svg}</div><p class="leise" style="word-break:break-all">${esc(link)}</p>
+    <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Schließen</button><button type="button" class="knopf voll" id="qr-druck">🖨 Drucken</button></div></div>`);
+  $('#qr-druck').onclick = () => druckeHtml(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>QR ${esc(z.kennzeichen)}</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial,sans-serif}
+    .etikett{display:inline-block;width:80mm;margin:0 6mm 8mm 0;padding:5mm;border:1px dashed #999;text-align:center;break-inside:avoid}.etikett b{display:block;font-size:20pt;margin-top:2mm}</style></head><body>
+    ${Array.from({ length: 6 }, () => `<div class="etikett">${qrSvg(link, 260).replace('width="260" height="260"', 'style="width:60mm;height:60mm"')}<b>${esc(z.kennzeichen)}</b><span>Scannen: Tanken · Schaden · km-Stand</span></div>`).join('')}</body></html>`);
+}
+/** Gescannter Aufkleber (#/fahrzeug/<id>/qr): die passenden Aktionen anbieten. */
+function qrAufruf() {
+  const m = /^#\/fahrzeug\/([^/]+)\/qr$/.exec(location.hash); if (!m) return;
+  const z = S.fahrzeuge[m[1]]; history.replaceState(null, '', rolle() === 'FAHRER' || !z ? '#/' : `#/fahrzeug/${m[1]}`); zeichne();
+  if (!z || z.geloescht) { toast('Dieses Fahrzeug gibt es in der App nicht (mehr).'); return; }
+  aktionsblatt(z.kennzeichen, T('Was möchtest du eintragen?'), [[`⛽ ${T('Tanken')}`, '', () => fahrzeugEintragDialog(z, null, 'TANKEN')], [`⚠ ${T('Schaden melden')}`, '', () => fahrzeugEintragDialog(z, null, 'SCHADEN')],
+    [`📍 ${T('km-Stand')}`, '', () => fahrzeugEintragDialog(z, null, 'KM')]]);
+}
+addEventListener('hashchange', qrAufruf);
 function druckeHtml(html) {
   // Android: Druckdialog des Geräts (eine WebView kann nicht selbst drucken)
   if (window.desktop && window.desktop.drucke) { window.desktop.drucke(html).catch(e => toast('Drucken nicht möglich: ' + e.message)); return; }
@@ -6375,17 +6462,26 @@ function stoppListeDialog(t) {
       <span class="stopp-knoepfe"><button type="button" class="symbol" data-stopp-akt="hoch" aria-label="Stopp ${i + 1} nach oben" ${i ? '' : 'disabled'}>▲</button><button type="button" class="symbol" data-stopp-akt="runter" aria-label="Stopp ${i + 1} nach unten" ${i < l.length - 1 ? '' : 'disabled'}>▼</button>
         <button type="button" class="symbol" data-stopp-akt="bearbeiten" aria-label="Stopp ${i + 1} bearbeiten">✎</button></span></div>`).join('') || '<p class="leise">Noch keine Stopps. Für Touren mit mehreren Kunden oder Adressen – sonst reicht „Endkunde“ an der Tour.</p>'}</div>
     <div class="zeile" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button type="button" class="knopf voll" id="stopp-neu">＋ Stopp</button><button type="button" class="knopf" id="stopp-pdf">📄 Aus PDF (Rollkarte)</button>
-      ${l.some(s => s.adresse) ? '<button type="button" class="knopf" id="stopp-route">🧭 Route</button>' : ''}${l.some(s => s.kundeTelefon && s.status !== 'ERLEDIGT') ? '<button type="button" class="knopf" id="stopp-avis">📨 Lieferavis an alle</button>' : ''}</div>
+      ${l.some(s => s.adresse) ? '<button type="button" class="knopf" id="stopp-route">🧭 Route</button>' : ''}${l.filter(s => /\b\d{5}\b/.test(s.adresse || '')).length > 2 ? '<button type="button" class="knopf" id="stopp-plz" title="Grobe Reihenfolge nach Postleitzahl – ersetzt keine Routenplanung">↕ Nach PLZ ordnen</button>' : ''}${l.some(s => s.kundeTelefon && s.status !== 'ERLEDIGT') ? '<button type="button" class="knopf" id="stopp-avis">📨 Lieferavis an alle</button>' : ''}</div>
     <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Schließen</button></div></div>`);
   $('#stopp-neu').onclick = () => stoppDialog(tn, null);
   $('#stopp-pdf').onclick = () => rollkarteImport(tn);
   if ($('#stopp-route')) $('#stopp-route').onclick = () => stoppRoute(tn.id);
+  if ($('#stopp-plz')) $('#stopp-plz').onclick = () => { stoppsNachPlz(tn.id); stoppListeDialog(tn); toast('Stopps nach Postleitzahl geordnet – bitte kurz prüfen.'); };
   if ($('#stopp-avis')) $('#stopp-avis').onclick = () => stoppAvisAlle(tn);
   $('#stopp-liste').onclick = e => {
     const b = e.target.closest('[data-stopp-akt]'); if (!b) return;
     const s = S.stopps[b.closest('[data-stopp]').dataset.stopp];
     ({ hoch: () => { StoppAktionen.verschieben(s, -1); stoppListeDialog(tn); }, runter: () => { StoppAktionen.verschieben(s, 1); stoppListeDialog(tn); }, bearbeiten: () => stoppDialog(tn, s) })[b.dataset.stoppAkt]();
   };
+}
+/** Stopps grob nach Nähe ordnen: vom ersten Stopp aus jeweils die nächstliegende Postleitzahl (offene Stopps; erledigte bleiben vorn). */
+function stoppsNachPlz(tourId) {
+  const l = stoppsVon(tourId), plz = s => { const m = /\b(\d{5})\b/.exec(s.adresse || ''); return m ? Number(m[1]) : null; };
+  const fertig = l.filter(s => s.status === 'ERLEDIGT'), offen = l.filter(s => s.status !== 'ERLEDIGT'), mit = offen.filter(s => plz(s) != null), ohne = offen.filter(s => plz(s) == null);
+  const reihe = []; let jetzt = mit.shift(); while (jetzt) { reihe.push(jetzt); mit.sort((a, b) => Math.abs(plz(a) - plz(jetzt)) - Math.abs(plz(b) - plz(jetzt))); jetzt = mit.shift(); }
+  [...fertig, ...reihe, ...ohne].forEach((s, i) => { if (s.reihenfolge !== i + 1) merke('stopps', { ...s, reihenfolge: i + 1, geaendertAm: jetztIso() }); });
+  nachAenderung();
 }
 /** Uhrzeit eines Zeitstempels (HH:MM). */
 const uhrText = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -8464,6 +8560,8 @@ function tourStatusSetzen(t, status, extra = {}) {
   if (status === 'UNTERWEGS' && !t.beginn) neu.beginn = jetztZeit();
   if (status === 'ERLEDIGT' && !t.ende) neu.ende = jetztZeit();
   TourAktionen.speichern(neu);
+  if (t.status !== status && (status === 'UNTERWEGS' || status === 'ERLEDIGT') && (neu.kundeTelefon || neu.kundeEmail) && rolle() !== 'FAHRER')
+    setTimeout(() => toast(status === 'UNTERWEGS' ? `Unterwegs – ${neu.kundeName || 'Endkunde'} Bescheid geben?` : `Zugestellt – ${neu.kundeName || 'Endkunde'} um eine Bewertung bitten?`, 10000, { text: 'Nachricht', fn: () => tourKundeDialog(S.touren[t.id]) }), 400);
   // Kilometerstand ins Fahrzeug
   const z = fahrzeugZumKz(t.kennzeichen), km = neu.kmEnde ?? neu.kmStart;
   if (z && km && (!z.kmStand || km > z.kmStand)) merke('fahrzeuge', { ...S.fahrzeuge[z.id], kmStand: km, geaendertAm: jetztIso() });
@@ -8543,6 +8641,7 @@ function zeichneFahrer() {
       <p class="leise">${esc(T('Team'))}: ${esc(teamVon(x).map(id => maName(id) + (id === x.fahrerId ? ` (${T('Fahrer')})` : '')).join(', '))}</p>
       ${x.notiz ? `<p class="hinweis-box">ℹ ${esc(x.notiz)}</p>` : ''}${fahrerStoppsHtml(x)}${sig ? `<p class="leise">✍ ${esc(T('Unterschrift liegt vor'))}</p>` : ''}
       ${x.datum === t ? `<div class="fahrer-knoepfe">
+        ${!fertig && x.kennzeichen ? (kontrolleHeute(x) ? `<span class="marke gruen">✓ ${esc(T('Abfahrtskontrolle erledigt'))}</span>` : `<button class="knopf tonal" data-fahrer="kontrolle">🔍 ${esc(T('Abfahrtskontrolle'))}</button>`) : ''}
         ${!fertig && x.status !== 'UNTERWEGS' ? `<button class="knopf voll" data-fahrer="los">▶ ${esc(T('Losfahren'))}</button>` : ''}
         ${!fertig ? `<button class="knopf voll" data-fahrer="abliefern">✓ ${esc(T('Abliefern'))}</button>` : ''}
         ${adr ? `<button class="knopf tonal" data-fahrer="navi">🧭 ${esc(T('Navigation'))}</button>` : ''}
@@ -8579,13 +8678,14 @@ function abliefernDialog(t) {
     <button type="button" class="knopf text" id="sig-weg">${esc(T('Unterschrift löschen'))}</button>
     <label class="feld">${esc(T('km-Stand am Ende (optional)'))}<input name="kmEnde" inputmode="numeric" value="${t.kmEnde ?? ''}"></label>
     <label class="feld">${esc(T('Bemerkung (z. B. Schaden, Fehlmenge)'))}<textarea name="bemerkung"></textarea></label>
-    <label class="knopf">📷 ${esc(T('Fotos hinzufügen'))}<input type="file" id="ablief-foto" accept="image/*" capture="environment" multiple hidden></label><span class="leise" id="ablief-fotos"></span>
+    <label class="knopf">📷 ${esc(T('Fotos hinzufügen'))}${S.einstellungen.fotoPflicht ? ' (' + esc(T('Pflicht')) + ')' : ''}<input type="file" id="ablief-foto" accept="image/*" capture="environment" multiple hidden></label><span class="leise" id="ablief-fotos"></span>
     <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>${esc(T('Abbrechen'))}</button><button class="knopf voll">✓ ${esc(T('Abgeliefert'))}</button></div></form>`);
   const sig = unterschriftFeld($('#sig')); let fotos = [];
   $('#sig-weg').onclick = () => sig.loeschen();
   $('#ablief-foto').onchange = e => { fotos = fotos.concat([...e.target.files]); $('#ablief-fotos').textContent = fotos.length + ' ' + T('Foto(s)'); };
   $('#abliefern-form').onsubmit = async ev => {
     ev.preventDefault();
+    if (S.einstellungen.fotoPflicht && !fotos.length && !anlagenVon(t.id).some(a => /^Foto/.test(a.anzeigename || ''))) { toast(T('Bitte mindestens ein Foto der Ablieferung machen.'), 6000); return; }
     const knopf = ev.submitter; if (knopf) { if (knopf.disabled) return; knopf.disabled = true; } // Doppeltippen würde Unterschrift und Fotos doppelt speichern
     const w = Object.fromEntries([...new FormData(ev.target)].map(([k, v]) => [k, String(v).trim()])), zeit = `${datumText(heute())} ${jetztZeit()}`;
     try {
@@ -8623,7 +8723,7 @@ $('#liste').addEventListener('click', async e => {
   if (!f) return;
   const t = S.touren[f.closest('[data-fahrer-tour]').dataset.fahrerTour]; if (!t) return;
   ({ los: () => { const km = prompt(T('km-Stand bei Abfahrt (optional):'), t.kmStart ?? (fahrzeugZumKz(t.kennzeichen) || {}).kmStand ?? ''); if (km === null) return; /* Abbrechen startet die Tour nicht */ tourStatusSetzen(t, 'UNTERWEGS', km ? { kmStart: kmLesen(km) } : {}); },
-    abliefern: () => abliefernDialog(t), navi: () => navigation(tourAdresse(t)), schaden: () => schadenAusTour(t),
+    abliefern: () => abliefernDialog(t), navi: () => navigation(tourAdresse(t)), schaden: () => schadenAusTour(t), kontrolle: () => abfahrtsKontrolle(t),
     foto: () => { const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true }); i.setAttribute('capture', 'environment');
       i.onchange = async () => { for (const d of i.files) await legeAnlage(t.id, d, 'Foto – '); nachAenderung(); toast(T('Foto gespeichert')); }; i.click(); },
     problem: () => { const text = prompt(T('Was ist los?')); if (!text) return; tourStatusSetzen(t, 'PROBLEM', { notiz: [t.notiz, `Problem (${jetztZeit()}): ${text}`].filter(Boolean).join('\n') });
@@ -8885,7 +8985,7 @@ const FAHRZEUG_STATUS = { AKTIV: ['Im Einsatz', 'gruen'], WERKSTATT: ['In der We
 const FRISTEN = [['huBis', 'HU (TÜV)'], ['spBis', 'SP (Sicherheitsprüfung)'], ['uvvBis', 'UVV-Prüfung'], ['tachoBis', 'Tachograph-Prüfung'], ['ladeBis', 'Ladebordwand-Prüfung'],
   ['wartungBis', 'Wartung / Inspektion'], ['versicherungBis', 'Versicherung läuft ab'], ['leasingBis', 'Leasing / Finanzierung endet'], ['steuerBis', 'Kfz-Steuer (nächste Abbuchung)']];
 const FAHRZEUG_EINTRAG = { WARTUNG: ['Wartung / Inspektion', '🔧'], REPARATUR: ['Reparatur', '🛠'], REIFEN: ['Reifen', '⭕'], TANKEN: ['Tanken', '⛽'], PRUEFUNG: ['Prüfung (HU, SP, UVV …)', '✅'],
-  SCHADEN: ['Schaden', '⚠'], KM: ['Kilometerstand', '📍'], FAHRER: ['Fahrerwechsel / Übergabe', '👤'], KOSTEN: ['Sonstige Kosten (Steuer, Maut …)', '€'] };
+  SCHADEN: ['Schaden', '⚠'], KONTROLLE: ['Abfahrtskontrolle', '🔍'], KM: ['Kilometerstand', '📍'], FAHRER: ['Fahrerwechsel / Übergabe', '👤'], KOSTEN: ['Sonstige Kosten (Steuer, Maut …)', '€'] };
 const FAHRZEUG_DOKUMENTE = ['Fahrzeugschein (Teil I)', 'Fahrzeugbrief (Teil II)', 'Versicherung', 'Kfz-Steuerbescheid', 'HU-/SP-Bericht', 'UVV-Prüfung', 'Leasing-/Kaufvertrag', 'Rechnung', 'Foto', 'Sonstiges'];
 /** Ab so vielen Tagen vorher erscheint eine Frist unter „Termine“. */
 const FRIST_VORLAUF = 30;
@@ -8944,6 +9044,52 @@ function fahrzeugTermine() {
     zusatz: [z.bezeichnung, z.fahrer].filter(Boolean).join(' · '), z })));
 }
 
+// ---------- Abfahrtskontrolle (Checkliste vor der Fahrt) – Mängel landen in der Fahrzeugakte ----------
+const KONTROLLE_PUNKTE = ['Reifen und Luftdruck', 'Licht und Blinker', 'Bremsen', 'Öl, Kühlwasser, Scheibenwasser', 'Spiegel und Scheiben', 'Ladung gesichert (Gurte, Netze)', 'Papiere, Fahrerkarte, Warnweste dabei'];
+/** Punkte der Checkliste: feste Punkte, dazu je Einsatzart die Zeilen „Check: …“ aus deren Notiz (z. B. Ladungssicherung, Werkzeug). */
+function kontrollPunkte(t) {
+  const ea = einsatzartListe().find(a => normal(a.name) === normal(t.einsatzart || ''));
+  const extra = String((ea && ea.notiz) || '').split(/\n|;/).map(z => z.match(/^\s*(?:check|prüfen|☐)\s*:?\s*(.+)$/i)).filter(Boolean).map(m => m[1].trim());
+  return [...KONTROLLE_PUNKTE, ...extra];
+}
+const kontrolleHeute = t => { const z = fahrzeugZumKz(t.kennzeichen); return !!z && eintraegeVon(z.id).some(x => x.art === 'KONTROLLE' && x.datum === heute()); };
+function abfahrtsKontrolle(t) {
+  const z = fahrzeugZumKz(t.kennzeichen); if (!z) { toast(T('Kein Fahrzeug an der Tour – bitte in der Disposition eintragen.')); return; }
+  const punkte = kontrollPunkte(t);
+  dialog(`<form id="kontrolle-form"><h2>🔍 ${esc(T('Abfahrtskontrolle'))}</h2><p class="leise">${esc(z.kennzeichen)} · ${esc(tourText(t))}</p>
+    ${punkte.map((p, i) => `<fieldset class="kontrolle-punkt"><legend>${esc(T(p))}</legend><label class="auswahl"><input type="radio" name="p${i}" value="ok" checked> ✓ ${esc(T('in Ordnung'))}</label>
+      <label class="auswahl"><input type="radio" name="p${i}" value="mangel"> ✗ ${esc(T('Mangel'))}</label><input class="feld-eingabe" name="n${i}" aria-label="${esc(T('Was ist nicht in Ordnung?'))}" placeholder="${esc(T('Was ist nicht in Ordnung?'))}" hidden></fieldset>`).join('')}
+    <label class="knopf">📷 ${esc(T('Foto vom Mangel'))}<input type="file" id="kontrolle-foto" accept="image/*" capture="environment" multiple hidden></label> <span class="leise" id="kontrolle-fotos"></span>
+    <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>${esc(T('Abbrechen'))}</button><button class="knopf voll">${esc(T('Speichern'))}</button></div></form>`);
+  let fotos = []; const f = $('#kontrolle-form');
+  f.onchange = e => {
+    if (e.target.type === 'radio') { const n = f.querySelector(`[name="n${e.target.name.slice(1)}"]`); n.hidden = e.target.value !== 'mangel'; if (!n.hidden) n.focus(); }
+    if (e.target.id === 'kontrolle-foto') { fotos = fotos.concat([...e.target.files]); $('#kontrolle-fotos').textContent = fotos.length + ' ' + T('Foto(s)'); }
+  };
+  f.onsubmit = async ev => {
+    ev.preventDefault(); const w = Object.fromEntries(new FormData(f));
+    const maengel = punkte.map((p, i) => w['p' + i] === 'mangel' ? p + (String(w['n' + i] || '').trim() ? ': ' + String(w['n' + i]).trim() : '') : null).filter(Boolean);
+    try { for (const d of fotos) await legeAnlage(z.id, d, 'Foto Mangel – '); } catch (x) { toast(T('Nicht gespeichert') + ': ' + (x && x.message || x)); return; }
+    $('#dialog').close();
+    const wer = maName(ichId()) || '';
+    FuhrparkAktionen.eintragSpeichern({ fahrzeugId: z.id, art: 'KONTROLLE', datum: heute(), text: (maengel.length ? 'Mängel: ' + maengel.join('; ') : 'Alles in Ordnung') + (wer ? ' · ' + wer : '') }, true);
+    if (maengel.length) {
+      FuhrparkAktionen.eintragSpeichern({ fahrzeugId: z.id, art: 'SCHADEN', datum: heute(), text: 'Abfahrtskontrolle: ' + maengel.join('; ') + (wer ? ' · ' + wer : '') }, true);
+      AufgabeAktionen.speichern({ titel: `Mangel an ${z.kennzeichen}: ${maengel[0]}`, text: maengel.join('\n'), faelligAm: heute(), prioritaet: 'HOCH', bezugArt: 'fahrzeug', bezugId: z.id });
+    }
+    nachAenderung(); toast(maengel.length ? T('Mangel gemeldet – die Disposition wurde informiert') : T('Kontrolle gespeichert ✓'));
+  };
+}
+
+// ---------- Tankungen prüfen: auffällig hoher Verbrauch gegenüber dem Schnitt des Fahrzeugs ----------
+/** Tankungen mit l/100 km deutlich über dem Schnitt (ab 30 % mehr, mindestens 50 km Strecke). */
+function tankAuffaellig(z) {
+  const tk = eintraegeVon(z.id).filter(x => x.art === 'TANKEN' && x.menge && x.kmStand).sort((a, b) => a.kmStand - b.kmStand);
+  if (tk.length < 3) return [];
+  const km = tk[tk.length - 1].kmStand - tk[0].kmStand, schnitt = km > 0 ? tk.slice(1).reduce((n, x) => n + x.menge, 0) / 100 / km * 100 : 0; if (!schnitt) return [];
+  return tk.slice(1).map((x, i) => { const d = x.kmStand - tk[i].kmStand; return { x, wert: d >= 50 ? x.menge / 100 / d * 100 : 0, schnitt }; }).filter(a => a.wert > schnitt * 1.3);
+}
+const verbrauchText = v => v.toFixed(1).replace('.', ',') + ' l/100 km';
 /** Kosten eines Fahrzeugs (Jahr, gesamt) aus der Fahrzeugakte. */
 function fahrzeugKosten(z) {
   const e = eintraegeVon(z.id), jahr = String(new Date().getFullYear());
@@ -9108,7 +9254,7 @@ function zeichneFahrzeug(id) {
       <div class="zeile" style="margin-top:10px"><span class="marke ${fahrzeugStatus(z)[1]}">${esc(fahrzeugStatus(z)[0])}</span>
         ${z.fahrer ? (maZumNamen(z.fahrer) ? `<button class="knopf text" data-mitarbeiter="${maZumNamen(z.fahrer).id}">👤 ${esc(z.fahrer)}</button>` : `<span class="leise">Fahrer: ${esc(z.fahrer)}</span>`) : ''}${z.leihfahrzeug ? '<span class="marke grau">Leihfahrzeug</span>' : ''}<span class="fuell"></span>${z.kmStand != null ? `<b>${esc(zahlText(z.kmStand, 'km'))}</b>` : ''}</div>
       <div class="zeile" style="margin-top:10px"><button class="knopf voll" data-fz="eintrag">＋ Eintrag (Werkstatt, Tanken, km …)</button>
-        <button class="knopf" data-fz="tanken">⛽ Tanken</button><button class="knopf" data-fz="km">📍 km-Stand</button><button class="knopf" data-neue-aufgabe data-bezug-art="fahrzeug" data-bezug-id="${z.id}">＋ Aufgabe</button></div>
+        <button class="knopf" data-fz="tanken">⛽ Tanken</button><button class="knopf" data-fz="km">📍 km-Stand</button><button class="knopf" data-fz="qr">🏷 QR-Aufkleber</button><button class="knopf" data-neue-aufgabe data-bezug-art="fahrzeug" data-bezug-id="${z.id}">＋ Aufgabe</button></div>
     </div>
     <div class="karte block"><h3>Einsätze (Tourenplanung)</h3><div id="fz-touren">${fahrzeugTourenHtml(z)}</div>
       ${(() => { const fb = tourenVonFahrzeug(z).filter(t => tourKm(t) != null).sort((a, b) => b.datum.localeCompare(a.datum)); return fb.length ? `<details><summary class="leise" style="cursor:pointer;margin:6px 0">Fahrtenbuch (${fb.length} Fahrten, ${fb.reduce((n, t) => n + tourKm(t), 0)} km)</summary>
@@ -9136,6 +9282,7 @@ function zeichneFahrzeug(id) {
       <div class="zeile" style="margin-top:8px"><select id="fz-dok-art" aria-label="Art des Dokuments">${FAHRZEUG_DOKUMENTE.map(d => `<option>${esc(d)}</option>`).join('')}</select>
         <label class="knopf">📎 Datei oder Foto hinzufügen<input type="file" id="fz-datei" multiple hidden></label></div></div>
     <div class="karte block"><h3>Fahrzeugakte${akte.length ? ` (${akte.length})` : ''}</h3>
+      ${tankAuffaellig(z).slice(-3).map(a => `<p class="hinweis-box">⛽ Auffälliger Verbrauch: Tankung am ${esc(datumText(a.x.datum))} – ${verbrauchText(a.wert)} (Schnitt ${verbrauchText(a.schnitt)}). Beleg, Strecke oder Tankkarte prüfen.</p>`).join('')}
       ${akte.length ? `<ul class="verlauf" id="fahrzeugakte">${akte.map(x => `<li><span class="rund">${(FAHRZEUG_EINTRAG[x.art] || FAHRZEUG_EINTRAG.KOSTEN)[1]}</span>
         <button class="vorlage fuell" data-fz-eintrag="${x.id}" style="margin:0"><span class="leise">${esc([(FAHRZEUG_EINTRAG[x.art] || FAHRZEUG_EINTRAG.KOSTEN)[0], datumText(x.datum), x.kmStand != null && zahlText(x.kmStand, 'km')].filter(Boolean).join(' · '))}</span><br>
         <b>${esc([x.betragCent != null && geld(x.betragCent), x.menge && (x.menge / 100).toLocaleString('de-DE') + ' l', x.werkstatt].filter(Boolean).join(' · '))}</b>${x.text ? `<br><span style="white-space:pre-wrap">${esc(x.text)}</span>` : ''}</button></li>`).join('')}</ul>`
@@ -9296,7 +9443,7 @@ $('#detail').addEventListener('click', async e => {
   }
   if (!akt) return;
   ({ bearbeiten: () => fahrzeugDialog(z), eintrag: () => fahrzeugEintragDialog(z, null), tanken: () => fahrzeugEintragDialog(z, null, 'TANKEN'), km: () => fahrzeugEintragDialog(z, null, 'KM'),
-    zusammen: () => fzZusammenDialog(z),
+    zusammen: () => fzZusammenDialog(z), qr: () => fahrzeugQr(z),
     loeschen: () => bestaetige('Fahrzeug löschen?', `${z.kennzeichen} wird mit Fahrzeugakte und Dokumenten gelöscht. Ist es nur verkauft, besser den Status „Abgemeldet / verkauft“ wählen.`, 'Löschen', () => { FuhrparkAktionen.loeschen(z); gehe('#/'); }) })[akt.dataset.fz]();
 });
 
@@ -12446,6 +12593,7 @@ document.addEventListener('auxclick', e => { if (e.button !== 1) return; const b
   if (b && fensterNeu(b.dataset.bereich)) e.preventDefault(); else if (a && fensterNeu(ANSICHT.bereich, a.getAttribute('href'))) e.preventDefault(); });
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/"]'); if (a && (e.ctrlKey || e.metaKey) && fensterNeu(ANSICHT.bereich, a.getAttribute('href'))) e.preventDefault(); }, true);
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'n' && fensterNeu(ANSICHT.bereich, location.hash.startsWith('#/') ? location.hash : '')) e.preventDefault(); });
+setTimeout(qrAufruf, 0);
 window.__appBereit = true;
 </script>
 </body>

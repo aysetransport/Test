@@ -3236,3 +3236,55 @@ test('Gespeicherte Ansicht, Mehrfachauswahl und Übersicht anpassen', async () =
   assert.equal(await s.evaluate(() => [...document.querySelectorAll('#liste .dashboard > .karte')].find(k => k.dataset.karte === '⚠ Schäden').hidden), true);
   await s.close();
 });
+
+test('Fahrer: Abfahrtskontrolle mit Mangel, Foto-Pflicht; Disposition: Verspätung, Tank-Prüfung, Stopps nach PLZ', async () => {
+  const s = await geraet(null, { bereich: 'fahrer' });
+  const ids = await s.evaluate(() => {
+    const a = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', telefon: '0171 1111' });
+    const z = FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 100', status: 'AKTIV' });
+    const vor = new Date(Date.now() - 3600000), uhr = `${String(vor.getHours()).padStart(2, '0')}:${String(vor.getMinutes()).padStart(2, '0')}`;
+    const t = TourAktionen.neu(heute(), { kennzeichen: 'RS-AT 100', auftraggeber: 'Möbel Krause', name: 'Küche', fahrerId: a, uhrzeit: new Date().getHours() >= 1 ? uhr : '' });
+    S.einstellungen.ichId = a; zeichne();
+    return { a, z, t: alle('touren')[0].id };
+  });
+  await s.locator('[data-fahrer="kontrolle"]').click();
+  await s.locator('#kontrolle-form input[name=p0][value=mangel]').check();
+  await s.locator('#kontrolle-form input[name=n0]').fill('Profil vorne links zu gering');
+  await s.locator('#kontrolle-form .voll').click();
+  const r = await s.evaluate(z => ({ arten: eintraegeVon(z).map(x => x.art).sort(), aufgabe: alle('aufgabenIntern').some(a => a.titel.includes('Profil vorne')) }), ids.z);
+  assert.deepEqual(r.arten, ['KONTROLLE', 'SCHADEN']); assert.ok(r.aufgabe);
+  assert.equal(await s.locator('[data-fahrer="kontrolle"]').count(), 0, 'heute erledigt');
+  // Foto-Pflicht
+  await s.evaluate(() => { S.einstellungen.fotoPflicht = '1'; abliefernDialog(alle('touren')[0]); });
+  await s.locator('#abliefern-form .voll').click();
+  assert.notEqual(await s.evaluate(() => alle('touren')[0].status), 'ERLEDIGT');
+  assert.ok((await s.locator('#toast').textContent()).includes('Foto'));
+  // Verspätung (nur wenn eine Startzeit eine Stunde zurück am selben Tag möglich war)
+  if (await s.evaluate(() => !!alle('touren')[0].uhrzeit)) assert.ok(await s.evaluate(() => autoVorschlaege().some(v => v.titel.startsWith('Noch nicht losgefahren'))));
+  // Tank-Prüfung
+  const n = await s.evaluate(z => { for (const [km, l] of [[1000, 50], [1500, 40], [2000, 40], [2500, 80]]) FuhrparkAktionen.eintragSpeichern({ fahrzeugId: z, art: 'TANKEN', datum: heute(), kmStand: km, menge: l * 100 }, true); return tankAuffaellig(S.fahrzeuge[z]).length; }, ids.z);
+  assert.equal(n, 1);
+  // Stopps nach PLZ
+  const reihe = await s.evaluate(t => {
+    for (const [i, adr] of ['Weg 1, 40210 Düsseldorf', 'Weg 2, 47798 Krefeld', 'Weg 3, 40211 Düsseldorf', 'Weg 4, 47799 Krefeld'].entries()) StoppAktionen.speichern({ tourId: t, reihenfolge: i + 1, kundeName: 'K' + i, adresse: adr });
+    stoppsNachPlz(t); return stoppsVon(t).map(x => x.adresse.slice(7, 12));
+  }, ids.t);
+  assert.deepEqual(reihe, ['40210', '40211', '47798', '47799']);
+  await s.close();
+});
+
+test('QR-Aufkleber am Fahrzeug: Code im Dialog, Scan bietet Tanken, Schaden und km-Stand an', async () => {
+  const s = await geraet(null, { bereich: 'fuhrpark' });
+  const z = await s.evaluate(() => FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 100', status: 'AKTIV' }));
+  await s.evaluate(i => { location.hash = '#/fahrzeug/' + i; }, z);
+  await s.locator('[data-fz="qr"]').click();
+  assert.equal(await s.locator('#dialog svg path').count(), 1);
+  assert.ok((await s.locator('#dialog').textContent()).includes(`#/fahrzeug/${z}/qr`));
+  assert.equal(await s.evaluate(() => qrMatrix('x'.repeat(100)).length), 41, 'Version 6 bei 100 Zeichen');
+  await s.evaluate(() => document.querySelector('#dialog').close());
+  await s.evaluate(i => { location.hash = '#/fahrzeug/' + i + '/qr'; }, z);
+  await s.locator('.aktionsblatt .ab-knopf', { hasText: 'Tanken' }).click();
+  assert.ok(await s.evaluate(() => document.querySelector('#dialog').open));
+  assert.equal(await s.evaluate(() => location.hash), '#/fahrzeug/' + z);
+  await s.close();
+});
