@@ -3636,3 +3636,33 @@ test('Anhang-Vorschau: Dialog ist breit genug für sein Bild – kein Abschneide
   assert.ok(r.bildRechts);
   await s.close();
 });
+
+test('Rundnachricht: WhatsApp an ausgewählte Mitarbeiter einzeln und der Reihe nach, ohne Text wird nichts geöffnet', async () => {
+  const s = await geraet(null);
+  const r = await s.evaluate(async () => {
+    PersonalAktionen.speichern({ name: 'Anna Berg', rolle: 'FAHRER', telefon: '0171 111' });
+    PersonalAktionen.speichern({ name: 'Bodo Kern', rolle: 'FAHRER', telefon: '0171 222' });
+    PersonalAktionen.speichern({ name: 'Carl Ohne', rolle: 'FAHRER' });
+    window.__links = []; window.oeffneLink = u => window.__links.push(decodeURIComponent(u));
+    bereichWechseln('personal'); document.querySelector('[data-rundnachricht]').click();
+    const zeilen = document.querySelectorAll('#dialog [data-rn-wahl]').length;
+    $('#tp-wa-reihe').click(); const ohneText = __links.length;
+    $('#rn-text').value = 'Morgen 6:30 am Lager';
+    const bodo = [...document.querySelectorAll('#dialog [data-rn-wahl]')].find(c => c.closest('label').textContent.includes('Bodo'));
+    bodo.checked = false; bodo.dispatchEvent(new Event('change', { bubbles: true }));
+    const teil = $('#rn-alle').indeterminate, knopf = $('#tp-wa-reihe').textContent;
+    $('#tp-wa-reihe').click();
+    const nachReihe = [...__links], fertig = $('#tp-wa-reihe').textContent;
+    $('#dialog').close();
+    dialog('<button data-alle-wa="0">x</button>'); $('#dialog [data-alle-wa]').click(); // andere Dialoge bleiben unberührt
+    return { zeilen, ohneText, teil, knopf, nachReihe, fertig };
+  });
+  assert.equal(r.zeilen, 2); // ohne Telefonnummer nicht wählbar
+  assert.equal(r.ohneText, 0);
+  assert.ok(r.teil);
+  assert.match(r.knopf, /Anna \(1\/1\)/);
+  assert.equal(r.nachReihe.length, 1);
+  assert.match(r.nachReihe[0], /wa\.me\/49171111\?text=Hallo Anna,\nMorgen 6:30 am Lager/);
+  assert.match(r.fertig, /Alle 1 per WhatsApp/);
+  await s.close();
+});
