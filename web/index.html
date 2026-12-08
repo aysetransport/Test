@@ -5369,6 +5369,16 @@ function maAuswertung(m, von, bis) {
     kostenProTag: tage.size && kosten ? Math.round(kosten / tage.size) : null,
     schaeden: schaedenVon(m).filter(f => (f.schadensdatum || f.meldedatum || '') >= von && (f.schadensdatum || f.meldedatum || '') <= bis) };
 }
+/** Einarbeitung: [Aufgabe, fällig nach Tagen] – wird als Aufgabenliste am Mitarbeiter angelegt. */
+const EINARBEITUNG = [['Arbeitsvertrag unterschreiben lassen', 0], ['Führerschein, Fahrerkarte und Ausweis kopieren (Personalakte)', 0], ['Anmeldung beim Lohnbüro / Sozialversicherung', 0],
+  ['Arbeitskleidung, Schlüssel und Tankkarte ausgeben', 0], ['App-Zugang einrichten und Fahrer-Modus zeigen', 1], ['Unterweisung: Arbeitsschutz, Ladungssicherung, Abfahrtskontrolle', 2],
+  ['Erste Touren mit erfahrenem Kollegen einplanen', 3], ['Feedbackgespräch nach 4 Wochen', 28], ['Ende der Probezeit prüfen', 170]];
+function einarbeitungAnlegen(m) {
+  if (alle('aufgabenIntern').some(a => a.bezugId === m.id && /^Einarbeitung:/.test(a.titel || ''))) { toast('Die Einarbeitung ist schon angelegt – siehe Aufgaben.'); return; }
+  const start = m.eintritt && m.eintritt > heute() ? m.eintritt : heute();
+  for (const [titel, tage] of EINARBEITUNG) AufgabeAktionen.speichern({ titel: `Einarbeitung: ${titel} (${m.name})`, faelligAm: plusTage(start, tage), prioritaet: tage ? 'NORMAL' : 'HOCH', bezugArt: 'mitarbeiter', bezugId: m.id });
+  toast(`${EINARBEITUNG.length} Aufgaben zur Einarbeitung angelegt`);
+}
 /** Urlaubskonto eines Jahres: Anspruch (inkl. Rest aus dem Vorjahr), genommen, geplant, Rest. */
 function urlaubskonto(m, jahr = heute().slice(0, 4)) {
   const von = jahr + '-01-01', bis = jahr + '-12-31', t = heute();
@@ -5503,7 +5513,7 @@ function zeichneMitarbeiter(id) {
         <button class="knopf tonal" data-ma="whatsapp" ${m.telefon ? '' : 'disabled'}>💬 WhatsApp</button>
         <button class="knopf tonal" data-ma="email" ${m.email ? '' : 'disabled'}>✉ E-Mail</button></div>
       <div class="zeile" style="margin-top:8px"><button class="knopf voll" data-ma="abwesenheit">＋ Abwesenheit</button><button class="knopf" data-ma="eintrag">＋ Personalakte</button>
-        <button class="knopf" data-ma="zeit">＋ Arbeitszeit</button><button class="knopf" data-brief="BESCHAEFTIGUNG">✉ Brief</button>${mitCloud() && rolle() === 'ADMIN' && PIN ? '<button class="knopf" data-ma="login">👤 Login</button>' : ''}<button class="knopf" data-neue-aufgabe data-bezug-art="mitarbeiter" data-bezug-id="${m.id}">＋ Aufgabe</button></div>
+        <button class="knopf" data-ma="zeit">＋ Arbeitszeit</button><button class="knopf" data-brief="BESCHAEFTIGUNG">✉ Brief</button><button class="knopf" data-brief="FRISTEN">✉ Fristenbrief</button><button class="knopf" data-ma="einarbeitung">🎓 Einarbeitung</button>${mitCloud() && rolle() === 'ADMIN' && PIN ? '<button class="knopf" data-ma="login">👤 Login</button>' : ''}<button class="knopf" data-neue-aufgabe data-bezug-art="mitarbeiter" data-bezug-id="${m.id}">＋ Aufgabe</button></div>
     </div>
     <div class="karte block"><div class="zeile eng"><h3 class="fuell" style="margin:0">Auswertung · ${esc(zr.text)}</h3></div>
       <div class="chips" style="margin:8px 0">${Object.entries(ZEITRAEUME).map(([k, l]) => `<button class="chip" data-ma-zeitraum="${k}" aria-pressed="${(ANSICHT.maZeitraum || 'MONAT') === k}">${l}</button>`).join('')}</div>
@@ -5517,7 +5527,7 @@ function zeichneMitarbeiter(id) {
         ['Schadensfälle', a.schaeden.length ? String(a.schaeden.length) + (a.touren ? ` (${(a.schaeden.length / a.touren * 100).toFixed(1).replace('.', ',')} je 100 Touren)` : '') : ''],
         ['Deckungsbeitrag', (() => { const l = einsaetzeVon(m.id, zr.von, zr.bis).filter(tourGefahren); if (!l.length) return ''; const db = l.reduce((n, t) => n + tourRechnung(t).db / Math.max(1, teamVon(t).length), 0); return `${geld(Math.round(db))} (Anteil an den Touren) · ${geld(Math.round(db / Math.max(1, a.tage)))} je Arbeitstag`; })()]])}</div>
     ${(() => { const mon = zr.von.slice(0, 7), z = zeitMonat(m, heute().slice(0, 7)); return `<div class="karte block"><div class="zeile eng"><h3 class="fuell" style="margin:0">Arbeitszeit ${esc(ZEIT_DIMS.monat[2](heute().slice(0, 7)))}</h3>
-      <button class="knopf text" data-ma="zeiten">Zeiterfassung →</button></div><p>${stdText(z.summe)} an ${z.arbeitstage} Tagen${z.soll != null ? ` · Soll ${stdText(z.soll)} · Saldo ${stdText(z.ueber)}` : ''}</p>
+      <button class="knopf text" data-ma="zeiten">Zeiterfassung →</button></div><p>${stdText(z.summe)} an ${z.arbeitstage} Tagen${z.soll != null ? ` · Soll ${stdText(z.soll)} · Saldo ${stdText(z.ueber)}` : ''}${(k => (k != null ? ` · <span class="${k > 2400 ? 'marke gelb' : ''}">Überstundenkonto ${stdText(k)}</span>` : ''))(ueberstundenKonto(m))}</p>
       ${z.verstoesse ? `<p class="fehlertext" role="alert">${z.verstoesse} Verstöße gegen das Arbeitszeitgesetz</p>` : ''}${z.entwuerfe ? `<p class="leise">${z.entwuerfe} Entwürfe noch nicht bestätigt</p>` : ''}${z.ohneZeit ? `<p class="leise">${z.ohneZeit} Einsatztage ohne erfasste Zeit</p>` : ''}</div>`; })()}
     ${m.fahrerkarteNr || tachotageVon(m.id).length ? `<div class="karte block"><div class="zeile eng"><h3 class="fuell" style="margin:0">💳 Fahrerkarte · ${esc(zr.text)}</h3>
       <button class="knopf text" data-ma="tacho">Einlesen</button><button class="knopf text" data-ma="tacho-xlsx">⤓ Excel</button></div>
@@ -5998,7 +6008,7 @@ $('#detail').addEventListener('click', e => {
     'tacho-xlsx': () => { const mo = (ANSICHT.maMonat || heute().slice(0, 7)), b = tachoXlsx([m], mo); if (b) ladeBlobHerunter(`Fahrerkarte_${m.name.replace(/\s+/g, '_')}_${mo}.xlsx`, b); else toast('Keine Fahrerkarten-Daten in diesem Monat'); },
     anrufen: () => oeffne('tel:' + m.telefon.replace(/[^\d+]/g, '')), whatsapp: () => whatsapp(m.telefon, `Hallo ${m.name.split(' ')[0]}, `),
     email: () => (MAIL.konto ? mailAnFirma({ an: m.email }) : oeffne('mailto:' + m.email)),
-    zusammen: () => maZusammenDialog(m),
+    zusammen: () => maZusammenDialog(m), einarbeitung: () => einarbeitungAnlegen(m),
     loeschen: () => bestaetige('Mitarbeiter löschen?', `${m.name} wird mit Abwesenheiten, Personalakte und Dokumenten gelöscht. In Touren bleibt die Kennung ohne Namen stehen. Ist die Person nur ausgeschieden, besser „inaktiv“ setzen.`, 'Löschen', () => { PersonalAktionen.loeschen(m); gehe('#/'); }) })[akt.dataset.ma]();
 });
 /** Kleiner Dialog: Monat wählen, dann `dann(monat)`. */
@@ -6267,9 +6277,9 @@ function zeichneTouren() {
       <button class="knopf" data-tp="uebernehmen">⧉ Übernehmen …</button><button class="knopf" data-rollkarte>📄 Rollkarte (PDF)</button><button class="knopf" data-tp="drucken">🖨 Drucken</button><button class="knopf" data-tp="fahrer-pdf">📱 Für Fahrer</button>
       <button class="knopf" data-tp="alle-senden">💬 An alle</button><button class="knopf" data-tp="begleitscheine">📄 Begleitscheine</button><button class="knopf" data-tp="berichte">📊 Berichte</button>
       <button class="knopf" data-tp="einsatzarten">⚙ Einsatzarten</button>`)
-    + `<div class="chips">${[['TAG', 'Tag'], ['WOCHE', 'Woche']].map(([k, l]) => `<button class="chip" data-tp-ansicht="${k}" aria-pressed="${(ANSICHT.tourAnsicht || 'TAG') === k}">${l}</button>`).join('')}</div>
-    ${(ANSICHT.tourAnsicht || 'TAG') === 'WOCHE' ? `<div class="tp-datum"><button class="knopf" data-tp-tag="-7" aria-label="Vorige Woche">◀</button><b class="tp-wochentag">${esc(kw(tag).slice(5))} · ab ${esc(datumText(plusTage(tag, -((alsTag(tag).getDay() + 6) % 7))))}</b>
-      <button class="knopf" data-tp-tag="7" aria-label="Nächste Woche">▶</button><button class="knopf text" data-tp-tag="0">Heute</button></div>${wochenplanHtml(tag)}` : `<div class="tp-datum">
+    + `<div class="chips">${[['TAG', 'Tag'], ['WOCHE', 'Woche'], ['PERSONAL', 'Personal-Woche']].map(([k, l]) => `<button class="chip" data-tp-ansicht="${k}" aria-pressed="${(ANSICHT.tourAnsicht || 'TAG') === k}">${l}</button>`).join('')}</div>
+    ${['WOCHE', 'PERSONAL'].includes(ANSICHT.tourAnsicht) ? `<div class="tp-datum"><button class="knopf" data-tp-tag="-7" aria-label="Vorige Woche">◀</button><b class="tp-wochentag">${esc(kw(tag).slice(5))} · ab ${esc(datumText(plusTage(tag, -((alsTag(tag).getDay() + 6) % 7))))}</b>
+      <button class="knopf" data-tp-tag="7" aria-label="Nächste Woche">▶</button><button class="knopf text" data-tp-tag="0">Heute</button></div>${wochenplanHtml(tag, ANSICHT.tourAnsicht === 'PERSONAL')}` : `<div class="tp-datum">
       <button class="knopf" data-tp-tag="-1" aria-label="Voriger Tag">◀</button>
       <input type="date" id="tp-datum" value="${tag}" aria-label="Datum">
       <button class="knopf" data-tp-tag="1" aria-label="Nächster Tag">▶</button>
@@ -8154,7 +8164,8 @@ function zeitMonat(m, monat) {
     const l = eintraege.filter(z => z.datum === d), zaehlt = l.filter(zeitZaehlt);
     const min = zaehlt.reduce((n, z) => n + (zeitDauer(z) || 0), 0);
     const nacht = zaehlt.reduce((n, z) => { const b = zeitMin(z.beginn), e = zeitMin(z.ende); if (b == null || e == null) return n; const dauer = e > b ? e - b : e + 1440 - b; let s = 0; for (let i = 0; i < dauer; i++) { const t = (b + i) % 1440; if (t >= 1380 || t < 360) s++; } return n + s; }, 0);
-    tage.push({ datum: d, eintraege: l, min, nacht, entwurf: l.some(z => !zeitZaehlt(z)), hinweise: arbzgPruefen(m.id, d), tour: alle('touren').some(t => t.datum === d && teamVon(t).includes(m.id)), abw: abwesendAm(m.id, d) });
+    const weg = zaehlt.reduce((n, z) => n + (zeitDauer(z) || 0) + (z.pauseMin || 0), 0);
+    tage.push({ datum: d, eintraege: l, min, nacht, weg, entwurf: l.some(z => !zeitZaehlt(z)), hinweise: arbzgPruefen(m.id, d), tour: alle('touren').some(t => t.datum === d && teamVon(t).includes(m.id)), abw: abwesendAm(m.id, d) });
   }
   const summe = tage.reduce((n, t) => n + t.min, 0), soll = m.wochenstunden ? Math.round(m.wochenstunden * 60 / (Number(S.einstellungen.arbeitstageWoche) === 6 ? 6 : 5) * arbeitstage(von, bis)) : null;
   const wochen = {}; for (const t of tage) { const w = kw(t.datum); wochen[w] = (wochen[w] || 0) + t.min; }
@@ -8163,7 +8174,23 @@ function zeitMonat(m, monat) {
     feiertag: tage.filter(t => feiertagAm(t.datum)).reduce((n, t) => n + t.min, 0), nacht: tage.reduce((n, t) => n + t.nacht, 0),
     arbeitstage: tage.filter(t => t.min).length, entwuerfe: tage.filter(t => t.entwurf).length, ohneZeit: tage.filter(t => t.tour && !t.eintraege.length).length,
     wochenUeber48: Object.entries(wochen).filter(([, v]) => v > 48 * 60).map(([w, v]) => [w, v]), verstoesse: tage.reduce((n, t) => n + t.hinweise.filter(([f]) => f === 'rot').length, 0),
-    mindestlohn: m.stundenlohnCent != null && m.stundenlohnCent < mindestlohnCent(bis), lohn };
+    mindestlohn: m.stundenlohnCent != null && m.stundenlohnCent < mindestlohnCent(bis), lohn,
+    // Verpflegungspauschale: Einsatztage mit mehr als 8 h Abwesenheit (Arbeit + Pausen)
+    vmaTage: tage.filter(t => t.tour && t.weg > 480).length };
+}
+/** Verpflegungspauschale je Tag über 8 h in Cent (§ 9 Abs. 4a EStG). shortcut: fester Satz 14 €, kein 24-h-/An- und Abreisetag – bei mehrtägigen Touren von Hand nachtragen. */
+const VMA_CENT = 1400;
+/** Überstundenkonto in Minuten: Saldo aller abgeschlossenen Monate seit der ersten erfassten Zeit; Urlaub/Krank-Tage senken das Soll. */
+function ueberstundenKonto(m) {
+  if (!m.wochenstunden) return null;
+  const erste = zeitenVon(m.id).find(zeitZaehlt), ende = heute().slice(0, 7); if (!erste || erste.datum.slice(0, 7) >= ende) return null;
+  const tagSoll = m.wochenstunden * 60 / (Number(S.einstellungen.arbeitstageWoche) === 6 ? 6 : 5);
+  let n = 0;
+  for (let mo = erste.datum.slice(0, 7); mo < ende; mo = isoTag(new Date(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)), 1)).slice(0, 7)) {
+    const z = zeitMonat(m, mo);
+    n += z.ueber + Math.round(tagSoll * z.tage.filter(t => t.abw && !t.min && arbeitstage(t.datum, t.datum)).length);
+  }
+  return n;
 }
 const ZeitAktionen = {
   speichern(z) { const x = merke('zeiten', { art: 'ARBEIT', quelle: 'ERFASST', pauseMin: 0, ...z, id: z.id || uuid(), firmaId: '', geaendertAm: jetztIso() }); nachAenderung(); return x.id; },
@@ -8203,7 +8230,7 @@ function zeichneZeiten() {
     ${gewaehlt ? `<div class="karte block"><div class="zeile"><h3 class="fuell" style="margin:0">${esc(gewaehlt.name)} · ${esc(ZEIT_DIMS.monat[2](monat))}</h3>
         <button class="knopf" data-zeit-plan="${gewaehlt.id}">Entwürfe aus Tourenplan</button><button class="knopf" data-zeit-druck="${gewaehlt.id}">🖨 Stundenzettel</button><button class="knopf" data-zeit-xlsx-ma="${gewaehlt.id}">⤓ Excel</button></div>
       <p class="leise" style="margin:6px 0">Ist ${stdText(d.summe)}${d.soll != null ? ` · Soll ${stdText(d.soll)} · ${d.ueber >= 0 ? 'Überstunden' : 'Minusstunden'} ${stdText(d.ueber)}` : ''} · Sonntag ${stdText(d.sonntag)} · Feiertag ${stdText(d.feiertag)} · Nacht (23–6 Uhr) ${stdText(d.nacht)}
-        ${d.lohn ? ` · Lohn laut Stundenlohn ${geld(d.lohn)}` : ''}${d.wochenUeber48.length ? ` · <b style="color:var(--rot-t)">über 48 h in ${d.wochenUeber48.map(([w]) => w.slice(5)).join(', ')}</b>` : ''}</p>
+        ${d.lohn ? ` · Lohn laut Stundenlohn ${geld(d.lohn)}` : ''}${ueberstundenKonto(gewaehlt) != null ? ` · <b>Überstundenkonto bis Vormonat ${stdText(ueberstundenKonto(gewaehlt))}</b>` : ''}${d.vmaTage ? ` · Verpflegungspauschale möglich: ${d.vmaTage} × ${geld(VMA_CENT)} = ${geld(d.vmaTage * VMA_CENT)} (Tage über 8 h unterwegs)` : ''}${d.wochenUeber48.length ? ` · <b style="color:var(--rot-t)">über 48 h in ${d.wochenUeber48.map(([w]) => w.slice(5)).join(', ')}</b>` : ''}</p>
       ${d.entwuerfe ? '<p class="fehlertext" role="alert">Entwürfe aus dem Plan sind kein Nachweis: bitte die tatsächlichen Zeiten eintragen bzw. bestätigen (Zeile antippen).</p>' : ''}
       <div class="tabelle-rahmen" tabindex="0"><table class="tabelle" id="zeiten-tage"><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th class="r">Pause</th><th class="r">Arbeit</th><th>Herkunft / Hinweise</th></tr>
       ${d.tage.filter(t => t.eintraege.length || t.tour || t.abw).map(t => t.eintraege.length ? t.eintraege.map((z, i) => `<tr class="klickbar ${z.quelle === 'PLAN' && !z.bestaetigt ? 'entwurf' : ''}" data-zeit="${z.id}">
@@ -8606,10 +8633,17 @@ function tourDetailsDialog(t) {
   };
 }
 
-// ---------- Wochenplan (Fahrzeuge × Tage) ----------
-function wochenplanHtml(tag) {
+// ---------- Wochenplan (Fahrzeuge × Tage, oder Personal × Tage) ----------
+function wochenplanHtml(tag, personal = false) {
   const mo = plusTage(tag, -((alsTag(tag).getDay() + 6) % 7)), tage = Array.from({ length: 7 }, (_, i) => plusTage(mo, i));
   const touren = alle('touren').filter(t => t.datum >= tage[0] && t.datum <= tage[6] && t.status !== 'STORNIERT');
+  if (personal) {
+    const leute = mitarbeiterListe(true), we = d => ([0, 6].includes(alsTag(d).getDay()) || feiertagAm(d) ? 'we' : '');
+    return `<div class="tabelle-rahmen" tabindex="0"><table class="tabelle wochenplan" id="personal-woche"><tr><th>Personal</th>${tage.map(d => `<th class="${d === heute() ? 'heute' : ''}"><button class="knopf text" style="padding:0" data-tp-gehe="${d}">${esc(['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][alsTag(d).getDay()])} ${esc(d.slice(8))}.${esc(d.slice(5, 7))}.</button></th>`).join('')}</tr>
+      ${leute.map(m => `<tr><td><b>${esc(m.name)}</b></td>${tage.map(d => { const a = abwesendAm(m.id, d), l = touren.filter(t => t.datum === d && teamVon(t).includes(m.id));
+        return `<td class="${we(d)}" data-tp-gehe="${d}">${a ? `<span class="marke ${l.length ? 'rot' : 'grau'}">${esc(a.grund || 'abwesend')}${l.length ? ' – trotzdem eingeteilt!' : ''}</span>` : ''}${l.map(t => `<div class="wp-tour"><b>${esc(t.kennzeichen || '–')}</b><br><span class="leise">${esc(tourAuftraggeberName(t) || t.name || 'Tour')}</span></div>`).join('')}${!a && !l.length ? '<span class="leise">frei</span>' : ''}</td>`; }).join('')}</tr>`).join('')}
+      <tr class="summe"><td>Eingeteilt</td>${tage.map(d => `<td>${leute.filter(m => touren.some(t => t.datum === d && teamVon(t).includes(m.id))).length || ''}</td>`).join('')}</tr></table></div>`;
+  }
   const kz = [...new Set([...fahrzeugListe().filter(z => z.status !== 'STILLGELEGT').map(z => z.kennzeichen), ...touren.map(t => t.kennzeichen || '(ohne Fahrzeug)')])];
   return `<div class="tabelle-rahmen" tabindex="0"><table class="tabelle wochenplan"><tr><th>Fahrzeug</th>${tage.map(d => `<th class="${d === heute() ? 'heute' : ''}"><button class="knopf text" style="padding:0" data-tp-gehe="${d}">${esc(['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][alsTag(d).getDay()])} ${esc(d.slice(8))}.${esc(d.slice(5, 7))}.</button>${feiertagAm(d) ? `<br><span class="leise">${esc(feiertagAm(d))}</span>` : ''}</th>`).join('')}</tr>
     ${kz.map(k => `<tr><td><b>${esc(k)}</b></td>${tage.map(d => { const l = touren.filter(t => t.datum === d && (t.kennzeichen || '(ohne Fahrzeug)') === k);
@@ -8930,6 +8964,7 @@ const BRIEF_VORLAGEN = {
   URLAUB: ['Urlaubsbestätigung', 'MITARBEITER', 'Bestätigung Ihres Urlaubs', 'hiermit bestätigen wir Ihren Urlaub vom {VON} bis einschließlich {BIS} ({TAGE} Arbeitstage).\n\nIhr verbleibender Urlaubsanspruch für {JAHR} beträgt danach {REST} Tage.\n\nWir wünschen Ihnen eine erholsame Zeit.'],
   BESCHAEFTIGUNG: ['Beschäftigungsbescheinigung', 'MITARBEITER', 'Bescheinigung über das Beschäftigungsverhältnis', 'hiermit bestätigen wir, dass {NAME}{GEBURT} seit dem {EINTRITT} in unserem Unternehmen als {ROLLE} ({ANSTELLUNG}{STUNDEN}) beschäftigt ist.\n\nDas Arbeitsverhältnis ist ungekündigt.\n\nDiese Bescheinigung wird auf Wunsch des Mitarbeiters zur Vorlage bei Behörden, Vermietern oder Banken ausgestellt.'],
   FAHRERKARTE: ['Aufforderung Fahrerkarte auslesen', 'MITARBEITER', 'Auslesen Ihrer Fahrerkarte', 'Ihre Fahrerkarte muss nach den gesetzlichen Vorgaben spätestens alle 28 Tage ausgelesen werden.\n\nBitte bringen Sie Ihre Fahrerkarte bis zum {FRIST} im Büro vorbei bzw. lesen Sie sie am Kartenleser aus.\n\nVielen Dank.'],
+  FRISTEN: ['Fristen und Nachweise', 'MITARBEITER', 'Anstehende Fristen und Nachweise', 'bei Ihnen stehen folgende Nachweise und Termine an:\n\n{FRISTEN}\n\nBitte legen Sie die Unterlagen rechtzeitig im Büro vor bzw. sprechen Sie uns für einen Termin an.\n\nVielen Dank.'],
   AUFTRAG: ['Auftragsbestätigung', 'FIRMA', 'Auftragsbestätigung', 'vielen Dank für Ihren Auftrag. Hiermit bestätigen wir:\n\nLeistung: [Leistung]\nTermin: [Datum, Uhrzeit]\nOrt: [Adresse]\n\nEs gelten die vereinbarten Konditionen:\n{PREISE}\n\nBei Fragen erreichen Sie uns jederzeit.'],
   PREISE: ['Preisanpassung', 'FIRMA', 'Anpassung unserer Preise zum [Datum]', 'aufgrund gestiegener Kosten für Kraftstoff, Maut und Personal passen wir unsere Preise zum [Datum] wie folgt an:\n\n{PREISE}\n\nWir danken für Ihr Verständnis und freuen uns auf die weitere Zusammenarbeit.'],
   KUENDIGUNG_AUFTRAG: ['Beendigung der Zusammenarbeit', 'FIRMA', 'Beendigung unseres Rahmenvertrags', 'hiermit kündigen wir den Rahmenvertrag vom [Datum] fristgerecht zum [Datum].\n\nBis dahin führen wir alle vereinbarten Touren wie gewohnt aus.\n\nWir bedanken uns für die bisherige Zusammenarbeit.'],
@@ -8958,7 +8993,7 @@ function briefDialog({ vorlage = 'FREI', firmaId = '', mitarbeiterId = '', abwes
       .replace(/\{TAGE}/g, abw ? arbeitstage(abw.von, abw.bis || abw.von) : '[Tage]').replace(/\{JAHR}/g, abw ? abw.von.slice(0, 4) : heute().slice(0, 4)).replace(/\{REST}/g, u ? u.rest : '[Rest]')
       .replace(/\{GEBURT}/g, ma && ma.geburtstag ? `, geboren am ${datumText(ma.geburtstag)},` : '').replace(/\{EINTRITT}/g, ma && ma.eintritt ? datumText(ma.eintritt) : '[Eintritt]')
       .replace(/\{ROLLE}/g, ma ? ROLLE[ma.rolle] || 'Mitarbeiter' : '').replace(/\{ANSTELLUNG}/g, ma ? ANSTELLUNG[ma.anstellung] || 'Vollzeit' : '').replace(/\{STUNDEN}/g, ma && ma.wochenstunden ? `, ${ma.wochenstunden} Stunden pro Woche` : '')
-      .replace(/\{FRIST}/g, datumText(plusTage(heute(), 7))).replace(/\{PREISE}/g, firma && vonFirma('preise', firma.id).length ? preislisteText(firma).split('\n').slice(1).join('\n') : '[Leistungen und Preise]');
+      .replace(/\{FRIST}/g, datumText(plusTage(heute(), 7))).replace(/\{FRISTEN}/g, ma ? personalFristen(ma).map(x => `– ${x.label}: ${datumText(x.datum)}${x.tage < 0 ? ' (abgelaufen)' : ''}`).join('\n') || '– derzeit keine' : '[Fristen]').replace(/\{PREISE}/g, firma && vonFirma('preise', firma.id).length ? preislisteText(firma).split('\n').slice(1).join('\n') : '[Leistungen und Preise]');
     f.betreff.value = ersetze(betreff); f.text.value = ersetze(text);
   };
   f.vorlage.onchange = fuellen; f.an.onchange = fuellen; fuellen();

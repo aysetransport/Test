@@ -3288,3 +3288,35 @@ test('QR-Aufkleber am Fahrzeug: Code im Dialog, Scan bietet Tanken, Schaden und 
   assert.equal(await s.evaluate(() => location.hash), '#/fahrzeug/' + z);
   await s.close();
 });
+
+test('Personal-Woche, Überstundenkonto, Verpflegungspauschale, Fristenbrief und Einarbeitung', async () => {
+  const s = await geraet(null, { bereich: 'touren' });
+  const ids = await s.evaluate(() => {
+    const vm = isoTag(new Date(Number(heute().slice(0, 4)), Number(heute().slice(5, 7)) - 2, 1)).slice(0, 7);
+    const a = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', wochenstunden: 40, fuehrerscheinBis: plusTage(heute(), 20) });
+    const b = PersonalAktionen.speichern({ name: 'Bea Kurz', rolle: 'FAHRER' });
+    TourAktionen.speichern({ datum: heute(), kennzeichen: 'RS-AT 1', fahrerId: a });
+    PersonalAktionen.abwesenheit({ mitarbeiterId: b, von: heute(), bis: heute(), grund: 'Urlaub' });
+    // ein Tag im Vor-Vormonat: 10 h Arbeit → Konto stark im Minus (restliche Arbeitstage ohne Zeit)
+    ZeitAktionen.speichern({ mitarbeiterId: a, datum: vm + '-15', beginn: '06:00', ende: '16:45', pauseMin: 45 });
+    return { a, b, vm };
+  });
+  await s.locator('[data-tp-ansicht="PERSONAL"]').click();
+  const zeilen = await s.locator('#personal-woche tr').allTextContents();
+  assert.ok(zeilen.some(z => z.includes('Ali Demir') && z.includes('RS-AT 1')), zeilen.join('|'));
+  assert.ok(zeilen.some(z => z.includes('Bea Kurz') && z.includes('Urlaub')));
+  const k = await s.evaluate(id => ueberstundenKonto(maVon(id)), ids.a);
+  assert.ok(k < -60 * 60, 'Konto ' + k);
+  // Verpflegung: Tag mit Tour und über 8 h unterwegs
+  const vma = await s.evaluate(id => { ZeitAktionen.speichern({ mitarbeiterId: id, datum: heute(), beginn: '06:00', ende: '15:00', pauseMin: 45 }); return zeitMonat(maVon(id), heute().slice(0, 7)).vmaTage; }, ids.a);
+  assert.equal(vma, 1);
+  await s.evaluate(id => { bereichWechseln('personal'); gehe('#/mitarbeiter/' + id); }, ids.a);
+  assert.ok((await s.locator('main').textContent()).includes('Überstundenkonto'));
+  await s.locator('[data-brief="FRISTEN"]').click();
+  assert.match(await s.locator('#brief-form [name=text]').inputValue(), /Führerschein.*\d\d\.\d\d\.\d{4}/);
+  await s.evaluate(() => document.querySelector('#dialog').close());
+  await s.locator('[data-ma="einarbeitung"]').click();
+  await s.locator('[data-ma="einarbeitung"]').click();
+  assert.equal(await s.evaluate(id => alle('aufgabenIntern').filter(x => x.bezugId === id && /^Einarbeitung/.test(x.titel)).length, ids.a), 9);
+  await s.close();
+});
