@@ -3320,3 +3320,44 @@ test('Personal-Woche, Überstundenkonto, Verpflegungspauschale, Fristenbrief und
   assert.equal(await s.evaluate(id => alle('aufgabenIntern').filter(x => x.bezugId === id && /^Einarbeitung/.test(x.titel)).length, ids.a), 9);
   await s.close();
 });
+
+test('Finanzen: Kontoauszug-CSV abgleichen, Dauerrechnung, Skonto, Angebot nachfassen, Kundenwert und offene Posten', async () => {
+  const s = await geraet(null, { bereich: 'finanzen' });
+  const ids = await s.evaluate(() => {
+    const firma = n => { const id = uuid(); S.auftraggeber[id] = { id, name: n, geaendertAm: jetztIso() }; return id; };
+    const fA = firma('Alpha GmbH'), fB = firma('Beta KG');
+    const beleg = (art, fid, cent, extra = {}) => { const id = BelegAktionen.neu(art, fid); BelegAktionen.speichern({ ...S.belege[id], status: 'OFFEN', positionen: JSON.stringify([{ bez: 'x', menge: 1, einzelCent: cent }]), mwstProzent: 0, ...extra }); return id; };
+    const r1 = beleg('RECHNUNG', fA, 119000), r2 = beleg('RECHNUNG', fB, 5000);
+    const dauer = beleg('RECHNUNG', fB, 20000, { datum: plusTage(heute(), -70), notiz: 'Wiederholung: monatlich' });
+    beleg('ANGEBOT', fA, 30000, { datum: plusTage(heute(), -20) });
+    const e = uuid(); merke('eingangsrechnungen', { id: e, firmaId: '', art: 'RECHNUNG', lieferant: 'Reifen Kurt', nummer: 'RK-77', datum: heute(), nettoCent: 10000, mwstCent: 1900, status: 'OFFEN', notiz: `Skonto 2 % bis ${datumText(plusTage(heute(), 2))}`, geaendertAm: jetztIso() });
+    nachAenderung();
+    return { fA, fB, r1, r2, dauer, e, nr1: S.belege[r1].nummer };
+  });
+  // Kontoauszug: Zahlung mit Rechnungsnummer, Lastschrift Lieferant nur mit Betrag, unbekannter Umsatz
+  const csv = `Buchungstag;Valuta;Name Zahlungspflichtiger/Empfänger;Verwendungszweck;Betrag (EUR)\n01.12.2026;01.12.2026;Alpha GmbH;"RE ${ids.nr1} danke";1.190,00\n02.12.2026;02.12.2026;Reifen Kurt;Rechnung;-119,00\n03.12.2026;03.12.2026;Irgendwer;Miete;-800,00\n`;
+  await s.locator('#bank-datei').setInputFiles({ name: 'umsaetze.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+  await s.locator('#bank-form').waitFor();
+  assert.equal(await s.locator('#bank-form input[name=z]').count(), 2);
+  assert.equal(await s.locator('#bank-form input[name=z]:checked').count(), 1, 'nur der Treffer über die Nummer ist vorausgewählt');
+  await s.locator('#bank-form input[name=z]:not(:checked)').check();
+  await s.locator('#bank-form .knopf.voll').click();
+  assert.deepEqual(await s.evaluate(i => [S.belege[i.r1].status, S.belege[i.r1].bezahltAm, S.eingangsrechnungen[i.e].status], ids), ['BEZAHLT', '2026-12-01', 'BEZAHLT']);
+  // Dauerrechnung: 70 Tage zurück, monatlich → zwei Entwürfe nachholen
+  await s.evaluate(() => zeichne());
+  await s.locator('[data-dauer-erzeugen]').click();
+  assert.equal(await s.evaluate(i => alle('belege').filter(b => (b.notiz || '').includes('Aus Dauerrechnung ' + S.belege[i.dauer].nummer) && b.status === 'ENTWURF').length, ids), 2);
+  assert.equal(await s.evaluate(() => dauerFaellig().length), 0);
+  // Skonto (Rechnung inzwischen bezahlt → kein Hinweis mehr), Angebot nachfassen
+  assert.equal(await s.evaluate(i => skontoVon({ ...S.eingangsrechnungen[i.e], status: 'OFFEN' }).cent, ids), 238);
+  const v = await s.evaluate(() => autoVorschlaege().map(x => x.titel).join('|'));
+  assert.match(v, /Angebot .* nachfassen: Alpha GmbH/);
+  // Kundenwert und Kontoauszug offene Posten
+  assert.equal(await s.evaluate(i => kundenwerte()[i.fA].klasse, ids), 'A');
+  await s.evaluate(i => { window.__druck = ''; window.druckeHtml = h => { window.__druck = h; }; location.hash = '#/firma/' + i.fB; }, ids);
+  assert.ok((await s.locator('#kennzahlen').textContent()).includes('Kundenwert'));
+  await s.locator('[data-kontoauszug]').click();
+  const druck = await s.evaluate(() => window.__druck);
+  assert.ok(druck.includes('Kontoauszug') && druck.includes(await s.evaluate(i => S.belege[i.r2].nummer, ids)));
+  await s.close();
+});

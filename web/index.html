@@ -2650,6 +2650,10 @@ function autoVorschlaege() {
     const n = {}; for (const f of faelle()) { const d = f.schadensdatum || f.meldedatum; if (f[feld] && d && d >= ab) n[f[feld]] = (n[f[feld]] || 0) + 1; }
     for (const [id, c] of Object.entries(n)) if (c >= 3 && name(id)) l.push({ art, bezugId: id, titel: `${name(id)}: ${c} Schäden in 12 Monaten`, datum: t, text: art === 'mitarbeiter' ? 'Gespräch oder Schulung prüfen' : 'Zustand, Technik und Einsatz prüfen', tage: 0 });
   };
+  for (const b of alle('belege').filter(b => b.art === 'ANGEBOT' && b.status === 'OFFEN' && b.datum && b.datum <= plusTage(t, -14) && S.auftraggeber[b.firmaId]))
+    l.push({ art: 'firma', bezugId: b.firmaId, titel: `Angebot ${b.nummer} nachfassen: ${firmaName(S.auftraggeber[b.firmaId])}`, datum: plusTage(b.datum, 14), text: `seit ${datumText(b.datum)} ohne Antwort · ${geld(belegSummen(b).netto)} netto`, tage: tageZwischen(t, plusTage(b.datum, 14)) });
+  for (const e of alle('eingangsrechnungen')) { const k = skontoVon(e); if (k && k.bis >= t && k.bis <= plusTage(t, 3)) l.push({ art: '', bezugId: '', titel: `Skonto nutzen: ${e.lieferant} ${e.nummer || ''}`, datum: k.bis, text: `bis ${datumText(k.bis)} zahlen und ${geld(k.cent)} sparen`, tage: tageZwischen(t, k.bis) }); }
+  for (const { v, am } of dauerFaellig()) l.push({ art: 'firma', bezugId: v.firmaId, titel: `Dauerrechnung fällig: ${firmaName(S.auftraggeber[v.firmaId] || {})} (${v.nummer})`, datum: am, text: 'In Finanzen „Dauerrechnung fällig“ antippen – entsteht als Entwurf', tage: tageZwischen(t, am) });
   haeufig('fahrerId', 'mitarbeiter', id => (maVon(id) || {}).name); haeufig('fahrzeugId', 'fahrzeug', id => (S.fahrzeuge[id] && !S.fahrzeuge[id].geloescht ? S.fahrzeuge[id].kennzeichen : ''));
   return l.sort((a, b) => a.datum.localeCompare(b.datum));
 }
@@ -3769,11 +3773,12 @@ function zeichneFirmenliste(r) {
     .filter(e => (ANSICHT.firmenStatus === 'PAUSE' ? langeKeinKontakt(e) : !ANSICHT.firmenStatus || e.status === ANSICHT.firmenStatus))
     .filter(e => !ANSICHT.schlagwort || schlagwortListe(e).some(w => w.toLowerCase() === ANSICHT.schlagwort.toLowerCase()))
     .map(e => ({ e, treffer: such ? firmaTreffer(e, such) : '' })).filter(z => z.treffer !== null);
+  const kw = kundenwerte();
   const karten = zeilen.map(({ e, treffer }) => {
     const t = naechsterTermin(e), offen = faelle().filter(f => gehoertZu(f, e) && status(f).offen).length;
     const tText = t && (t.datum < heute() ? `Überfällig seit ${datumText(t.datum)}` : t.datum === heute() ? 'Heute' : datumText(t.datum));
     return `<button class="karte klickbar ${r.art === 'firma' && r.id === e.id ? 'gewaehlt' : ''}${auswahlKlasse('firmen', e.id)}" data-firma="${e.id}">
-      <div class="zeile eng">${auswahlBox('firmen', e.id)}<span class="titel fuell">${esc(firmaName(e))}</span><span class="marke ${firmenStatus(e)[1]}">${firmenStatus(e)[0]}</span></div>
+      <div class="zeile eng">${auswahlBox('firmen', e.id)}<span class="titel fuell">${esc(firmaName(e))}</span>${kw[e.id] && kw[e.id].klasse !== 'C' ? `<span class="marke ${kw[e.id].klasse === 'A' ? 'gruen' : 'blau'}" title="Kundenwert nach Umsatz der letzten 12 Monate">${kw[e.id].klasse}</span>` : ''}<span class="marke ${firmenStatus(e)[1]}">${firmenStatus(e)[0]}</span></div>
       ${treffer ? `<div class="leise" style="color:var(--primaer)">${esc(treffer)}</div>` : ''}
       ${schlagwortListe(e).length ? `<div class="leise" style="color:var(--primaer)">${schlagwortListe(e).map(w => '#' + esc(w)).join('  ')}</div>` : ''}
       ${offen || e.telefon || letzterKontakt(e.id) ? `<div class="leise">${esc([offen && (offen === 1 ? '1 offener Schadensfall' : offen + ' offene Schadensfälle'), letzterKontakt(e.id) && 'letzter Kontakt ' + datumText(letzterKontakt(e.id)), e.telefon].filter(Boolean).join(' · '))}</div>` : ''}
@@ -3910,7 +3915,8 @@ function zeichneFirma(id) {
     summe(fd.map(f => f.vergleichCent)) && ['Gezahlt / verglichen', geld(summe(fd.map(f => f.vergleichCent)))],
     offeneCh.length && ['Offene Chancen', `${offeneCh.length} · ${geld(summe(offeneCh.map(c => c.wertCent)))}`],
     summe(ch.filter(c => c.phase === 'GEWONNEN').map(c => c.wertCent)) && ['Gewonnen', geld(summe(ch.filter(c => c.phase === 'GEWONNEN').map(c => c.wertCent)))],
-    ['Letzter Kontakt', letzterKontakt(id) ? datumText(letzterKontakt(id)) : 'noch keiner']].filter(Boolean);
+    ['Letzter Kontakt', letzterKontakt(id) ? datumText(letzterKontakt(id)) : 'noch keiner'],
+    kundenwerte()[id] && ['Kundenwert (12 Monate)', `${kundenwerte()[id].klasse}-Kunde · ${geld(kundenwerte()[id].umsatz)} netto`]].filter(Boolean);
   el.dataset.id = 'firma' + id;
   const tel = e.telefon && e.telefon.replace(/[^\d+]/g, ''), web = e.website && (/^https?:/i.test(e.website) ? e.website : 'https://' + e.website);
   const unter = (vonFirma('adressen', id)[0] || {}).ort || ''; // Rechtsform steht schon im Namen
@@ -3929,7 +3935,7 @@ function zeichneFirma(id) {
       </div></div>
     ${info.length ? `<div class="karte"><dl>${info.map(([l, w]) => `<dt>${esc(l)}</dt><dd>${w}</dd>`).join('')}</dl></div>` : '<p class="leise" style="text-align:center;margin:-4px 0 16px">Telefon, E-Mail, Website und Notizen über „Bearbeiten“ eintragen.</p>'}
     <div class="karte" id="kennzahlen"><dl>${kennzahlen.map(([l, w]) => `<dt>${esc(l)}</dt><dd>${esc(w)}</dd>`).join('')}</dl></div>
-    ${zahlungsHinweis(id)}
+    ${zahlungsHinweis(id)}${alle('belege').some(b => b.firmaId === id && istRechnungOffen(b)) ? `<div class="zeile"><button class="knopf" data-kontoauszug="${id}">🧾 Kontoauszug (offene Posten)</button></div>` : ''}
     ${akquiseHtml(e)}
     ${gruppe('Touren', `<div id="firma-touren">${firmaTourenHtml(e)}</div>`, `<button class="knopf text" data-rechnung-touren="${id}">🧾 Rechnung aus Touren</button>`)}
     ${bereich('Verkaufschancen', 'chancen', chancen)}
@@ -4349,12 +4355,19 @@ const eingangNetto = e => (e.art === 'GUTSCHRIFT' ? -1 : 1) * (e.nettoCent || 0)
 const eingangBrutto = e => (e.nettoCent || 0) + (e.mwstCent || 0);
 /** Ist eine Eingangsrechnung fällig? */
 const eingangFaellig = e => e.status !== 'BEZAHLT' && e.art !== 'GUTSCHRIFT' && !!e.faelligAm && e.faelligAm <= heute();
+/** Skonto aus der Notiz einer Eingangsrechnung („Skonto 2 % bis 10.12.2026“): { prozent, bis, cent } oder null. */
+function skontoVon(e) {
+  const m = /skonto\s*:?\s*(\d+(?:[.,]\d+)?)\s*%\s*bis\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(e.notiz || '');
+  if (!m || e.status === 'BEZAHLT' || e.art === 'GUTSCHRIFT') return null;
+  const prozent = Number(m[1].replace(',', '.')), bis = `${m[4]}-${m[3].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  return { prozent, bis, cent: Math.round(eingangBrutto(e) * prozent / 100) };
+}
 /** Karte einer Eingangsrechnung in der Liste. */
 function eingangKarte(e) {
   const [l, farbe] = e.status === 'BEZAHLT' ? ['Bezahlt', 'gruen'] : eingangFaellig(e) ? ['Fällig', 'rot'] : ['Offen', 'blau'];
   return `<button class="karte klickbar" data-eingang="${e.id}"><div class="zeile eng"><span class="titel fuell">${esc(e.lieferant || '–')}${e.nummer ? ' · ' + esc(e.nummer) : ''}</span><span class="marke ${farbe}">${l}</span></div>
     <div class="zeile eng"><span class="leise fuell">${esc(EINGANG_KATEGORIE[e.kategorie] || 'Sonstiges')} · ${e.art === 'GUTSCHRIFT' ? 'Gutschrift' : 'Rechnung'} vom ${datumText(e.datum)}${e.status !== 'BEZAHLT' && e.faelligAm ? ' · fällig ' + datumText(e.faelligAm) : ''}${e.eRechnung ? ' · E-Rechnung' : ''}</span>
-      <b>${e.art === 'GUTSCHRIFT' ? '− ' : ''}${geld(eingangBrutto(e))}</b></div></button>`;
+      <b>${e.art === 'GUTSCHRIFT' ? '− ' : ''}${geld(eingangBrutto(e))}</b></div>${(k => (k && k.bis >= heute() ? `<div class="leise" style="color:var(--txt-gruen)">Skonto ${String(k.prozent).replace('.', ',')} % bis ${datumText(k.bis)}: ${geld(k.cent)} sparen – zahlen ${geld(eingangBrutto(e) - k.cent)}</div>` : ''))(skontoVon(e))}</button>`;
 }
 /** Eingangsrechnung erfassen oder bearbeiten: von Hand, aus PDF/Foto oder aus einer E-Rechnung (füllt alles aus). */
 function eingangDialog(x) {
@@ -4375,7 +4388,7 @@ function eingangDialog(x) {
     <div class="zeile"><label class="feld fuell">Status<select name="status"><option value="OFFEN">offen</option><option value="BEZAHLT" ${e.status === 'BEZAHLT' ? 'selected' : ''}>bezahlt</option></select></label>
       <label class="feld fuell">Bezahlt am<input type="date" name="bezahltAm" value="${esc(e.bezahltAm || '')}"></label></div>
     <label class="feld">IBAN des Lieferanten<input name="iban" value="${esc(e.iban || '')}"></label>
-    <label class="feld">Notiz<input name="notiz" value="${esc(e.notiz || '')}"></label>
+    <label class="feld">Notiz<input name="notiz" value="${esc(e.notiz || '')}" placeholder="z. B. Skonto 2 % bis 10.12.2026"></label>
     <div class="dialog-knoepfe"><span class="fuell"></span><button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Speichern</button>
       ${neu ? '' : '<button type="button" class="knopf text gefahr" id="eingang-loeschen">Löschen</button>'}</div></form>`);
   const form = $('#eingang-form');
@@ -4942,6 +4955,111 @@ function druckeHtml(html) {
 /** Beleg drucken. */
 function belegDrucken(b) { druckeHtml(belegHtml(b)); }
 
+// ---------- Dauerrechnungen: Rechnung mit „Wiederholung: monatlich“ in der Notiz; Folgerechnungen tragen „Aus Dauerrechnung <Nr>“ ----------
+const DAUER = { monatlich: 1, vierteljährlich: 3, halbjährlich: 6, jährlich: 12 };
+const dauerIntervall = b => { const m = /Wiederholung:\s*(monatlich|vierteljährlich|halbjährlich|jährlich)/i.exec(b.notiz || ''); return m ? DAUER[m[1].toLowerCase()] : 0; };
+const plusMonat = (tag, n) => { const d = alsTag(tag), z = new Date(d.getFullYear(), d.getMonth() + n, 1); z.setDate(Math.min(d.getDate(), new Date(z.getFullYear(), z.getMonth() + 1, 0).getDate())); return isoTag(z); };
+/** Fällige Dauerrechnungen: [{ v: Vorlage, am: Datum der nächsten Rechnung }]. */
+function dauerFaellig() {
+  return alle('belege').filter(b => b.art === 'RECHNUNG' && b.status !== 'STORNIERT' && dauerIntervall(b)).map(v => {
+    const letzte = [v, ...alle('belege').filter(x => x.status !== 'STORNIERT' && (x.notiz || '').includes(`Aus Dauerrechnung ${v.nummer}`))].map(x => x.datum).sort().pop();
+    return { v, am: plusMonat(letzte, dauerIntervall(v)) };
+  }).filter(x => x.am <= heute());
+}
+/** Fällige Dauerrechnungen als Entwürfe anlegen (holt verpasste Zeiträume nach). @return Anzahl */
+function dauerErzeugen() {
+  let n = 0;
+  for (let l = dauerFaellig(); l.length && n < 60; l = dauerFaellig())
+    for (const { v, am } of l) { BelegAktionen.neu('RECHNUNG', v.firmaId, { positionen: v.positionen, mwstProzent: v.mwstProzent, unterzeichner: v.unterzeichner || '', einleitung: v.einleitung, schluss: v.schluss, bestellnummer: v.bestellnummer || '', datum: am, faelligAm: plusTage(am, zahlungsziel(S.auftraggeber[v.firmaId])), notiz: `Aus Dauerrechnung ${v.nummer}` }); n++; }
+  return n;
+}
+/** Kundenwert (ABC nach Netto-Umsatz der letzten 12 Monate): { firmaId: { umsatz, klasse } }; A = die Kunden mit 80 % des Umsatzes. */
+function kundenwerte() {
+  const ab = plusTage(heute(), -365), u = {};
+  for (const b of alle('belege')) if (String(b.datum) >= ab) { const n = umsatzNetto(b); if (n) u[b.firmaId] = (u[b.firmaId] || 0) + n; }
+  const l = Object.entries(u).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), ges = l.reduce((n, [, v]) => n + v, 0), o = {};
+  let kum = 0; for (const [id, v] of l) { o[id] = { umsatz: v, klasse: kum / ges < 0.8 ? 'A' : kum / ges < 0.95 ? 'B' : 'C' }; kum += v; }
+  return o;
+}
+/** Kontoauszug (offene Posten) einer Firma als Brief drucken. */
+function kontoauszugDrucken(firmaId) {
+  const f = S.auftraggeber[firmaId], l = alle('belege').filter(b => b.firmaId === firmaId && istRechnungOffen(b)).sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+  const adr = vonFirma('adressen', firmaId)[0], summe = l.reduce((n, b) => n + offenCent(b), 0);
+  druckeHtml(briefHtml({ an: [firmaName(f), adr && adr.strasse, adr && [adr.plz, adr.ort].filter(Boolean).join(' ')], betreff: `Kontoauszug – offene Posten zum ${datumText(heute())}`,
+    text: `nachfolgend erhalten Sie die Aufstellung Ihrer offenen Posten bei uns:\n\n${l.map(b => `Rechnung ${b.nummer} vom ${datumText(b.datum)}, fällig ${datumText(b.faelligAm)}: ${geld(offenCent(b))}${istUeberfaellig(b) ? ' (überfällig)' : ''}`).join('\n')}\n\nSumme offen: ${geld(summe)}\n\nBitte gleichen Sie fällige Beträge aus. Haben sich Zahlungen überschnitten, ist dieses Schreiben gegenstandslos.` }));
+}
+document.addEventListener('click', e => { const k = e.target.closest('[data-kontoauszug]'); if (k) kontoauszugDrucken(k.dataset.kontoauszug); });
+
+// ---------- Kontoauszug der Bank (CSV) mit offenen Rechnungen abgleichen ----------
+/** CSV mit ; oder , und Anführungszeichen in Zeilen zerlegen. */
+function csvZeilenLesen(text) {
+  const kopf = text.split(/\r?\n/).find(z => z.trim()) || '', trenner = (kopf.match(/;/g) || []).length >= (kopf.match(/,/g) || []).length ? ';' : ',';
+  const zeilen = []; let z = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; }
+    else if (c === '"') q = true; else if (c === trenner) { z.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; z.push(f); if (z.some(x => x.trim())) zeilen.push(z); z = []; f = ''; }
+    else f += c;
+  }
+  z.push(f); if (z.some(x => x.trim())) zeilen.push(z);
+  return zeilen;
+}
+/** Bankumsätze aus CSV: [{ datum, cent, text }] – erkennt die Spalten am Kopf (Buchungstag, Betrag, Verwendungszweck, Name). */
+function bankUmsaetze(text) {
+  const z = csvZeilenLesen(text), k = z.findIndex(r => r.some(x => /betrag|umsatz|amount/i.test(x)) && r.some(x => /datum|buchung|valuta|date/i.test(x)));
+  if (k < 0) return [];
+  const kopf = z[k].map(x => x.toLowerCase()), spalte = re => kopf.findIndex(x => re.test(x));
+  const d = spalte(/buchungstag|buchungsdatum|^datum|date/) >= 0 ? spalte(/buchungstag|buchungsdatum|^datum|date/) : spalte(/datum|valuta/), b = spalte(/betrag|umsatz|amount/);
+  const txt = kopf.map((x, i) => (/verwendung|zweck|buchungstext|beschreibung|empf|auftraggeber|name|zahlungspflicht|beguenst|begünst/.test(x) ? i : -1)).filter(i => i >= 0);
+  return z.slice(k + 1).map(r => {
+    const roh = String(r[b] || '').replace(/[^\d,.-]/g, ''), cent = Math.round(Number(/,\d{1,2}$/.test(roh) ? roh.replace(/\./g, '').replace(',', '.') : roh.replace(/,/g, '')) * 100);
+    const dm = /(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(r[d] || ''), iso = /(\d{4})-(\d{2})-(\d{2})/.exec(r[d] || '');
+    const datum = iso ? iso[0] : dm ? `${dm[3].length === 2 ? '20' + dm[3] : dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}` : heute();
+    return { datum, cent, text: txt.map(i => r[i] || '').join(' ').replace(/\s+/g, ' ').trim() };
+  }).filter(u => u.cent);
+}
+/** Zu jedem Umsatz den passenden offenen Beleg suchen: Rechnungsnummer im Verwendungszweck, sonst eindeutiger Betrag. */
+function bankZuordnen(umsaetze) {
+  const norm = x => String(x || '').toLowerCase().replace(/[\s\-_/]/g, ''), vergeben = new Set();
+  const offen = alle('belege').filter(istRechnungOffen), eingaenge = alle('eingangsrechnungen').filter(e => e.status !== 'BEZAHLT' && e.art !== 'GUTSCHRIFT');
+  return umsaetze.map(u => {
+    const t = norm(u.text), pool = u.cent > 0 ? offen.map(b => ({ b, art: 'beleg', nr: b.nummer, betrag: offenCent(b) })) : eingaenge.map(e => ({ b: e, art: 'eingang', nr: e.nummer, betrag: eingangBrutto(e) }));
+    const frei = pool.filter(x => !vergeben.has(x.b.id)), nachNr = frei.filter(x => norm(x.nr).length >= 3 && t.includes(norm(x.nr))), nachBetrag = frei.filter(x => x.betrag === Math.abs(u.cent));
+    const treffer = nachNr.length === 1 ? nachNr[0] : nachBetrag.length === 1 ? nachBetrag[0] : null;
+    if (treffer) vergeben.add(treffer.b.id);
+    return { u, treffer, sicher: !!treffer && nachNr.length === 1 };
+  });
+}
+function bankAbgleichDialog(text) {
+  const l = bankZuordnen(bankUmsaetze(text)), mit = l.filter(x => x.treffer);
+  if (!l.length) { toast('In der Datei wurden keine Umsätze erkannt (Spalten Datum und Betrag nötig).', 6000); return; }
+  dialog(`<form method="dialog" id="bank-form"><h2>🏦 Kontoauszug abgleichen</h2><p class="leise">${l.length} Umsätze gelesen, ${mit.length} passen zu offenen Rechnungen. Haken prüfen und übernehmen.</p>
+    <div class="liste">${mit.map((x, i) => `<label class="zeile eng" style="padding:6px 0;border-bottom:.5px solid var(--linie)"><input type="checkbox" name="z" value="${l.indexOf(x)}" ${x.sicher ? 'checked' : ''}>
+      <span class="fuell"><b>${esc(datumText(x.u.datum))} · ${geld(x.u.cent)}</b> → ${x.treffer.art === 'beleg' ? `Rechnung ${esc(x.treffer.nr)} · ${esc(firmaName(S.auftraggeber[x.treffer.b.firmaId] || {}))}` : `Eingangsrechnung ${esc(x.treffer.b.lieferant)} ${esc(x.treffer.nr || '')}`}${x.sicher ? '' : ' <span class="marke gelb">nur Betrag gleich</span>'}<br><span class="leise">${esc(x.u.text.slice(0, 120))}</span></span></label>`).join('') || '<p class="leise">Keine Zuordnung gefunden.</p>'}</div>
+    <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Abbrechen</button>${mit.length ? '<button class="knopf voll">Zahlungen übernehmen</button>' : ''}</div></form>`);
+  $('#bank-form').onsubmit = ev => {
+    ev.preventDefault(); let n = 0;
+    for (const i of new FormData(ev.target).getAll('z').map(Number)) {
+      const { u, treffer } = l[i];
+      if (treffer.art === 'beleg') BelegAktionen.zahlung(S.belege[treffer.b.id], Math.min(u.cent, offenCent(S.belege[treffer.b.id])), u.datum);
+      else merke('eingangsrechnungen', { ...S.eingangsrechnungen[treffer.b.id], status: 'BEZAHLT', bezahltAm: u.datum, geaendertAm: jetztIso() });
+      n++;
+    }
+    $('#dialog').close(); nachAenderung(); toast(`${n} Zahlung(en) übernommen`);
+  };
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-bank-csv]')) $('#bank-datei').click();
+  if (e.target.closest('[data-dauer-erzeugen]')) { const n = dauerErzeugen(); nachAenderung(); toast(`${n} Rechnungsentwürfe aus Dauerrechnungen angelegt – bitte prüfen und senden`, 6000); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'bank-datei' || !e.target.files[0]) return;
+  const roh = new Uint8Array(await e.target.files[0].arrayBuffer()); e.target.value = '';
+  let text = new TextDecoder('utf-8').decode(roh); if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(roh); // viele Banken liefern ANSI
+  bankAbgleichDialog(text);
+});
+
 // ---------- Übersicht und Finanzen (Liste) ----------
 function finanzKennzahlen() {
   const b = alle('belege'), rechnungen = b.filter(x => x.art === 'RECHNUNG' && x.status !== 'STORNIERT' && x.status !== 'ENTWURF'), mitGs = b.filter(zaehltUmsatz);
@@ -4981,7 +5099,7 @@ function zeichneFinanzen(r) {
     .sort((a, b) => Number(eingangFaellig(b)) - Number(eingangFaellig(a)) || String(b.datum).localeCompare(String(a.datum)));
   const faelligeEingaenge = alle('eingangsrechnungen').filter(eingangFaellig).length;
   return seitenkopf('Finanzen', '<button class="knopf voll" data-neuer-beleg="RECHNUNG">＋ Rechnung</button>', `<button class="knopf" data-neuer-beleg="ANGEBOT">＋ Angebot</button>
-      <button class="knopf" data-monatsabrechnung>🧾 Monatsabrechnung</button><button class="knopf" data-rechnung-touren="">Rechnung aus Touren</button><button class="knopf" data-externe-rechnung>＋ Externe Rechnung / Gutschrift</button><button class="knopf" data-neue-eingangsrechnung>＋ Eingangsrechnung</button>${window.desktop && window.desktop.scan ? '<button class="knopf" data-rechnungen-scannen>🖨 Rechnungen scannen</button>' : ''}<button class="knopf" data-tankbelege>⛽ Tankbelege</button><button class="knopf" data-erechnung-oeffnen>📥 E-Rechnung öffnen</button><input type="file" id="er-datei" accept=".xml,.pdf,application/xml,text/xml,application/pdf" hidden><button class="knopf" data-kalkulator>🧮 Kalkulator</button><button class="knopf" data-belege-csv>CSV</button>
+      <button class="knopf" data-monatsabrechnung>🧾 Monatsabrechnung</button><button class="knopf" data-rechnung-touren="">Rechnung aus Touren</button><button class="knopf" data-externe-rechnung>＋ Externe Rechnung / Gutschrift</button><button class="knopf" data-neue-eingangsrechnung>＋ Eingangsrechnung</button>${window.desktop && window.desktop.scan ? '<button class="knopf" data-rechnungen-scannen>🖨 Rechnungen scannen</button>' : ''}<button class="knopf" data-tankbelege>⛽ Tankbelege</button><button class="knopf" data-bank-csv>🏦 Kontoauszug abgleichen</button><input type="file" id="bank-datei" accept=".csv,text/csv,text/plain" hidden>${dauerFaellig().length ? `<button class="knopf tonal" data-dauer-erzeugen>🔁 ${dauerFaellig().length} Dauerrechnung(en) fällig</button>` : ''}<button class="knopf" data-erechnung-oeffnen>📥 E-Rechnung öffnen</button><input type="file" id="er-datei" accept=".xml,.pdf,application/xml,text/xml,application/pdf" hidden><button class="knopf" data-kalkulator>🧮 Kalkulator</button><button class="knopf" data-belege-csv>CSV</button>
       <button class="knopf" data-buchhaltung>📒 Buchhaltung (CSV)</button>`) + liquiditaetHtml() + `<div class="kennzahlen" style="grid-template-columns:1fr 1fr">
       <button class="kennzahl" data-beleg-filter="OFFEN"><b>${geld(k.offen)}</b><span>Offen (${k.offenAnzahl} Rechnungen)</span></button>
       <button class="kennzahl ${k.ueberfaelligAnzahl ? 'rot' : ''}" data-beleg-filter="UEBERFAELLIG"><b>${geld(k.ueberfaellig)}</b><span>Überfällig (${k.ueberfaelligAnzahl})</span></button>
@@ -5015,6 +5133,7 @@ function zeichneBeleg(id) {
         ${b.art === 'ANGEBOT' && !['ANGENOMMEN', 'ABGELEHNT'].includes(b.status) ? '<button class="knopf" data-beleg-akt="zurechnung">In Rechnung umwandeln</button><button class="knopf" data-beleg-akt="abgelehnt">Abgelehnt</button>' : ''}
         ${b.status === 'ENTWURF' ? '<button class="knopf" data-beleg-akt="festschreiben" title="Nur wenn der Beleg ohne E-Mail rausging, z. B. per Post – per E-Mail wird er beim Senden automatisch versendet">Als versendet markieren (Post)</button>' : ''}
         ${rechnung && b.status !== 'ENTWURF' ? '<button class="knopf" data-beleg-akt="korrigieren">✎ Korrigieren</button>' : ''}
+        ${rechnung && b.status !== 'STORNIERT' && !/Aus Dauerrechnung/.test(b.notiz || '') ? `<button class="knopf" data-beleg-akt="wiederholen">🔁 ${dauerIntervall(b) ? 'Wiederholung: ' + esc(Object.keys(DAUER).find(k => DAUER[k] === dauerIntervall(b))) : 'Regelmäßig wiederholen …'}</button>` : ''}
         ${!rechnung && b.status !== 'ENTWURF' ? '<button class="knopf" data-beleg-akt="berichtigen">✎ Status berichtigen</button>' : ''}
         ${rechnung && b.status !== 'STORNIERT' ? '<button class="knopf text gefahr" data-beleg-akt="storno">Stornieren</button>' : ''}
         ${b.status === 'ENTWURF' || stornoLoeschbar(b) ? '<button class="knopf text gefahr" data-beleg-akt="loeschen">Löschen</button>' : ''}</div></div>
@@ -5202,6 +5321,11 @@ $('#detail').addEventListener('click', async e => {
     case 'korrigieren': rechnungKorrigierenDialog(aktuell); break;
     case 'berichtigen': belegBerichtigenDialog(aktuell); break;
     case 'zurechnung': gehe('#/beleg/' + BelegAktionen.zuRechnung(aktuell)); break;
+    case 'wiederholen': {
+      const setze = k => BelegAktionen.speichern({ ...aktuell, notiz: [String(aktuell.notiz || '').replace(/\n?Wiederholung:\s*\S+/i, '').trim(), k && 'Wiederholung: ' + k].filter(Boolean).join('\n') });
+      aktionsblatt('Rechnung wiederholen', 'Die nächste Rechnung entsteht als Entwurf, wenn sie fällig ist (Knopf in Finanzen).', [...Object.keys(DAUER).map(k => [k[0].toUpperCase() + k.slice(1), '', () => setze(k)]), ['Nicht wiederholen', '', () => setze('')]]);
+      break;
+    }
     case 'abgelehnt': BelegAktionen.speichern({ ...aktuell, status: 'ABGELEHNT' }); break;
     case 'festschreiben': BelegAktionen.speichern({ ...aktuell, status: 'OFFEN' }); versandVermerken(aktuell, 'ohne E-Mail, z. B. per Post'); break;
     case 'ausgezahlt': BelegAktionen.speichern({ ...aktuell, status: 'BEZAHLT', bezahltAm: heute(), bezahltCent: belegSummen(aktuell).brutto }); break;
