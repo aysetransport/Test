@@ -3620,3 +3620,19 @@ test('Zeichnen liest jede Tabelle nur einmal je Durchgang (Firmenliste fragt nic
   assert.deepEqual([r.aufgeraeumt, r.kopie], [true, 1]);
   await s.close();
 });
+
+test('Anhang-Vorschau: Dialog ist breit genug für sein Bild – kein Abschneiden, kein seitliches Scrollen', async () => {
+  const s = await geraet(null, { viewport: { width: 1600, height: 900 } });
+  const r = await s.evaluate(async () => {
+    mails().m1 = { id: 'm1', betreff: 'Schaden', von: 'a@b.de', zeitpunkt: Date.now(), eingehend: true, anhangInfo: [{ name: 'foto.png', mimeType: 'image/png' }] };
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
+    await Dateien.lege('mail:m1:0', await new Promise(res => c.toBlob(res, 'image/png')));
+    await anhangVorschau('m1', 0);
+    const d = $('#dialog'), img = d.querySelector('img'); await img.decode();
+    return { seitlich: d.scrollWidth - d.clientWidth, breit: d.offsetWidth, bildRechts: img.getBoundingClientRect().right <= d.getBoundingClientRect().right };
+  });
+  assert.equal(r.seitlich, 0);
+  assert.ok(r.breit > 900, 'Dialog nur ' + r.breit + ' px breit');
+  assert.ok(r.bildRechts);
+  await s.close();
+});
