@@ -605,14 +605,16 @@ pre.vorschau{white-space:pre-wrap;font:inherit;background:var(--flaeche2);paddin
 .imp-liste{max-height:55vh;overflow:auto}.imp-zeile{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 4px;border-bottom:.5px solid var(--linie)}.imp-zeile select{flex:1 1 200px;max-width:100%}.imp-zeile.pruefen{background:var(--gelb-f)}
 
 /* ===== Sheets, Hinweise, Menüs, Aktionsblätter, Meldung ===== */
-dialog{border:0;border-radius:var(--r-sheet);padding:24px;background:var(--hoch);color:var(--text);width:min(580px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;box-shadow:var(--schatten-gross)}
+dialog{border:0;border-radius:var(--r-sheet);padding:24px;background:var(--hoch);color:var(--text);width:min(580px,calc(100vw - 32px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow:auto;box-shadow:var(--schatten-gross)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog:is(:focus,:focus-visible){outline:0}
 @media (min-width:700px){dialog:has(.breit-dialog){width:min(1100px,calc(100vw - 32px))}}
 dialog h2{font-size:var(--t-titel2);font-weight:700;letter-spacing:-.02em;margin-bottom:14px}
 .dialog-knoepfe{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:22px;flex-wrap:wrap}
 .dialog-knoepfe .knopf{min-height:44px;padding:0 20px}
-dialog.gross{width:min(980px,calc(100vw - 32px));max-height:calc(100vh - 24px)}
+/* Knöpfe bleiben beim Scrollen sichtbar – auch bei hohem Inhalt (PDF, Bild) */
+.dialog-knoepfe{position:sticky;bottom:-24px;z-index:2;padding:12px 0 2px;background:linear-gradient(to bottom,transparent,var(--hoch) 14px)}
+dialog.gross{width:min(980px,calc(100vw - 32px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}
 dialog.gross.mit-bild{width:min(1480px,calc(100vw - 32px))}
 dialog.klein{width:min(420px,calc(100vw - 32px));z-index:60}
 @media (max-width:700px){
@@ -790,8 +792,8 @@ body.postfach #liste{padding-left:0;padding-right:0}
 .pf-schnellantwort{margin-top:16px;border-radius:var(--r-kachel);padding:10px 12px;background:var(--flaeche)}
 .pf-schnellantwort textarea{width:100%;border:0;background:transparent;resize:vertical;min-height:44px;font:inherit;color:var(--text);outline:0}
 .pf-personenkarte .pf-avatar{width:72px;height:72px;font-size:26px}
-.pf-vorschau-bild{max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:12px}
-.pf-vorschau-pdf{width:100%;height:70vh;border:0;border-radius:12px}
+.pf-vorschau-bild{max-width:100%;max-height:calc(100vh - 240px);max-height:calc(100dvh - 240px);display:block;margin:0 auto;border-radius:12px}
+.pf-vorschau-pdf{width:100%;height:max(260px,calc(100vh - 240px));height:max(260px,calc(100dvh - 240px));border:0;border-radius:12px}
 /* Schmalere Fenster (z. B. halbe Bildschirmbreite): Postfächer klappen über dem Posteingang zusammen (Tippen auf den Ordner öffnet die Liste),
    darunter Liste und Lesebereich; unter 1100 px eine Spalte – Mail öffnet ganz, „Zurück“ führt zur Liste (siehe PF_EINSPALTIG). */
 @media (max-width:1499px){
@@ -926,6 +928,22 @@ html.fenster *{scrollbar-width:none}
   ::-webkit-scrollbar-track{background:transparent}
   ::-webkit-scrollbar-thumb{background:var(--leise3);border-radius:6px;border:3px solid transparent;background-clip:content-box}
   ::-webkit-scrollbar-thumb:hover{background:var(--leise);background-clip:content-box}
+}
+
+/* ===== Neue Oberfläche (umschaltbar: Einstellungen › Oberfläche oder Seitenleiste „Oberfläche“) – gleiche Farben, Glas über sanftem Hintergrund, Wackel-Knöpfe, gleitende Tabs ===== */
+:root[data-oberflaeche=neu] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(60vmax 50vmax at 8% -10%,color-mix(in srgb,var(--primaer) 16%,transparent),transparent 60%),radial-gradient(50vmax 45vmax at 105% 10%,color-mix(in srgb,#5E5CE6 14%,transparent),transparent 60%),radial-gradient(55vmax 45vmax at 40% 115%,color-mix(in srgb,#30B0C7 12%,transparent),transparent 60%)}
+:root[data-oberflaeche=neu] :is(.karte,.kachel,.kennzahl,#suchtreffer,.kontext-menue){background:color-mix(in srgb,var(--flaeche) 62%,transparent);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid var(--glas-rand);box-shadow:var(--schatten),inset 0 1px 0 var(--glas-licht)}
+:root[data-oberflaeche=neu] dialog{background:color-mix(in srgb,var(--hoch) 80%,transparent);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);border:1px solid var(--glas-rand)}
+:root[data-oberflaeche=neu] dialog::backdrop{background:rgba(10,10,20,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+:root[data-oberflaeche=neu] .dialog-knoepfe{background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--hoch) 92%,transparent) 14px)}
+:root[data-oberflaeche=neu] .nav-gross .nav-knopf{position:relative;isolation:isolate}
+:root[data-oberflaeche=neu] .nav-gross .nav-knopf[aria-current=page]{background:transparent}
+.nav-pille{position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:color-mix(in srgb,var(--primaer) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primaer) 30%,transparent),0 4px 14px color-mix(in srgb,var(--primaer) 18%,transparent)}
+@keyframes wackel{0%{transform:rotate(0) scale(1)}18%{transform:rotate(-3.5deg) scale(1.05)}36%{transform:rotate(3deg) scale(1.05)}54%{transform:rotate(-1.8deg) scale(1.04)}72%{transform:rotate(1deg) scale(1.02)}100%{transform:rotate(0) scale(1)}}
+@media (prefers-reduced-motion:no-preference){
+  :root[data-oberflaeche=neu] :is(.knopf.voll,.knopf.tonal,#neu-knopf):active{animation:wackel .5s ease}
+  @media (hover:hover){:root[data-oberflaeche=neu] :is(.knopf.voll,.knopf.tonal,#neu-knopf):hover{animation:wackel .55s ease}}
 }
 </style>
 </head>
@@ -2062,6 +2080,7 @@ function zeichneNaviInhalt() {
       <div class="nav-gruppe"></div><button class="nav-knopf" data-nav-einstellungen><span class="nav-symbol" aria-hidden="true">${winSymbol('einstellungen', '⚙')}</span><span class="nav-text">Einstellungen</span></button>
       <button class="nav-knopf" data-nav-thema><span class="nav-symbol" aria-hidden="true">${winSymbol('thema', { hell: '☀', dunkel: '🌙' }[S.einstellungen.thema] || '🌓')}</span><span class="nav-text">Darstellung: ${{ hell: 'hell', dunkel: 'dunkel' }[S.einstellungen.thema] || THEMA_STANDARD()}</span></button>
       ${window.desktop && window.desktop.fenster && window.desktop.fenster.neu ? `<button class="nav-knopf" data-nav-fenster title="Aktuelle Ansicht in einem eigenen Fenster (Strg+Umschalt+N) – Strg-Klick auf einen Bereich öffnet ihn dort"><span class="nav-symbol" aria-hidden="true">🗗</span><span class="nav-text">Neues Fenster</span></button>` : ''}
+      <button class="nav-knopf" data-nav-ui title="Zwischen neuer und klassischer Oberfläche wechseln"><span class="nav-symbol" aria-hidden="true">✨</span><span class="nav-text">Oberfläche: ${S.einstellungen.oberflaeche === 'klassisch' ? 'klassisch' : 'neu'}</span></button>
       <button class="nav-knopf" data-nav-hilfe><span class="nav-symbol" aria-hidden="true">${winSymbol('hilfe', '⌨')}</span><span class="nav-text">Tastenkürzel</span></button></div>
     <div class="nav-klein">${unten.filter(bereichSichtbar).map(k => knopf(k, '', true)).join('')}
       <button class="nav-knopf" data-nav-mehr aria-current="${mehrAktiv ? 'page' : 'false'}"><span class="nav-symbol" aria-hidden="true">${mehrAktiv ? winSymbol(aktiv, '☰') : winSymbol('mehr', '☰')}</span><span class="nav-text">${mehrAktiv ? esc(tabName(aktiv)) : 'Mehr'}</span>
@@ -2088,8 +2107,16 @@ function tabsEinpassen() {
 addEventListener('resize', () => tabsEinpassen());
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => tabsEinpassen()); // nach dem Laden der Schriften neu einpassen
 /** Glas-Blase unter dem aktiven Tab (Handy); gleitet beim Wechsel federnd zum neuen Tab. */
+let pilleVorher = null;
+function navPille() {
+  const leiste = $('#navi .nav-gross'), a = leiste && leiste.offsetParent && document.documentElement.dataset.oberflaeche === 'neu' && leiste.querySelector('.nav-knopf[aria-current=page]');
+  if (!a) { pilleVorher = null; return; }
+  const p = a.insertBefore(Object.assign(document.createElement('span'), { className: 'nav-pille' }), a.firstChild), y = a.getBoundingClientRect().top - leiste.getBoundingClientRect().top;
+  if (pilleVorher != null && pilleVorher !== y && p.animate && bewegung()) p.animate([{ transform: `translateY(${pilleVorher - y}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.9,.25,1.12)' });
+  pilleVorher = y;
+}
 function navLinse() {
-  tabsEinpassen();
+  navPille(); tabsEinpassen();
   const leiste = $('#navi .nav-klein'); if (!leiste || !leiste.offsetParent) return;
   const aktiv = leiste.querySelector('.nav-knopf[aria-current=page]'); if (!aktiv) { linseVorher = null; return; }
   // liegt im aktiven Knopf: folgt so jeder Größenänderung (z. B. wenn die Leiste beim Scrollen zurücktritt)
@@ -2179,6 +2206,7 @@ $('#navi').addEventListener('click', e => {
   if (e.target.closest('[data-nav-mehr]')) { document.body.classList.add('nav-offen'); return; }
   if (e.target.closest('[data-nav-einstellungen]')) { document.body.classList.remove('nav-offen'); gehe('#/einstellungen'); return; }
   if (e.target.closest('[data-nav-thema]')) { S.einstellungen.thema = { auto: 'hell', hell: 'dunkel', dunkel: 'auto' }[S.einstellungen.thema || 'auto']; speichere(); themaSetzen(); zeichneNavi(); return; }
+  if (e.target.closest('[data-nav-ui]')) { S.einstellungen.oberflaeche = S.einstellungen.oberflaeche === 'klassisch' ? 'neu' : 'klassisch'; speichere(); oberflaecheSetzen(); zeichneNavi(); return; }
   if (e.target.closest('[data-nav-hilfe]')) { document.body.classList.remove('nav-offen'); hilfeTasten(); }
 });
 /** ☰: am PC Leiste schmal/breit, am Handy Seitenleiste ein/aus. */
@@ -2193,7 +2221,8 @@ try { if (localStorage.getItem('nav-schmal')) document.body.classList.add('nav-s
 // Wie bei Apple: Darstellung folgt dem Gerät (hell/dunkel), auf Wunsch fest hell oder dunkel.
 const THEMA_STANDARD = () => 'automatisch';
 /** Hell/Dunkel nach Einstellung (sonst wie das Gerät) und Fensterfarben anpassen. */
-function themaSetzen() { const t = S.einstellungen.thema; if (t === 'hell' || t === 'dunkel') document.documentElement.dataset.thema = t; else delete document.documentElement.dataset.thema;  if (typeof titelleisteFarben === 'function') titelleisteFarben(); }
+function oberflaecheSetzen() { document.documentElement.dataset.oberflaeche = S.einstellungen.oberflaeche === 'klassisch' ? 'klassisch' : 'neu'; }
+function themaSetzen() { oberflaecheSetzen(); const t = S.einstellungen.thema; if (t === 'hell' || t === 'dunkel') document.documentElement.dataset.thema = t; else delete document.documentElement.dataset.thema;  if (typeof titelleisteFarben === 'function') titelleisteFarben(); }
 themaSetzen();
 /** Werkzeugleiste: am Handy nur die ersten Knöpfe, der Rest hinter „⋯ Mehr“. */
 document.addEventListener('click', e => {
@@ -3128,6 +3157,7 @@ function zeichneEinstellungenVoll() {
     <div class="karte block"><h3>Bedienung</h3>
       <label class="feld">Wer nutzt dieses Gerät? (für „Meine Touren“, Stempeluhr und „Meine Aufgaben“)<select data-einst-wahl="ichId"><option value="">– niemand Bestimmtes –</option>${mitarbeiterListe(true).map(m => `<option value="${m.id}" ${e.ichId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="feld">Sprache der Bedienung (für Fahrer und Helfer; Kunden-Nachrichten, Belege und PDFs bleiben deutsch)<select data-einst-wahl="sprache">${Object.entries(SPRACHEN).map(([k, [n]]) => `<option value="${k}" ${sprache() === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="feld">Oberfläche<select data-einst-wahl="oberflaeche">${[['neu', 'neu (Glas, Animationen)'], ['klassisch', 'klassisch']].map(([k, l]) => `<option value="${k}" ${(e.oberflaeche || 'neu') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="feld">Darstellung<select data-einst-wahl="thema">${[['auto', 'automatisch (wie das Gerät)'], ['hell', 'hell'], ['dunkel', 'dunkel']].map(([k, l]) => `<option value="${k}" ${(e.thema || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><p class="leise" style="margin-bottom:8px">Diese vier Bereiche stehen am Handy in der unteren Leiste (die übrigen unter „Mehr“):</p>
       <div class="chips">${Object.entries(BEREICHE).map(([k, [l, sy]]) => `<button class="chip" data-nav-unten="${k}" aria-pressed="${navUnten().includes(k)}">${sy} ${l}</button>`).join('')}</div></div>
     <div class="karte block"><h3>Daten</h3><button class="knopf" id="csv">Fallliste für Excel exportieren (CSV)</button>
