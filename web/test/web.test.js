@@ -3411,3 +3411,38 @@ test('Kontoauszug: Exportformate von Sparkasse, Volksbank, ING, DKB und Commerzb
   for (const [i, l] of r.entries()) assert.deepEqual(l, [['2026-12-01', 119000, true]], 'Format ' + i);
   await s.close();
 });
+
+test('Zahlungsvorschlag, Firmen nach Umsatz, Konto in Zeiten und Lohnbüro-Export, Hinweise zu Kontrolle und Überstunden', async () => {
+  const s = await geraet(null, { bereich: 'finanzen' });
+  const ids = await s.evaluate(() => {
+    const ein = (lieferant, faelligAm, notiz = '') => { const id = uuid(); merke('eingangsrechnungen', { id, firmaId: '', art: 'RECHNUNG', lieferant, nummer: 'N' + lieferant.length, datum: heute(), faelligAm, nettoCent: 10000, mwstCent: 0, status: 'OFFEN', notiz, geaendertAm: jetztIso() }); return id; };
+    const a = ein('Werkstatt', plusTage(heute(), 3)), b = ein('Reifen', plusTage(heute(), 30), `Skonto 3 % bis ${datumText(plusTage(heute(), 5))}`); ein('Später', plusTage(heute(), 30));
+    const firma = n => { const id = uuid(); S.auftraggeber[id] = { id, name: n, geaendertAm: jetztIso() }; return id; };
+    const fK = firma('Kleinkunde AG'), fG = firma('Großkunde GmbH');
+    for (const [f, c] of [[fK, 1000], [fG, 90000]]) { const id = BelegAktionen.neu('RECHNUNG', f); BelegAktionen.speichern({ ...S.belege[id], status: 'OFFEN', positionen: JSON.stringify([{ bez: 'x', menge: 1, einzelCent: c }]) }); }
+    const vm = isoTag(new Date(Number(heute().slice(0, 4)), Number(heute().slice(5, 7)) - 2, 1)).slice(0, 7);
+    const m = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', wochenstunden: 5 });
+    for (const d of ['02', '03', '04', '05', '06', '09', '10', '11', '12', '13']) ZeitAktionen.speichern({ mitarbeiterId: m, datum: `${vm}-${d}`, beginn: '06:00', ende: '18:30', pauseMin: 30 });
+    FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 7', status: 'AKTIV' });
+    TourAktionen.speichern({ datum: heute(), kennzeichen: 'RS-AT 7', fahrerId: m, status: 'UNTERWEGS' });
+    nachAenderung(); bereichWechseln('finanzen'); ANSICHT.belegFilter = 'EINGANG'; zeichneListe();
+    return { a, b, m, vm };
+  });
+  const box = await s.locator('#zahlungsvorschlag').textContent();
+  assert.ok(box.includes('Werkstatt') && box.includes('Reifen') && !box.includes('Später') && box.includes('mit Skonto'), box);
+  assert.ok(box.includes('(2)') && box.includes('197,00'), 'Summe 100 € + 97 € mit Skonto: ' + box);
+  await s.locator(`[data-eingang-bezahlt="${ids.a}"]`).click();
+  assert.equal(await s.evaluate(i => S.eingangsrechnungen[i.a].status, ids), 'BEZAHLT');
+  // Firmen nach Umsatz
+  await s.evaluate(() => bereichWechseln('firmen'));
+  await s.locator('[data-firmen-umsatz]').click();
+  const namen = await s.locator('#liste [data-firma] .titel').allTextContents();
+  assert.ok(namen.indexOf('Großkunde GmbH') < namen.indexOf('Kleinkunde AG'), namen.join('|'));
+  // Hinweise
+  const v = await s.evaluate(() => autoVorschlaege().map(x => x.titel).join('|'));
+  assert.match(v, /Ohne Abfahrtskontrolle unterwegs: RS-AT 7/); assert.match(v, /Überstundenkonto hoch: Ali Demir/);
+  // Export
+  const csv = await s.evaluate(i => zeitenLohnCsv([maVon(i.m)], i.vm), ids);
+  assert.ok(csv.split('\r\n')[0].includes('Überstundenkonto bis Vormonat;Tage Verpflegungspauschale'));
+  await s.close();
+});
