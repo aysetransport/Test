@@ -18,7 +18,7 @@ window.API_URL = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXCaHAVOOCjwh
 })();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Stand dieser Oberfläche (von tools/app-update.js gesetzt) – für das In-App-Update der Windows- und Android-App.
-window.WEB_STAND = 1796693269; window.WEB_VERSION = '4.24.0';
+window.WEB_STAND = 1796696351; window.WEB_VERSION = '4.24.0';
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -1419,12 +1419,32 @@ const verlaufVon = id => alle('verlauf').filter(v => v.fallId === id).sort((a, b
 const anlagenVon = id => alle('anlagen').filter(a => a.fallId === id).sort((a, b) => String(b.hinzugefuegtAm).localeCompare(String(a.hinzugefuegtAm)));
 
 /** Merkt einen geänderten Datensatz zum Hochladen vor. */
-function merke(tabelle, d) { d._dirty = true; d._n = (d._n || 0) + 1; S[tabelle][d.id] = d; return d; }
+function merke(tabelle, d) { protokolliere(tabelle, d); d._dirty = true; d._n = (d._n || 0) + 1; S[tabelle][d.id] = d; return d; }
+/** Änderungsprotokoll dieses Geräts (letzte 300 Änderungen, in localStorage). shortcut: nur je Gerät – ein gemeinsames Protokoll bräuchte eine Tabelle im Cloud-Skript. */
+const PROTOKOLL = [];
+function protokolliere(tabelle, d) {
+  if (tabelle === 'einstellungen' || !d || !d.id) return;
+  const alt = S[tabelle] && S[tabelle][d.id], was = d.geloescht ? 'gelöscht' : alt && !alt.geloescht ? 'geändert' : 'angelegt';
+  const q = d.geloescht && alt ? alt : d, name = q.name || q.kundeName || q.nummer || q.kennzeichen || q.titel || q.lieferant || q.anzeigename || q.text || q.datum || '';
+  if (!PROTOKOLL.length) PROTOKOLL.push(...merkListe('crm-protokoll'));
+  const z = { zeit: jetztIso(), tabelle, id: d.id, was, name: String(name).slice(0, 60), wer: (maVon(S.einstellungen.ichId) || {}).name || '' };
+  const vorher = PROTOKOLL[0]; if (vorher && vorher.id === z.id && vorher.was === z.was && Date.parse(z.zeit) - Date.parse(vorher.zeit) < 60000) PROTOKOLL.shift(); // Tippen im Formular nicht 20× zählen
+  PROTOKOLL.unshift(z); PROTOKOLL.length = Math.min(PROTOKOLL.length, 300);
+  clearTimeout(protokolliere.t); protokolliere.t = setTimeout(() => merkSchreiben('crm-protokoll', PROTOKOLL), 500);
+}
+const PROTOKOLL_TABELLE = { faelle: 'Schadensfall', auftraggeber: 'Firma', belege: 'Beleg', touren: 'Tour', mitarbeiter: 'Mitarbeiter', fahrzeuge: 'Fahrzeug', aufgabenIntern: 'Aufgabe', eingangsrechnungen: 'Eingangsrechnung', zeiten: 'Arbeitszeit', abwesenheiten: 'Abwesenheit', anlagen: 'Dokument', verlauf: 'Verlauf', aktivitaeten: 'Aktivität' };
+function protokollDialog() {
+  const l = PROTOKOLL.length ? PROTOKOLL : merkListe('crm-protokoll');
+  dialog(`<h2>Änderungsprotokoll (dieses Gerät)</h2><p class="leise">Die letzten ${l.length} Änderungen, die auf diesem Gerät gemacht wurden.</p>
+    <div class="tabelle-rahmen" tabindex="0"><table class="tabelle" id="protokoll"><tr><th>Zeit</th><th>Was</th><th>Datensatz</th><th>Wer</th></tr>${l.map(z => `<tr><td>${esc(datumText(z.zeit.slice(0, 10)))} ${esc(new Date(z.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(PROTOKOLL_TABELLE[z.tabelle] || z.tabelle)} ${esc(z.was)}</td><td>${esc(z.name)}</td><td>${esc(z.wer)}</td></tr>`).join('')}</table></div>
+    <div class="dialog-knoepfe"><button class="knopf voll" data-zu>Schließen</button></div>`);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-protokoll]')) protokollDialog(); });
 /** Löscht lokal; mit Cloud bleibt ein Löschvermerk, bis der Server ihn bestätigt hat. */
 function entferne(tabelle, d, extra = {}) {
   const kopie = JSON.parse(JSON.stringify(d)); // für „Rückgängig“; Dateien einer Anlage werden vorher gelesen (Löschen läuft danach)
   const datei = tabelle === 'anlagen' ? Dateien.hole(d.id) : null;
-  if (mitCloud()) merke(tabelle, { id: d.id, geloescht: true, _n: d._n, ...extra }); else delete S[tabelle][d.id];
+  if (mitCloud()) merke(tabelle, { id: d.id, geloescht: true, _n: d._n, ...extra }); else { protokolliere(tabelle, { ...d, geloescht: true }); delete S[tabelle][d.id]; }
   UNDO.stapel.push({ tabelle, kopie, datei });
   UNDO.nutzer = UNDO.nutzer || /^(click|keydown|submit|pointerup)$/.test(window.event?.type || ''); // nur nach Bedienung, nicht bei Abgleich und Aufräumen
   if (!UNDO.zeit) UNDO.zeit = setTimeout(undoHinweis, 0); // alles, was ein Klick löscht, ist ein Schritt
@@ -3605,7 +3625,7 @@ function zeichneEinstellungenVoll() {
       <div class="zeile"><label class="feld fuell">Üblicher Arbeitsbeginn<input type="time" data-einst="tagesbeginn" value="${esc(e.tagesbeginn || '07:00')}"></label>
         <label class="feld fuell">Übliche Tagesdauer (Std., für Entwürfe)<input data-einst="tagesdauer" inputmode="decimal" placeholder="8,5" value="${esc(e.tagesdauer || '')}"></label></div></div>
     <div class="karte block"><h3>Datensicherung</h3><p class="leise" style="margin-bottom:8px">Alle Daten in einer Datei (ohne Mail-Passwörter). Empfohlen einmal im Monat${e.letzteSicherung ? ` – letzte Sicherung ${esc(datumText(e.letzteSicherung))}` : ' – bisher keine Sicherung'}.</p>
-      <div class="zeile"><button class="knopf voll" id="sicherung-knopf">⤓ Sicherung erstellen</button><label class="knopf">⤒ Sicherung einspielen<input type="file" id="sicherung-import" accept=".json,application/json" hidden></label></div>${autoSicherungHtml()}</div>
+      <div class="zeile"><button class="knopf voll" id="sicherung-knopf">⤓ Sicherung erstellen</button><button class="knopf" data-protokoll>🕘 Änderungsprotokoll</button><label class="knopf">⤒ Sicherung einspielen<input type="file" id="sicherung-import" accept=".json,application/json" hidden></label></div>${autoSicherungHtml()}</div>
     <div class="karte block"><h3>Buchhaltung</h3>
       <div class="zeile"><label class="feld fuell">Erlöskonto<input data-buch="erloeskonto" placeholder="8400" value="${esc((e.buchhaltung || {}).erloeskonto || '')}"></label><label class="feld fuell">Sammel-Debitor<input data-buch="debitor" placeholder="10000" value="${esc((e.buchhaltung || {}).debitor || '')}"></label></div>
       <button class="knopf" data-buchhaltung>📒 Rechnungsausgangsbuch exportieren</button></div>
@@ -3613,6 +3633,7 @@ function zeichneEinstellungenVoll() {
       <label class="feld">Wer nutzt dieses Gerät? (für „Meine Touren“, Stempeluhr und „Meine Aufgaben“)<select data-einst-wahl="ichId"><option value="">– niemand Bestimmtes –</option>${mitarbeiterListe(true).map(m => `<option value="${m.id}" ${e.ichId === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label class="feld">Sprache der Bedienung (für Fahrer und Helfer; Kunden-Nachrichten, Belege und PDFs bleiben deutsch)<select data-einst-wahl="sprache">${Object.entries(SPRACHEN).map(([k, [n]]) => `<option value="${k}" ${sprache() === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <label class="feld">Startseite<select data-einst-wahl="startseite">${[['', 'zuletzt geöffneter Bereich'], ...Object.entries(BEREICHE).map(([k, b]) => [k, b[0]])].map(([k, l]) => `<option value="${k}" ${(e.startseite || '') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="feld">Tägliche Mitteilung (Touren, Fristen, Vorschläge – solange die App offen ist)<select data-einst-wahl="mitteilung"><option value="">aus</option><option value="1" ${e.mitteilung ? 'selected' : ''}>an</option></select></label>
       <label class="feld">Foto bei Ablieferung (Fahrer-App)<select data-einst-wahl="fotoPflicht"><option value="">freiwillig</option><option value="1" ${e.fotoPflicht ? 'selected' : ''}>Pflicht – ohne Foto kein „Abgeliefert“</option></select></label>
       <label class="feld">Oberfläche<select data-einst-wahl="oberflaeche">${[['neu', 'neu (Glas, Animationen)'], ['klassisch', 'klassisch']].map(([k, l]) => `<option value="${k}" ${(e.oberflaeche || 'neu') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="feld">Darstellung<select data-einst-wahl="thema">${[['auto', 'automatisch (wie das Gerät)'], ['hell', 'hell'], ['dunkel', 'dunkel']].map(([k, l]) => `<option value="${k}" ${(e.thema || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><p class="leise" style="margin-bottom:8px">Diese vier Bereiche stehen am Handy in der unteren Leiste (die übrigen unter „Mehr“):</p>
@@ -8947,6 +8968,21 @@ document.addEventListener('click', e => {
       const n = await sicherungEinspielen(await blob.text(), true); toast(`Sicherung zurückgeholt: ${n} Datensätze.`, 6000); zeichneEinstellungen(); } catch (x) { toast(x.message); }
   });
 });
+/** Einmal am Tag eine Mitteilung des Geräts mit dem Wichtigsten. shortcut: kein Server-Push – erscheint nur, wenn die App offen oder im Hintergrund geladen ist. */
+function tagesMitteilung() {
+  if (!S.einstellungen.mitteilung || typeof Notification === 'undefined' || Notification.permission !== 'granted' || localStorage.getItem('crm-mitteilung-tag') === heute()) return false;
+  const v = autoVorschlaege().filter(x => x.datum <= heute()), touren = tourenAm(heute()).filter(t => t.status !== 'STORNIERT').length, auf = aufgabenListe().filter(a => !a.erledigt && a.faelligAm && a.faelligAm <= heute()).length;
+  const text = [touren && `${touren} Touren heute`, auf && `${auf} Aufgaben fällig`, v.length && `${v.length} Hinweise (z. B. ${v[0].titel})`].filter(Boolean).join(' · ');
+  localStorage.setItem('crm-mitteilung-tag', heute());
+  if (!text) return false;
+  try { new Notification('Ayse CRM – heute', { body: text, tag: 'tag-' + heute(), icon: 'icon-192.png' }); } catch { navigator.serviceWorker?.ready.then(r => r.showNotification('Ayse CRM – heute', { body: text, tag: 'tag-' + heute() })).catch(() => {}); }
+  return true;
+}
+document.addEventListener('change', e => {
+  if (e.target.dataset.einstWahl !== 'mitteilung' || !e.target.value || typeof Notification === 'undefined') return;
+  Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert – bitte in den Website-Einstellungen erlauben.', 6000); else tagesMitteilung(); });
+});
+setTimeout(tagesMitteilung, 10000); setInterval(tagesMitteilung, 1800000);
 setTimeout(() => autoSicherung().catch(() => {}), 8000); setInterval(() => autoSicherung().catch(() => {}), 3600000);
 /** Sicherung einspielen (JSON aus „Sicherung herunterladen“), Daten werden zusammengeführt. */
 async function sicherungEinspielen(text, auchGeloeschtes = false) {
@@ -10595,7 +10631,7 @@ async function zeichneMail(id) {
       ${faden.length ? `<div class="pf-faden"><h3 style="font-size:14px;margin-bottom:6px">${esc(t('Unterhaltung'))} (${faden.length + 1})</h3>${faden.map(x => `<details class="pf-faden-mail" data-faden="${esc(x.id)}">
         <summary>${avatar(x.eingehend ? x.vonName : '', x.eingehend ? x.von : x.an)}<span style="flex:1;min-width:0" translate="no"><b>${esc(x.eingehend ? x.vonName || x.von : t('Ich') + ' → ' + (x.an || ''))}</b><br><span class="leise zwei-zeilen" style="font-size:13px">${esc(String(x.text || '').replace(/\s+/g, ' ').slice(0, 160))}</span></span><span class="leise" style="font-size:12px;white-space:nowrap">${esc(listenZeit(x.zeitpunkt))}</span></summary>
         <div class="pf-text" translate="no">${textMitZitaten(x.text)}</div><div style="padding:6px 12px"><button class="knopf text" data-mail="${esc(encodeURIComponent(x.id))}">${esc(t('Öffnen'))}</button></div></details>`).join('')}</div>` : ''}
-      ${ordnerTyp !== 'JUNK' ? `<div class="pf-schnellantwort"><textarea id="pf-schnell-text" placeholder="${esc(t('Antworten …'))}" aria-label="${esc(t('Schnell antworten'))}" spellcheck="true" lang="de"></textarea>
+      ${ordnerTyp !== 'JUNK' ? `<div class="pf-schnellantwort"><div class="chips" style="margin-bottom:6px">${schnellBausteine().map((b, i) => `<button type="button" class="chip" data-schnell-baustein="${i}" title="${esc(b.text)}">${esc(b.titel)}</button>`).join('')}</div><textarea id="pf-schnell-text" placeholder="${esc(t('Antworten …'))}" aria-label="${esc(t('Schnell antworten'))}" spellcheck="true" lang="de"></textarea>
         <div class="zeile eng" style="justify-content:flex-end"><button class="knopf text" data-mail-akt="antworten">${esc(t('Im Fenster bearbeiten'))}</button><button class="knopf voll" data-mail-akt="schnell-senden" disabled>${esc(t('Senden'))}</button></div></div>` : ''}</div>
     <div class="karte ${istZugeordnet(m) || !m.eingehend ? '' : 'rot'}" id="mail-zuordnung"><b>${esc(t('Zugeordnet'))}: <span ${istZugeordnet(m) ? 'translate="no"' : ''}>${esc(zuordnungText(m))}</span></b>
       <div class="zeile" style="margin-top:8px"><button class="knopf voll" data-mail-zuordnen>${esc(t(istZugeordnet(m) ? 'Umhängen' : 'Zuordnen'))}</button>
@@ -10754,6 +10790,15 @@ function mailGruss() {
 }
 /** Eigene Textbausteine. */
 const textbausteine = () => (Array.isArray(S.einstellungen.textbausteine) ? S.einstellungen.textbausteine : []);
+/** Bausteine für die Schnellantwort: eigene Textbausteine, sonst ein paar übliche Antworten. */
+const schnellBausteine = () => (textbausteine().length ? textbausteine() : [{ titel: 'Danke, erhalten', text: 'vielen Dank, ist bei uns angekommen. Wir kümmern uns darum.' },
+  { titel: 'Melden uns', text: 'vielen Dank für Ihre Nachricht. Wir prüfen das und melden uns bis morgen bei Ihnen.' }, { titel: 'Termin passt', text: 'der Termin passt uns, wir sind pünktlich vor Ort.' },
+  { titel: 'Angebot folgt', text: 'vielen Dank für Ihre Anfrage. Unser Angebot erhalten Sie in Kürze.' }, { titel: 'Rechnung kommt', text: 'die Rechnung geht Ihnen in den nächsten Tagen zu.' }]).slice(0, 8);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-schnell-baustein]'), ta = $('#pf-schnell-text'); if (!b || !ta) return;
+  const x = schnellBausteine()[Number(b.dataset.schnellBaustein)]; if (!x) return;
+  ta.value = (ta.value.trim() ? ta.value.replace(/\s*$/, '\n\n') : '') + x.text; ta.dispatchEvent(new Event('input')); ta.focus();
+});
 // ---------- Verfassen (wie Outlook) ----------
 const textAlsHtml = t2 => esc(String(t2 || '')).replace(/\n/g, '<br>');
 /** HTML → lesbarer Text (für den Textteil der Mail und für Ablage/Suche). */

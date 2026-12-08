@@ -3361,3 +3361,35 @@ test('Finanzen: Kontoauszug-CSV abgleichen, Dauerrechnung, Skonto, Angebot nachf
   assert.ok(druck.includes('Kontoauszug') && druck.includes(await s.evaluate(i => S.belege[i.r2].nummer, ids)));
   await s.close();
 });
+
+test('Änderungsprotokoll, Schnellantwort-Bausteine und tägliche Mitteilung', async () => {
+  const s = await geraet(null);
+  await s.evaluate(() => {
+    const id = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER' });
+    PersonalAktionen.speichern({ ...maVon(id), telefon: '0151' }); PersonalAktionen.speichern({ ...maVon(id), telefon: '01512' }); // zählt als eine Änderung
+    PersonalAktionen.loeschen(maVon(id));
+    gehe('#/einstellungen');
+  });
+  await s.locator('[data-protokoll]').click();
+  const zeilen = await s.locator('#protokoll tr').allTextContents();
+  assert.ok(zeilen[1].includes('Mitarbeiter gelöscht') && zeilen[1].includes('Ali Demir'), zeilen.join('|'));
+  assert.equal(zeilen.filter(z => z.includes('Mitarbeiter geändert')).length, 1);
+  assert.ok(zeilen.some(z => z.includes('Mitarbeiter angelegt')));
+  await s.evaluate(() => document.querySelector('#dialog').close());
+  // Schnellantwort: Baustein fügt Text an und schaltet „Senden“ frei
+  const t = await s.evaluate(() => {
+    const d = document.createElement('div'); d.innerHTML = `<button class="chip" data-schnell-baustein="1">x</button><textarea id="pf-schnell-text">Hallo,</textarea>`; document.body.append(d);
+    $('#pf-schnell-text').oninput = () => { window.__eingabe = true; };
+    d.querySelector('button').click(); const v = $('#pf-schnell-text').value; d.remove(); return [v, window.__eingabe];
+  });
+  assert.equal(t[0], 'Hallo,\n\n' + 'vielen Dank für Ihre Nachricht. Wir prüfen das und melden uns bis morgen bei Ihnen.'); assert.equal(t[1], true);
+  // Mitteilung: einmal am Tag, nur wenn eingeschaltet und erlaubt
+  const m = await s.evaluate(() => {
+    const l = []; window.Notification = class { constructor(t, o) { l.push(o.body); } static permission = 'granted'; };
+    TourAktionen.speichern({ datum: heute(), kennzeichen: 'RS-AT 1' });
+    const aus = tagesMitteilung(); S.einstellungen.mitteilung = '1';
+    return [aus, tagesMitteilung(), tagesMitteilung(), l];
+  });
+  assert.deepEqual(m.slice(0, 3), [false, true, false]); assert.match(m[3][0], /1 Touren heute/);
+  await s.close();
+});
