@@ -945,6 +945,37 @@ html.fenster *{scrollbar-width:none}
   :root[data-oberflaeche=neu] :is(.knopf.voll,.knopf.tonal,#neu-knopf):active{animation:wackel .5s ease}
   @media (hover:hover){:root[data-oberflaeche=neu] :is(.knopf.voll,.knopf.tonal,#neu-knopf):hover{animation:wackel .55s ease}}
 }
+/* Neue Oberfläche – durchgehende Bewegung: Einblenden, Heben, Drücken, Fokus (alles aus bei „Bewegung reduzieren“) */
+@keyframes ein-hoch{from{opacity:0;transform:translateY(12px) scale(.985)}}
+@keyframes ein-zeile{from{opacity:0;transform:translateX(-8px)}}
+@keyframes puls-ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primaer) 45%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+@media (prefers-reduced-motion:no-preference){
+  :root[data-oberflaeche=neu]{--ani:cubic-bezier(.2,.9,.25,1.12)}
+  :root[data-oberflaeche=neu] :is(.knopf,.chip,.nav-knopf,.symbol,.anlage,.kachel,.kennzahl,.karte,label.auswahl,select,input,textarea){transition:transform .28s var(--ani),box-shadow .28s,background-color .25s,border-color .25s,color .2s,opacity .2s}
+  :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte,.anlage):not(dialog *){animation:ein-hoch .45s var(--ani) backwards}
+  :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte):nth-child(2){animation-delay:.04s}
+  :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte):nth-child(3){animation-delay:.08s}
+  :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte):nth-child(4){animation-delay:.12s}
+  :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte):nth-child(n+5){animation-delay:.16s}
+  :root[data-oberflaeche=neu] .tabelle tbody tr{animation:ein-zeile .35s var(--ani) backwards}
+  :root[data-oberflaeche=neu] .tabelle tbody tr:nth-child(2){animation-delay:.03s}
+  :root[data-oberflaeche=neu] .tabelle tbody tr:nth-child(3){animation-delay:.06s}
+  :root[data-oberflaeche=neu] .tabelle tbody tr:nth-child(4){animation-delay:.09s}
+  :root[data-oberflaeche=neu] .tabelle tbody tr:nth-child(5){animation-delay:.12s}
+  :root[data-oberflaeche=neu] .tabelle tbody tr:nth-child(n+6){animation-delay:.15s}
+  :root[data-oberflaeche=neu] .chips .chip{animation:ein-hoch .35s var(--ani) backwards}
+  :root[data-oberflaeche=neu] .seitenkopf{animation:ein-hoch .4s var(--ani) backwards}
+  :root[data-oberflaeche=neu] :is(.knopf,.chip,.symbol,.nav-knopf):active{transform:scale(.94)}
+  :root[data-oberflaeche=neu] .nav-knopf:hover .nav-symbol{transform:scale(1.15) rotate(-6deg)}
+  :root[data-oberflaeche=neu] .nav-symbol{transition:transform .3s var(--ani)}
+  :root[data-oberflaeche=neu] .tabelle tr.klickbar td{transition:background-color .2s}
+  :root[data-oberflaeche=neu] :is(input,select,textarea):focus-visible{animation:puls-ring .6s ease-out}
+  @media (hover:hover){
+    :root[data-oberflaeche=neu] :is(.kachel,.kennzahl,.karte,.anlage):not(dialog *):hover{transform:translateY(-3px);box-shadow:var(--schatten-gross),inset 0 1px 0 var(--glas-licht)}
+    :root[data-oberflaeche=neu] .chip:hover{transform:translateY(-1px) scale(1.04)}
+  }
+  :root[data-oberflaeche=neu] #toast{animation:toast-auf .45s var(--ani)}
+}
 </style>
 </head>
 <body>
