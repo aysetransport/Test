@@ -37,16 +37,16 @@ window.WEB_STAND = 1796693269; window.WEB_VERSION = '4.24.0';
   /* Systemfarben (hell) */
   --sys-rot:#FF3B30;--sys-orange:#FF9500;--sys-gelb:#FFCC00;--sys-gruen:#34C759;--sys-mint:#00C7BE;--sys-tuerkis:#30B0C7;--sys-blau:#007AFF;--sys-indigo:#5856D6;--sys-lila:#AF52DE;--sys-pink:#FF2D55;--sys-grau:#8E8E93;
   /* gut lesbare Varianten für Text auf hellem Grund */
-  --txt-rot:#D70015;--txt-orange:#C93400;--txt-gelb:#A05A00;--txt-gruen:#248A3D;--txt-tuerkis:#008299;--txt-blau:#0040DD;--txt-indigo:#3634A3;--txt-lila:#8944AB;--txt-grau:#6C6C70;
+  --txt-rot:#BF0012;--txt-orange:#C93400;--txt-gelb:#8F5000;--txt-gruen:#1B6B2E;--txt-tuerkis:#008299;--txt-blau:#0040DD;--txt-indigo:#3634A3;--txt-lila:#8944AB;--txt-grau:#6C6C70;
   --bg:#F2F2F7;            /* systemGroupedBackground */
   --flaeche:#FFFFFF;       /* secondarySystemGroupedBackground: Zellen, Karten */
   --flaeche2:rgba(118,118,128,.12); /* tertiarySystemFill: Felder, Kacheln */
   --fuell:rgba(120,120,128,.20);    /* systemFill: Schalter, Griffe */
   --hoch:#FFFFFF;          /* erhöhte Ebenen: Sheets, Menüs */
-  --text:#000000;--leise:rgba(60,60,67,.60);--leise3:rgba(60,60,67,.30);
+  --text:#000000;--leise:rgba(60,60,67,.78);--leise3:rgba(60,60,67,.30);
   --linie:rgba(60,60,67,.29);--rand:#C6C6C8;
-  --marke:#D7192E;--primaer:var(--marke);--auf-primaer:#FFFFFF;
-  --primaer-hell:color-mix(in srgb,var(--primaer) 14%,transparent);--auf-primaer-hell:var(--primaer);
+  --marke:#D7192E;--primaer:var(--marke);--primaer-t:#B3121F;--auf-primaer:#FFFFFF;
+  --primaer-hell:color-mix(in srgb,var(--primaer) 14%,transparent);--auf-primaer-hell:var(--primaer-t);
   --fehler:var(--sys-rot);
   --glas:rgba(250,250,252,.72);--glas-dicht:rgba(250,250,252,.92);--glas-rand:rgba(0,0,0,.06);--glas-licht:rgba(255,255,255,.9);--maus-licht:rgba(255,255,255,.55);
   --schatten:0 8px 28px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.06);--schatten-gross:0 24px 64px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
@@ -58,7 +58,7 @@ window.WEB_STAND = 1796693269; window.WEB_VERSION = '4.24.0';
   --txt-rot:#FF6961;--txt-orange:#FFB340;--txt-gelb:#FFD426;--txt-gruen:#30DB5B;--txt-tuerkis:#5DE6FF;--txt-blau:#409CFF;--txt-indigo:#7D7AFF;--txt-lila:#DA8FFF;--txt-grau:#AEAEB2;
   --bg:#000000;--flaeche:#1C1C1E;--flaeche2:rgba(118,118,128,.24);--fuell:rgba(120,120,128,.36);--hoch:#2C2C2E;
   --text:#FFFFFF;--leise:rgba(235,235,245,.60);--leise3:rgba(235,235,245,.30);--linie:rgba(84,84,88,.65);--rand:#38383A;
-  --marke:#FF4F61;
+  --marke:#FF4F61;--primaer-t:#FF4F61;--auf-primaer:#1A0003;
   --glas:rgba(30,30,32,.62);--glas-dicht:rgba(36,36,38,.92);--glas-rand:rgba(255,255,255,.10);--glas-licht:rgba(255,255,255,.16);--maus-licht:rgba(255,255,255,.16);
   --schatten:0 8px 28px rgba(0,0,0,.45);--schatten-gross:0 24px 64px rgba(0,0,0,.6);
   color-scheme:dark;
@@ -68,7 +68,7 @@ window.WEB_STAND = 1796693269; window.WEB_VERSION = '4.24.0';
   --txt-rot:#FF6961;--txt-orange:#FFB340;--txt-gelb:#FFD426;--txt-gruen:#30DB5B;--txt-tuerkis:#5DE6FF;--txt-blau:#409CFF;--txt-indigo:#7D7AFF;--txt-lila:#DA8FFF;--txt-grau:#AEAEB2;
   --bg:#000000;--flaeche:#1C1C1E;--flaeche2:rgba(118,118,128,.24);--fuell:rgba(120,120,128,.36);--hoch:#2C2C2E;
   --text:#FFFFFF;--leise:rgba(235,235,245,.60);--leise3:rgba(235,235,245,.30);--linie:rgba(84,84,88,.65);--rand:#38383A;
-  --marke:#FF4F61;
+  --marke:#FF4F61;--primaer-t:#FF4F61;--auf-primaer:#1A0003;
   --glas:rgba(30,30,32,.62);--glas-dicht:rgba(36,36,38,.92);--glas-rand:rgba(255,255,255,.10);--glas-licht:rgba(255,255,255,.16);--maus-licht:rgba(255,255,255,.16);
   --schatten:0 8px 28px rgba(0,0,0,.45);--schatten-gross:0 24px 64px rgba(0,0,0,.6);
   color-scheme:dark;
@@ -111,7 +111,7 @@ a{color:var(--primaer);text-decoration:none}a:hover{text-decoration:underline}
 [hidden]{display:none!important}
 ::selection{background:color-mix(in srgb,var(--primaer) 28%,transparent)}
 kbd{font:600 var(--t-klein) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--flaeche2);border-radius:6px;padding:2px 6px}
-.sprung{position:fixed;left:8px;top:-60px;z-index:100;padding:10px 16px;border-radius:999px;border:0;background:var(--primaer);color:#fff}.sprung:focus{top:8px}
+.sprung{position:fixed;left:8px;top:-60px;z-index:100;padding:10px 16px;border-radius:999px;border:0;background:var(--primaer);color:var(--auf-primaer)}.sprung:focus{top:8px}
 .leise{color:var(--leise);font-size:var(--t-fuss)}
 .titel{font-size:var(--t-kopf);font-weight:600;overflow-wrap:anywhere} /* lange Namen brechen um statt mit „…“ gekürzt zu werden */
 .gross{font-size:var(--t-titel2);font-weight:700;letter-spacing:-.02em}
@@ -155,7 +155,7 @@ header .symbol .ico,#suche-knopf .ico{width:21px;height:21px;margin:0}
 #sync[data-zustand=beschaeftigt]::before{content:"↻";color:var(--sys-orange)!important}
 @media (prefers-reduced-motion:no-preference){#sync[data-zustand=beschaeftigt]::before{animation:dreht 1.2s linear infinite}}
 #sync[data-zustand=fehler]{background:var(--rot-f);color:var(--rot-t)}
-#sync[data-zustand=anmelden]{background:var(--primaer);color:#fff}
+#sync[data-zustand=anmelden]{background:var(--primaer);color:var(--auf-primaer)}
 /* Suche (iPad/PC in der Leiste; Handy: eigener Knopf unten, Feld schwebt oben) */
 #suche-global{position:relative;flex:1;max-width:520px;margin:0 auto}
 #globale-suche{width:100%;height:38px;padding:0 14px 0 38px;border:0;border-radius:999px;background:var(--flaeche2);font-size:var(--t-callout);outline:0}
@@ -193,7 +193,7 @@ main>section{padding:8px calc(var(--rand-seite) + env(safe-area-inset-right)) 40
   .nav-klein{display:none}.nav-gross{display:flex;flex-direction:column;gap:1px}
   .nav-knopf{padding:7px 10px;width:100%;min-height:36px}
   .nav-knopf:hover{background:var(--flaeche2)}
-  .nav-knopf[aria-current=page]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer);font-weight:600}
+  .nav-knopf[aria-current=page]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer-t);font-weight:600}
   body.nav-schmal{--nav-breite:92px}
   body.nav-schmal .nav-knopf{flex-direction:column;gap:3px;padding:8px 2px;text-align:center;font-size:var(--t-mini)}
   body.nav-schmal .nav-knopf .zahl{position:absolute;top:3px;right:8px;margin:0}
@@ -303,9 +303,9 @@ body[data-rolle=GESPERRT] :is(#menue-knopf,#suche-knopf,#suche-global,#neu-knopf
 .knopf:hover{background:color-mix(in srgb,var(--text) 14%,transparent)}
 .knopf.voll{background:var(--primaer);color:var(--auf-primaer);font-weight:600}
 .knopf.voll:hover{background:color-mix(in srgb,var(--primaer) 88%,#000)}
-.knopf.tonal{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer);font-weight:600}
+.knopf.tonal{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer-t);font-weight:600}
 .knopf.tonal:hover{background:color-mix(in srgb,var(--primaer) 22%,transparent)}
-.knopf.text{background:transparent;color:var(--primaer);padding:0 8px}
+.knopf.text{background:transparent;color:var(--primaer-t);padding:0 8px}
 .knopf.text:hover{background:color-mix(in srgb,var(--primaer) 10%,transparent)}
 .knopf.gefahr{color:var(--sys-rot)}
 .knopf.voll.gefahr{background:var(--sys-rot);color:#fff}
@@ -335,6 +335,7 @@ dialog h3{font-size:var(--t-fuss);font-weight:600;color:var(--leise);margin:20px
 .wv{border-radius:var(--r-zelle);padding:16px;margin-bottom:16px;background:var(--flaeche)}
 .wv.rot{background:var(--rot-f);color:var(--rot-t)}.wv.gelb{background:var(--gelb-f);color:var(--gelb-t)}
 .wv .knopf:not(.voll){background:color-mix(in srgb,currentColor 14%,transparent);color:inherit}
+.hinweis-box .knopf.text{color:inherit;text-decoration:underline}
 .hinweis-box{background:var(--gelb-f);color:var(--gelb-t);border-radius:14px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;font-size:var(--t-unter)}
 /* Zahlen wie Widgets: runde Ziffern, groß */
 .kennzahlen{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:10px;margin-bottom:14px}
@@ -422,9 +423,9 @@ dl > :nth-last-child(-n+2){border-bottom:0}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .chip{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 14px;border:0;border-radius:999px;background:var(--flaeche2);color:var(--text);cursor:pointer;white-space:nowrap;font-size:var(--t-unter);font-weight:500}
 .chip:hover{background:color-mix(in srgb,var(--text) 14%,transparent)}
-.chip[aria-pressed=true]{background:var(--primaer);color:#fff}
+.chip[aria-pressed=true]{background:var(--primaer);color:var(--auf-primaer)}
 /* Ebenen (mehrere gleichzeitig an): eingeschaltet getönt statt voll – kein „Meer aus Rot“ */
-.chips.ebenen .chip[aria-pressed=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer)}
+.chips.ebenen .chip[aria-pressed=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer-t)}
 .chips.ebenen .chip[aria-pressed=false]{color:var(--leise)}
 .chips:not(.ebenen):has(> .chip:nth-child(2)):not(:has(> :nth-child(4))){display:flex;width:fit-content;max-width:100%;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:999px;background:var(--flaeche2)}
 .chips:not(.ebenen):has(> .chip:nth-child(2)):not(:has(> :nth-child(4))) > .chip{flex:1 1 auto;min-width:0;min-height:30px;background:transparent;padding:0 14px;overflow:hidden;text-overflow:ellipsis}
@@ -712,7 +713,7 @@ body.postfach #liste{padding-left:0;padding-right:0}
 .pf-gruppe .symbol{padding:2px 6px;font-size:14px;margin-left:auto;min-width:0;min-height:0}
 .pf-o{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text);padding:7px 10px;border-radius:10px;cursor:pointer;text-align:left;font-size:var(--t-unter);position:relative}
 .pf-o:hover{background:var(--flaeche2)}
-.pf-o[aria-current=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer);font-weight:600}
+.pf-o[aria-current=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer-t);font-weight:600}
 .pf-o > span:first-child{width:22px;display:inline-grid;place-items:center;flex:none;color:var(--primaer)}
 .pf-o > span:first-child .ico{margin:0;width:18px;height:18px}
 .pf-o .pf-n{margin-left:auto;font-size:var(--t-klein);font-weight:500;color:var(--leise)}
@@ -830,7 +831,7 @@ tr.im-bild td{background:color-mix(in srgb,var(--primaer) 12%,transparent)}
 .vf-titel h2{margin:0}
 .vf-leiste{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:10px 0}
 .vf-leiste .knopf{min-height:34px;padding:0 12px;font-size:var(--t-fuss)}
-.vf-leiste .knopf[aria-pressed=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer)}
+.vf-leiste .knopf[aria-pressed=true]{background:color-mix(in srgb,var(--primaer) 14%,transparent);color:var(--primaer-t)}
 .vf-zeile{display:flex;align-items:center;gap:10px;margin:0;border-bottom:.5px solid var(--linie);padding:6px 0;font-size:var(--t-unter);color:var(--text)}
 .vf-label{width:58px;color:var(--leise);flex:none}
 .vf-zeile input,.vf-zeile select{flex:1;border:0;background:transparent;padding:6px 2px;font-size:var(--t-callout);color:var(--text);outline:0;min-width:0}
@@ -1006,6 +1007,16 @@ button.nav-gruppe[aria-expanded=false]::after{transform:none}
   :root[data-oberflaeche=neu] :is(.knopf,.chip,.symbol,.nav-knopf){transition-duration:.18s,.18s,.18s,.18s,.15s,.15s}
   :root[data-oberflaeche=neu] dialog::backdrop{animation:blende-ein .25s ease}
 }
+
+.hilfe{display:inline-grid;place-items:center;width:20px;height:20px;min-height:0;margin-left:6px;padding:0;border-radius:50%;border:1px solid var(--linie,#ccc);background:transparent;color:var(--leise,#667);font:600 12px/1 system-ui;cursor:help;vertical-align:middle}
+.hilfe:hover,.hilfe:focus-visible{background:var(--primaer);color:var(--auf-primaer);border-color:transparent}
+@media (pointer:coarse){.hilfe{width:28px;height:28px;margin-left:4px}}
+
+.ansichten{margin-top:6px}.chip-paar{display:inline-flex;align-items:center;gap:0}.chip-paar .chip{border-top-right-radius:0;border-bottom-right-radius:0}
+.chip-x{min-height:0;align-self:stretch;padding:0 9px;border:1px solid var(--linie);border-left:0;border-radius:0 999px 999px 0;background:transparent;color:var(--leise);cursor:pointer}.chip-x:hover{color:var(--text)}
+.auswahl-box{font-size:18px;line-height:1;margin-right:8px}.karte.ausgewaehlt,.aufgabe.ausgewaehlt{outline:2px solid var(--primaer);outline-offset:-2px}
+.auswahl-leiste{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:16px;background:var(--flaeche);border:1px solid var(--linie);box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.auswahl-leiste select,.auswahl-leiste input{min-height:36px}
 </style>
 </head>
 <body>
@@ -1015,9 +1026,10 @@ button.nav-gruppe[aria-expanded=false]::after{transform:none}
   <button class="symbol" id="menue-knopf" aria-label="Menü">☰</button>
   <button class="symbol" id="zurueck" aria-label="Zurück" hidden>←</button>
   <button id="app-titel" title="Zur Übersicht">Ayse CRM</button>
-  <div id="suche-global" role="search"><input id="globale-suche" type="search" placeholder="Suchen: Firma, Fall, Tour, Mitarbeiter, Fahrzeug … (Strg+K)" aria-label="Alles durchsuchen" autocomplete="off"><div id="suchtreffer" hidden></div></div>
+  <div id="suche-global" role="search"><input id="globale-suche" type="search" placeholder="Suchen: Firma, Fall, Tour, Fahrzeug … · „&gt;“ für Befehle (Strg+K)" aria-label="Alles durchsuchen" autocomplete="off"><div id="suchtreffer" hidden></div></div>
   <button class="symbol" id="suche-knopf" aria-label="Suchen">🔍</button>
   <button class="symbol" id="mehr-knopf" aria-label="Weitere Aktionen" hidden>⋯</button>
+  <button class="symbol" id="fav-knopf" aria-label="Favorit" aria-pressed="false" title="Als Favorit anheften" hidden>☆</button>
   <button class="symbol" id="loskoppeln" aria-label="In eigenem Fenster loskoppeln" title="In eigenem Fenster loskoppeln" hidden>🗗</button>
   <button class="knopf voll" id="neu-knopf" aria-label="Neu anlegen">＋<span class="lang">&nbsp;Neu</span></button>
   <button id="sync" class="grau" title="Jetzt abgleichen"></button>
@@ -1407,7 +1419,110 @@ const anlagenVon = id => alle('anlagen').filter(a => a.fallId === id).sort((a, b
 function merke(tabelle, d) { d._dirty = true; d._n = (d._n || 0) + 1; S[tabelle][d.id] = d; return d; }
 /** Löscht lokal; mit Cloud bleibt ein Löschvermerk, bis der Server ihn bestätigt hat. */
 function entferne(tabelle, d, extra = {}) {
+  const kopie = JSON.parse(JSON.stringify(d)); // für „Rückgängig“; Dateien einer Anlage werden vorher gelesen (Löschen läuft danach)
+  const datei = tabelle === 'anlagen' ? Dateien.hole(d.id) : null;
   if (mitCloud()) merke(tabelle, { id: d.id, geloescht: true, _n: d._n, ...extra }); else delete S[tabelle][d.id];
+  UNDO.stapel.push({ tabelle, kopie, datei });
+  UNDO.nutzer = UNDO.nutzer || /^(click|keydown|submit|pointerup)$/.test(window.event?.type || ''); // nur nach Bedienung, nicht bei Abgleich und Aufräumen
+  if (!UNDO.zeit) UNDO.zeit = setTimeout(undoHinweis, 0); // alles, was ein Klick löscht, ist ein Schritt
+}
+/** Beim Anlegen: gibt es das schon? Erste Antwort warnt, ein zweites „Speichern“ legt es trotzdem an. */
+function dubletteFrage(zeige, feld, name) {
+  const d = $('#dialog'); if (!name || d.dubOk === name) return true; d.dubOk = name;
+  return zeige(feld, `„${name}“ gibt es schon. Nochmal „Speichern“ legt es trotzdem an.`);
+}
+/** Speichern-Knopf zeigt „Speichert …“ und sperrt sich kurz: kein doppeltes Absenden, sichtbarer Zustand bei langsamen Speichern. */
+document.addEventListener('submit', e => {
+  const f = e.target, d = f.closest && f.closest('dialog#dialog'); if (!d) return;
+  const b = e.submitter || f.querySelector('.dialog-knoepfe .voll:not([type=button])'); if (!b || b.disabled) return;
+  setTimeout(() => { // schließt sich der Dialog sofort oder zeigt er einen Fehler, bleibt alles wie es ist
+    if (!d.open || !b.isConnected || d.querySelector('[data-fehler]:not([hidden])')) return;
+    const alt = b.textContent; b.disabled = true; b.textContent = t('Speichert …'); b.setAttribute('aria-busy', 'true');
+    setTimeout(() => { if (b.isConnected) { b.disabled = false; b.textContent = alt; b.removeAttribute('aria-busy'); } }, 2500);
+  }, 120);
+});
+// ---------- Barrierefreiheit nachziehen: Namen für Felder, geordnete Überschriften ----------
+function a11yNachziehen() {
+  for (const e of document.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]),select:not([aria-label]):not([aria-labelledby]),textarea:not([aria-label]):not([aria-labelledby])')) {
+    if ((e.labels && e.labels.length) || e.closest('label')) continue;
+    const n = e.placeholder || e.title; if (n) e.setAttribute('aria-label', n);
+  }
+  const h = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(e => e.offsetParent !== null || e.closest('dialog[open]'));
+  let vorher = 0; const hatH1 = h.some(e => e.tagName === 'H1');
+  h.forEach((e, i) => {
+    let lv = Number(e.tagName[1]); if (!hatH1 && i === 0) lv = 1; if (lv > vorher + 1) lv = vorher + 1;
+    if (lv !== Number(e.tagName[1])) e.setAttribute('aria-level', lv); else e.removeAttribute('aria-level');
+    vorher = lv;
+  });
+}
+
+// ---------- Hilfe an Ort und Stelle: kleines „?“ an Feldern, deren Name allein nicht reicht ----------
+const HILFE = [
+  [/^Mahnstufe/, 'Zahlungserinnerung → 1. Mahnung → 2. Mahnung → Letzte Mahnung. Jede Stufe setzt eine neue Frist; die Stufe steht auf der Rechnung und im Verlauf der Firma.'],
+  [/^Einsatzart/, 'Art des Einsatzes (z. B. Lieferung, Montage). Sie legt fest, wie viele Beifahrer und ob ein Monteur nötig sind – danach richten sich „Teams auffüllen“, die Hinweise und der Preis bei „Rechnung aus Touren“.'],
+  [/^Wiedervorlage/, 'An diesem Tag taucht der Eintrag wieder oben in „Heute“ und im Kalender auf, damit nichts liegen bleibt. Danach „Nachgehakt“ setzt den nächsten Termin.'],
+  [/^Zahlungsziel/, 'Tage ab Rechnungsdatum bis zur Fälligkeit. Danach gilt die Rechnung als überfällig und erscheint bei den Mahnvorschlägen.'],
+  [/^Gemeinkosten/, 'Anteil vom Erlös für Büro, Miete, Versicherung u. Ä. Er fließt in die Deckungsbeiträge und in Gewinn & Verlust ein.'],
+  [/^Selbstbeteiligung/, 'Betrag, den bei einem Schaden die eigene Firma trägt; der Rest wird bei der Versicherung geltend gemacht.'],
+  [/^Finanzen und Gewinn/, 'Alles davor bleibt in der App erhalten, zählt aber nicht in Umsatz, Kosten und Gewinn – sinnvoll, wenn du die Rechnungen erst ab einem Stichtag erfasst.'],
+];
+function hilfeAnbringen(wurzel = document) {
+  for (const l of wurzel.querySelectorAll('label.feld:not([data-hilfe-da]), label.tf:not([data-hilfe-da])')) {
+    l.dataset.hilfeDa = '1';
+    const ziel = [...l.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()) || l.querySelector(':scope > span'); if (!ziel) continue;
+    const h = HILFE.find(([re]) => re.test(ziel.textContent.trim())); if (!h) continue;
+    ziel.after(Object.assign(document.createElement('button'), { type: 'button', className: 'hilfe', textContent: '?', title: 'Erklärung', ariaLabel: 'Erklärung anzeigen' }));
+    l.querySelector('.hilfe').dataset.hilfe = h[1];
+  }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-hilfe]'); if (b) { e.preventDefault(); e.stopPropagation(); toast(b.dataset.hilfe, 12000); } }, true);
+new MutationObserver(() => { clearTimeout(a11yNachziehen.t); a11yNachziehen.t = setTimeout(() => { hilfeAnbringen(); a11yNachziehen(); }, 60); }).observe(document.body, { childList: true, subtree: true });
+// ---------- Anrufnotiz: nach dem Auflegen kurz festhalten, was besprochen wurde ----------
+const ANRUF = { tel: '', zeit: 0 };
+const ziffern = x => String(x || '').replace(/\D/g, '');
+function anrufMerken(tel) { ANRUF.tel = String(tel); ANRUF.zeit = Date.now(); }
+/** Wohin gehört ein Telefonat: die geöffnete Firma bzw. der geöffnete Fall, sonst die Firma mit dieser Nummer. */
+function anrufZiel(tel) {
+  const rt = route(), n = ziffern(tel).slice(-8);
+  if (rt.art === 'firma' && S.auftraggeber[rt.id] && !S.auftraggeber[rt.id].geloescht) return { firmaId: rt.id, name: S.auftraggeber[rt.id].name };
+  if (rt.art === 'fall' && S.faelle[rt.id] && !S.faelle[rt.id].geloescht) return { fallId: rt.id, name: anzeigeName(S.faelle[rt.id]) };
+  if (n.length < 6) return null;
+  const f = alle('auftraggeber').find(x => ziffern(x.telefon).endsWith(n)) || S.auftraggeber[(alle('ansprechpartner').find(k => ziffern(k.telefon).endsWith(n)) || {}).firmaId];
+  return f && !f.geloescht ? { firmaId: f.id, name: f.name } : null;
+}
+function anrufZurueck() {
+  const dauer = Date.now() - ANRUF.zeit; if (!ANRUF.tel || dauer < 5000 || dauer > 7200000) return;
+  const z = anrufZiel(ANRUF.tel); ANRUF.tel = ''; if (!z) return;
+  toast(`Telefonat mit ${z.name} – Notiz festhalten?`, 15000, { text: 'Notiz', fn: () => anrufNotizDialog(z) });
+}
+function anrufNotizDialog(z) {
+  dialog(`<form id="an-form"><h2>Notiz zum Anruf</h2><p class="leise">${esc(z.name)}</p>
+    <label class="feld">Was wurde besprochen?<textarea name="text" rows="4" required></textarea></label>
+    <div class="dialog-knoepfe"><button type="button" class="knopf" data-zu>Überspringen</button><button class="knopf voll">Speichern</button></div></form>`);
+  $('#an-form').onsubmit = e => {
+    e.preventDefault(); const text = new FormData(e.target).get('text').trim(); if (!text) return;
+    $('#dialog').close();
+    if (z.fallId) { vermerke(z.fallId, 'ANRUF', text); nachAenderung(); } else Aktionen.crmSpeichern('aktivitaeten', { firmaId: z.firmaId, datum: heute(), art: 'ANRUF', kontakt: '', text });
+    toast('Notiz gespeichert.');
+  };
+}
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="tel:"]'); if (a) anrufMerken(a.getAttribute('href').slice(4)); }, true);
+addEventListener('focus', anrufZurueck); document.addEventListener('visibilitychange', () => { if (!document.hidden) anrufZurueck(); });
+/** Rückgängig nach Löschen: ein Hinweis mit Knopf, 8 Sekunden lang. */
+const UNDO = { stapel: [], zeit: 0, nutzer: false };
+function undoHinweis() {
+  const stapel = UNDO.stapel, nutzer = UNDO.nutzer; UNDO.stapel = []; UNDO.zeit = 0; UNDO.nutzer = false;
+  if (!nutzer || !stapel.length) return;
+  const n = stapel.filter(x => x.tabelle !== 'anlagen').length || stapel.length;
+  toast(n === 1 ? 'Gelöscht.' : `${n} Einträge gelöscht.`, 8000, { text: 'Rückgängig', fn: () => undoZurueck(stapel) });
+}
+async function undoZurueck(stapel) {
+  for (const { tabelle, kopie, datei } of [...stapel].reverse()) {
+    const jetzt = S[tabelle][kopie.id];
+    merke(tabelle, { ...kopie, _n: jetzt && jetzt._n != null ? jetzt._n : kopie._n }); // höhere Versionsnummer als der Löschvermerk: setzt sich im Abgleich durch
+    if (datei) { const b = await datei; if (b) await Dateien.lege(kopie.id, b); }
+  }
+  nachAenderung(); toast('Wiederhergestellt.');
 }
 /** Fügt dem Verlauf eines Falls einen Eintrag hinzu. */
 const vermerke = (fallId, typ, text) => merke('verlauf', { id: uuid(), fallId, zeitpunkt: jetztIso(), typ, text });
@@ -1548,8 +1663,9 @@ const Aktionen = {
   },
   /** Firma speichern; eine neue Firma mit vorhandenem Namen wird nicht doppelt angelegt. @return Kennung */
   firmaSpeichern(e) {
-    const vorhanden = !e.id && firmaZumNamen(e.name);
-    if (vorhanden) { nachAenderung(); return vorhanden.id; }
+    const ust = x => String(x || '').replace(/\s/g, '').toUpperCase();
+    const vorhanden = !e.id && (firmaZumNamen(e.name) || (e.ustId && alle('auftraggeber').find(x => ust(x.ustId) === ust(e.ustId))));
+    if (vorhanden) { nachAenderung(); toast(`„${vorhanden.name}“ gibt es schon – kein zweiter Eintrag angelegt.`, 5000); return vorhanden.id; }
     const alt = e.id && S.auftraggeber[e.id];
     const f = merke('auftraggeber', { ...(alt || {}), ...e, id: e.id || uuid(), name: e.name.trim(), geaendertAm: jetztIso() });
     // Fälle tragen den Namen als Text – bei einer Umbenennung mitziehen.
@@ -2375,7 +2491,10 @@ const seitenkopf = (titel, haupt = '', weitere = '') => `<div class="seitenkopf"
 
 /** Suche über alles: Firmen, Ansprechpartner, Fälle, Touren, Personal, Fahrzeuge, Rechnungen, Mails. */
 function globaleSuche(text) {
-  const s = text.trim().toLowerCase(); if (s.length < 2 || rolle() === 'GESPERRT') return [];
+  if (rolle() === 'GESPERRT') return [];
+  if (!text.trim()) return startTreffer();
+  if (text.trim().startsWith('>')) return befehlsTreffer(text.trim().slice(1).trim().toLowerCase());
+  const s = text.trim().toLowerCase(); if (s.length < 2) return [];
   const p = (...t) => t.some(x => String(x || '').toLowerCase().includes(s));
   const gruppe = (titel, liste, max = 5) => liste.length ? [{ titel, eintraege: liste.slice(0, max), mehr: liste.length - max }] : [];
   return [
@@ -2393,26 +2512,29 @@ function globaleSuche(text) {
 /** Globale Suche: Treffer aus allen Bereichen anzeigen. */
 function zeigeSuchtreffer() {
   const feld = $('#globale-suche'), box = $('#suchtreffer'), g = globaleSuche(feld.value);
-  if (!feld.value.trim()) { box.hidden = true; return; }
+  if (!feld.value.trim() && !g.length) { box.hidden = true; return; }
   let i = 0;
   box.innerHTML = g.length ? g.map(x => `<div class="treffer-gruppe">${esc(x.titel)}</div>${x.eintraege.map(t => `<button class="treffer" data-treffer="${i++}"><b>${esc(t.text)}</b>${t.unter ? `<span class="leise"> · ${esc(t.unter)}</span>` : ''}</button>`).join('')}${x.mehr > 0 ? `<div class="leise" style="padding:2px 12px">… und ${x.mehr} weitere</div>` : ''}`).join('')
     : '<div class="leise" style="padding:12px">Nichts gefunden.</div>';
+  if (!feld.value.trim() && g.length) box.insertAdjacentHTML('beforeend', '<div class="leise" style="padding:8px 12px 4px">Tipp: „&gt;“ tippen für Befehle (z. B. „&gt; neue Rechnung“)</div>');
   box.hidden = false;
   box._treffer = g.flatMap(x => x.eintraege);
 }
 /** Öffnet einen Treffer der globalen Suche (Datensatz oder Tag im Tourenplan). */
 function trefferOeffnen(t) {
   $('#globale-suche').value = ''; $('#suchtreffer').hidden = true; document.body.classList.remove('sucht');
+  if (t.befehl) { t.befehl(); return; }
   if (t.tourTag) { ANSICHT.bereich = 'touren'; ANSICHT.tourTag = t.tourTag; ANSICHT.tourAnsicht = 'TAG'; gehe('#/'); return; }
   if (t.aufgabe) { aufgabeDialog(S.aufgabenIntern[t.aufgabe]); return; }
   if (t.bereich && !BREIT.has(t.bereich)) ANSICHT.bereich = t.bereich;
   gehe(t.ziel);
 }
 $('#globale-suche').addEventListener('input', zeigeSuchtreffer);
+$('#globale-suche').addEventListener('focus', zeigeSuchtreffer);
 $('#globale-suche').addEventListener('keydown', e => {
   const box = $('#suchtreffer');
   if (e.key === 'Escape') { e.target.value = ''; box.hidden = true; document.body.classList.remove('sucht'); e.target.blur(); }
-  if (e.key === 'Enter' && box._treffer && box._treffer[0]) trefferOeffnen(box._treffer[0]);
+  if (e.key === 'Enter' && e.target.value.trim() && box._treffer && box._treffer[0]) trefferOeffnen(box._treffer[0]);
   if (e.key === 'ArrowDown') { const b = box.querySelector('.treffer'); if (b) { e.preventDefault(); b.focus(); } }
 });
 $('#suchtreffer').addEventListener('click', e => { const b = e.target.closest('[data-treffer]'); if (b) trefferOeffnen($('#suchtreffer')._treffer[Number(b.dataset.treffer)]); });
@@ -2425,6 +2547,54 @@ document.addEventListener('click', e => { if (!e.target.closest('#suche-global, 
 $('#suche-knopf').onclick = () => { document.body.classList.add('sucht'); $('#globale-suche').focus(); };
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.body.classList.add('sucht'); $('#globale-suche').focus(); } });
 
+// ---------- Zuletzt geöffnet, Favoriten (je Gerät) und Befehlspalette ----------
+const merkListe = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+const merkSchreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+/** Detailseiten, die sich merken und anheften lassen: Route → [Tabelle, Name, Symbol, Bereich]. */
+const ORTE = { firma: ['auftraggeber', d => d.name, '🏢', 'firmen'], fall: ['faelle', d => `${d.fallnummer} · ${anzeigeName(d)}`, '⚠', 'faelle'],
+  fahrzeug: ['fahrzeuge', d => d.kennzeichen, '🚐', 'fuhrpark'], mitarbeiter: ['mitarbeiter', d => d.name, '👤', 'personal'] };
+/** Die Seite hinter einem Hash (#/firma/…) mit aktuellem Namen – null, wenn es sie nicht (mehr) gibt. */
+function ortVon(hash = location.hash) {
+  const [, art, id] = hash.split('/'), o = ORTE[art], d = o && id && S[o[0]][id];
+  return d && !d.geloescht ? { ziel: `#/${art}/${id}`, text: o[1](d), unter: '', bereich: o[3], sy: o[2] } : null;
+}
+function zuletztMerken() {
+  if (zuletztMerken.hash === location.hash) return; zuletztMerken.hash = location.hash;
+  const o = ortVon(); if (o) merkSchreiben('crm-zuletzt', [o, ...merkListe('crm-zuletzt').filter(x => x.ziel !== o.ziel)].slice(0, 8));
+}
+const favoriten = () => merkListe('crm-favoriten').filter(z => ortVon(z));
+function favKnopf() {
+  const k = $('#fav-knopf'), o = ortVon(); k.hidden = !o || ALLEIN; if (!o) return;
+  const an = favoriten().includes(o.ziel); k.textContent = an ? '★' : '☆'; k.setAttribute('aria-pressed', an); k.title = an ? 'Favorit lösen' : 'Als Favorit anheften';
+}
+$('#fav-knopf').onclick = () => {
+  const o = ortVon(); if (!o) return; const f = merkListe('crm-favoriten'), an = f.includes(o.ziel);
+  merkSchreiben('crm-favoriten', an ? f.filter(z => z !== o.ziel) : [o.ziel, ...f]); favKnopf(); toast(an ? 'Favorit gelöst.' : 'Als Favorit angeheftet – oben in der Suche.');
+};
+/** Gruppen für das leere Suchfeld: Favoriten, zuletzt Geöffnetes. */
+function startTreffer() {
+  const f = favoriten().map(z => ortVon(z)), z = merkListe('crm-zuletzt').map(o => ortVon(o.ziel)).filter(Boolean).filter(o => !f.some(x => x.ziel === o.ziel));
+  const mit = l => l.map(o => ({ ...o, text: `${o.sy} ${o.text}` }));
+  return [...(f.length ? [{ titel: 'Favoriten ★', eintraege: mit(f), mehr: 0 }] : []), ...(z.length ? [{ titel: 'Zuletzt geöffnet', eintraege: mit(z), mehr: 0 }] : [])];
+}
+/** Befehlspalette: „> neue rechnung“ – Anlegen, Wechseln, Sicherung. */
+function befehlsTreffer(q) {
+  const neu = a => () => neuAktionen()[a](), fahrer = rolle() === 'FAHRER';
+  const liste = [['Neue Rechnung', neu('rechnung')], ['Neues Angebot', neu('angebot')], ['Neue Firma', neu('firma')], ['Neuer Schadensfall', neu('fall')], ['Neue Tour (heute)', neu('tour')],
+    ['Heute planen (Tourenplan)', () => { ANSICHT.tourTag = heute(); bereichWechseln('touren'); }], ['Neue Aufgabe', neu('aufgabe')], ['Neuer Mitarbeiter', neu('mitarbeiter')], ['Neues Fahrzeug', neu('fahrzeug')],
+    ['Abwesenheit eintragen', neu('abwesenheit')], ['Arbeitszeit erfassen', neu('zeit')], ['Fahrerkarte einlesen', neu('tacho')], ['Fahrzeug: TÜV und Fristen', () => bereichWechseln('fuhrpark')],
+    ['Sicherung erstellen', sicherungErstellen], ['Einstellungen öffnen', () => $('#einstellungen-knopf').click()],
+    ...Object.entries(BEREICHE).filter(([k]) => bereichSichtbar(k)).map(([k, b]) => [`Gehe zu ${b[0]}`, () => bereichWechseln(k)])]
+    .filter(([l]) => !fahrer || /^(Neue Aufgabe|Abwesenheit|Arbeitszeit|Gehe zu|Neuer Schadensfall)/.test(l));
+  const w = q.split(/\s+/).filter(Boolean), t = liste.filter(([l]) => w.every(x => l.toLowerCase().includes(x))).slice(0, 12);
+  return t.length ? [{ titel: 'Befehle', eintraege: t.map(([l, fn]) => ({ text: l, unter: 'Befehl', befehl: fn })), mehr: 0 }] : [];
+}
+/** Was „＋ Neu“ und die Befehlspalette anlegen. */
+const neuAktionen = () => ({ fall: () => { ANSICHT.bereich = 'faelle'; gehe('#/neu'); }, tour: () => { ANSICHT.bereich = 'touren'; ANSICHT.tourTag = heute(); gehe('#/'); setTimeout(() => TourAktionen.neu(heute()), 0); },
+      firma: () => crmDialog('auftraggeber', null, null, id => { ANSICHT.bereich = 'firmen'; gehe('#/firma/' + id); }), interessent: interessentDialog,
+      mitarbeiter: () => mitarbeiterDialog(null), abwesenheit: () => abwesenheitDialog(null), fahrzeug: () => fahrzeugDialog(null),
+      rechnung: () => belegNeuDialog('RECHNUNG'), angebot: () => belegNeuDialog('ANGEBOT'), 'rechnung-touren': () => rechnungAusTouren(), mail: () => mailAnFirma(), anruf: anruflisteStarten,
+      aufgabe: () => aufgabeDialog(null), zeit: () => zeitDialog(null), tacho: tachoImportDialog, kalk: () => kalkulatorDialog(), brief: () => briefDialog(), monat: monatsabrechnungDialog, rollkarte: () => rollkarteImport() });
 /** „＋ Neu“: alles von überall anlegen. */
 function neuMenue() {
   if (rolle() === 'GESPERRT') return;
@@ -2445,12 +2615,7 @@ function neuMenue() {
   $('#dialog').onclick = e => {
     const b = e.target.closest('[data-neu-art]'); if (!b) return;
     $('#dialog').onclick = null; $('#dialog').close();
-    ({ fall: () => { ANSICHT.bereich = 'faelle'; gehe('#/neu'); }, tour: () => { ANSICHT.bereich = 'touren'; ANSICHT.tourTag = heute(); gehe('#/'); setTimeout(() => TourAktionen.neu(heute()), 0); },
-      firma: () => crmDialog('auftraggeber', null, null, id => { ANSICHT.bereich = 'firmen'; gehe('#/firma/' + id); }), interessent: interessentDialog,
-      mitarbeiter: () => mitarbeiterDialog(null), abwesenheit: () => abwesenheitDialog(null), fahrzeug: () => fahrzeugDialog(null),
-      rechnung: () => belegNeuDialog('RECHNUNG'), angebot: () => belegNeuDialog('ANGEBOT'), 'rechnung-touren': () => rechnungAusTouren(), mail: () => mailAnFirma(), anruf: anruflisteStarten,
-      aufgabe: () => aufgabeDialog(null), zeit: () => zeitDialog(null), tacho: tachoImportDialog, kalk: () => kalkulatorDialog(), brief: () => briefDialog(), monat: monatsabrechnungDialog, rollkarte: () => rollkarteImport() })[b.dataset.neuArt]();
-  };
+    neuAktionen()[b.dataset.neuArt]();  };
 }
 $('#neu-knopf').onclick = neuMenue;
 document.addEventListener('click', e => { if (e.target.closest('[data-neu-menue]')) neuMenue(); });
@@ -2870,7 +3035,7 @@ function zeichne() {
   if (ALLEIN && !r.art) { window.close(); return; } // losgekoppeltes Fenster hat keine Liste
   $('#loskoppeln').hidden = ALLEIN || !r.art || !kannFenster();
   $('#zurueck').hidden = !r.art;
-  zeichneNavi(); zeichneListe(r); zeichneDetail(r); zeichneSync(); kopfTitel(r);
+  zeichneNavi(); zeichneListe(r); zeichneDetail(r); zeichneSync(); kopfTitel(r); zuletztMerken(); favKnopf();
 }
 /** Neu zeichnen nach einem Abgleich im Hintergrund: Feld, in dem getippt wird, behält Eingabe, Cursor und Markierung;
  *  Scrollstand von Seite und inneren Listen bleibt (Safari springt sonst). Feld nicht wiederauffindbar → später zeichnen. */
@@ -2913,6 +3078,7 @@ function zeichneListe(r = route()) {
       touren: () => zeichneTouren(), personal: () => zeichnePersonal(r), auswertung: () => zeichneAuswertung(), kalender: () => zeichneKalender(), aufgaben: () => zeichneAufgaben(),
       zeiten: () => zeichneZeiten(), fahrer: () => zeichneFahrer() }[bereichSichtbar(ANSICHT.bereich) ? ANSICHT.bereich : rolle() === 'FAHRER' ? 'fahrer' : 'uebersicht'];
     el.innerHTML = inhalt ? inhalt() : zeichneFirmenliste(r);
+    if (ANSICHT.bereich === 'uebersicht') uebersichtAnpassen(el);
     if (fokus) { const s = $('#firmen-suche'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     return;
   }
@@ -2924,8 +3090,8 @@ function zeichneListe(r = route()) {
     const fk = faelligkeit(f);
     const text = fk.art === 'kommend' && fk.tage > 7 ? 'Wiedervorlage ' + datumText(f.wiedervorlageAm) : fk.text;
     const naechstes = [f.wartetAuf && 'Wartet auf ' + PARTNER[f.wartetAuf], f.wiedervorlageNotiz].filter(Boolean).join(' · ');
-    return `<button class="karte klickbar ${r.id === f.id ? 'gewaehlt' : ''}" data-fall="${f.id}">
-      <div class="zeile eng"><span class="titel fuell">${esc(anzeigeName(f))}</span><span class="marke ${status(f).farbe}">${esc(status(f).label)}</span></div>
+    return `<button class="karte klickbar ${r.id === f.id ? 'gewaehlt' : ''}${auswahlKlasse('faelle', f.id)}" data-fall="${f.id}">
+      <div class="zeile eng">${auswahlBox('faelle', f.id)}<span class="titel fuell">${esc(anzeigeName(f))}</span><span class="marke ${status(f).farbe}">${esc(status(f).label)}</span></div>
       <div class="leise">${esc([f.fallnummer, f.tour, f.schadensdatum && 'Schaden vom ' + datumText(f.schadensdatum)].filter(Boolean).join(' · '))}</div>
       ${f.beschreibung ? `<div class="zwei-zeilen">${esc(f.beschreibung)}</div>` : ''}
       ${status(f).offen && naechstes ? `<div class="leise">${esc(naechstes)}</div>` : ''}
@@ -2936,7 +3102,7 @@ function zeichneListe(r = route()) {
     ? `<div class="leer">🚚<b>Noch keine Schadensfälle</b>Lege den ersten Fall an – so geht keine Wiedervorlage unter.<br><br><button class="knopf voll" data-neu>Ersten Fall anlegen</button></div>`
     : `<div class="leer"><b>${ANSICHT.suche.trim() ? 'Keine Treffer' : { FAELLIG: 'Nichts fällig', OFFEN: 'Keine offenen Fälle', ABGESCHLOSSEN: 'Noch nichts abgeschlossen', ALLE: 'Keine Fälle' }[ANSICHT.filter]}</b>
         ${ANSICHT.suche.trim() ? `Zu „${esc(ANSICHT.suche.trim())}“ wurde in dieser Ansicht nichts gefunden.` : ANSICHT.filter === 'FAELLIG' ? 'Heute muss bei keinem Fall nachgehakt werden.' : 'In dieser Ansicht gibt es derzeit keine Fälle.'}</div>`;
-  el.innerHTML = seitenkopf('Schadensfälle', '<button class="knopf voll" data-neu>＋ Neuer Fall</button>', '<button class="knopf" data-schaden-csv>CSV</button><button class="knopf" data-gehe-bereich="auswertung">📊 Auswertungen</button>') + `
+  el.innerHTML = seitenkopf('Schadensfälle', '<button class="knopf voll" data-neu>＋ Neuer Fall</button>', '<button class="knopf" data-schaden-csv>CSV</button><button class="knopf" data-gehe-bereich="auswertung">📊 Auswertungen</button>' + auswahlStart('faelle')) + `
     <div class="kennzahlen">
       <button class="kennzahl ${k.faellig ? 'rot' : ''}" data-filter="FAELLIG"><b>${k.faellig}</b><span>Fällig</span></button>
       <button class="kennzahl" data-filter="OFFEN"><b>${k.offen}</b><span>Offen</span></button>
@@ -2945,7 +3111,8 @@ function zeichneListe(r = route()) {
     <input class="suche" id="suche" type="search" placeholder="Name, Tour, Fall-Nr. …" aria-label="Suche" value="${esc(ANSICHT.suche)}">
     <div class="chips" role="group" aria-label="Ansicht">${Object.entries(FILTER).map(([wert, label]) =>
       `<button class="chip" data-filter="${wert}" aria-pressed="${ANSICHT.filter === wert}">${label}${wert === 'FAELLIG' ? ` (${k.faellig})` : wert === 'OFFEN' ? ` (${k.offen})` : ''}</button>`).join('')}</div>
-    <div id="karten">${liste.length ? karten : leer}</div>`;
+    ${ansichtenHtml('faelle')}
+    <div id="karten">${liste.length ? karten : leer}</div>${mehrfachLeiste('faelle')}`;
   if (fokusSuche) { const s = $('#suche'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
 }
 $('#liste').addEventListener('input', e => { if (e.target.id === 'suche') { ANSICHT.suche = e.target.value; zeichneListe(); } });
@@ -2958,6 +3125,104 @@ $('#liste').addEventListener('click', e => {
 $('#zurueck').onclick = () => { if (!formularSchliessen()) return; gehe('#/'); };
 $('#einstellungen-knopf').onclick = () => gehe('#/einstellungen');
 $('#sync').onclick = () => (!mitCloud() ? gehe('#/einstellungen') : !PIN ? anmeldung() : abgleich());
+
+// ---------- Gespeicherte Ansichten (Filter + Suche je Liste, je Gerät) ----------
+const ANSICHTEN_SCHLUESSEL = 'crm-ansichten';
+/** Was eine Ansicht je Liste festhält. */
+const ANSICHT_FELDER = { faelle: ['filter', 'suche'], firmen: ['firmenStatus', 'firmenSuche', 'schlagwort'], aufgaben: ['aufgabenFilter'] };
+const ansichtenVon = art => merkListe(ANSICHTEN_SCHLUESSEL).filter(a => a.art === art);
+function ansichtenHtml(art) {
+  const felder = ANSICHT_FELDER[art], aktuell = a => felder.every(f => (a.werte[f] || '') === (ANSICHT[f] || (f === 'aufgabenFilter' ? 'OFFEN' : '')));
+  return `<div class="chips ansichten" role="group" aria-label="Gespeicherte Ansichten">${ansichtenVon(art).map(a =>
+    `<span class="chip-paar"><button class="chip" data-ansicht-an="${esc(a.id)}" aria-pressed="${aktuell(a)}">★ ${esc(a.name)}</button><button class="chip-x" data-ansicht-weg="${esc(a.id)}" aria-label="Ansicht „${esc(a.name)}“ löschen" title="Löschen">×</button></span>`).join('')}
+    <button class="chip" data-ansicht-neu="${art}">＋ Ansicht speichern</button></div>`;
+}
+document.addEventListener('click', e => {
+  const an = e.target.closest('[data-ansicht-an]'), weg = e.target.closest('[data-ansicht-weg]'), neu = e.target.closest('[data-ansicht-neu]');
+  if (an) { const a = merkListe(ANSICHTEN_SCHLUESSEL).find(x => x.id === an.dataset.ansichtAn); if (a) { Object.assign(ANSICHT, ...ANSICHT_FELDER[a.art].map(f => ({ [f]: a.werte[f] || '' }))); zeichneListe(); } }
+  if (weg) { merkSchreiben(ANSICHTEN_SCHLUESSEL, merkListe(ANSICHTEN_SCHLUESSEL).filter(x => x.id !== weg.dataset.ansichtWeg)); zeichneListe(); toast('Ansicht gelöscht.'); }
+  if (neu) {
+    const art = neu.dataset.ansichtNeu, werte = Object.fromEntries(ANSICHT_FELDER[art].map(f => [f, ANSICHT[f] || '']));
+    dialog(`<form id="ansicht-form"><h2>Ansicht speichern</h2><p class="leise">Merkt sich den Filter und die Suche dieser Liste – ein Klick holt sie zurück.</p>
+      <label class="feld">Name<input name="name" required maxlength="40" placeholder="z. B. Meine fälligen Schäden"></label>
+      <div class="dialog-knoepfe"><button type="button" class="knopf text" data-zu>Abbrechen</button><button class="knopf voll">Speichern</button></div></form>`);
+    $('#ansicht-form').onsubmit = ev => { ev.preventDefault(); const name = new FormData(ev.target).get('name').trim(); if (!name) return; $('#dialog').close();
+      merkSchreiben(ANSICHTEN_SCHLUESSEL, [...merkListe(ANSICHTEN_SCHLUESSEL), { id: uuid(), art, name, werte }]); zeichneListe(); toast('Ansicht gespeichert.'); };
+  }
+});
+
+// ---------- Mehrfachauswahl: Zeilen markieren und gemeinsam ändern ----------
+const AUSWAHL = { art: '', ids: new Set() };
+const AUSWAHL_TASTEN = { faelle: '[data-fall]', aufgaben: '[data-aufgabe]', firmen: '[data-firma]' };
+const AUSWAHL_ARTEN = {
+  faelle: { nenner: 'Fälle', bar: () => `<select data-auswahl-feld="status" aria-label="Status ändern"><option value="">Status ändern …</option>${Object.entries(STATUS).map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join('')}</select>
+      <label class="leise">Wiedervorlage <input type="date" data-auswahl-feld="wiedervorlage"></label>`,
+    an(id, feld, wert) { const f = S.faelle[id]; if (!f) return;
+      if (feld === 'status') Aktionen.status(id, wert, '');
+      else if (feld === 'wiedervorlage' && status(f).offen) { fallMerken({ ...f, wiedervorlageAm: wert }); vermerke(id, 'WIEDERVORLAGE', wvText(wert, f.wartetAuf, f.wiedervorlageNotiz)); } } },
+  aufgaben: { nenner: 'Aufgaben', bar: () => `<button class="knopf" data-auswahl-feld="erledigt" data-wert="1">✓ Erledigt</button>
+      <label class="leise">Fällig am <input type="date" data-auswahl-feld="faelligAm"></label>
+      <select data-auswahl-feld="zustaendigId" aria-label="Zuständig"><option value="">Zuständig …</option>${mitarbeiterListe(true).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>`,
+    an(id, feld, wert) { const a = S.aufgabenIntern[id]; if (!a) return; merke('aufgabenIntern', { ...a, [feld]: feld === 'erledigt' ? true : wert, geaendertAm: jetztIso() }); } },
+  firmen: { nenner: 'Firmen', bar: () => `<select data-auswahl-feld="status" aria-label="Status ändern"><option value="">Status ändern …</option>${Object.entries(FIRMEN_STATUS).map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <label class="leise">Schlagwort <input data-auswahl-feld="schlagwort" placeholder="hinzufügen" size="12"></label>`,
+    an(id, feld, wert) { const e = S.auftraggeber[id]; if (!e) return;
+      if (feld === 'status') merke('auftraggeber', { ...e, status: wert, geaendertAm: jetztIso() });
+      else if (feld === 'schlagwort' && wert.trim() && !schlagwortListe(e).some(w => w.toLowerCase() === wert.trim().toLowerCase())) merke('auftraggeber', { ...e, schlagworte: [...schlagwortListe(e), wert.trim()].join(', '), geaendertAm: jetztIso() }); } },
+};
+/** Kästchen in einer Zeile (nur im Auswahlmodus). */
+const auswahlBox = (art, id) => AUSWAHL.art === art ? `<span class="auswahl-box" aria-hidden="true">${AUSWAHL.ids.has(id) ? '☑' : '☐'}</span>` : '';
+const auswahlKlasse = (art, id) => AUSWAHL.art === art && AUSWAHL.ids.has(id) ? ' ausgewaehlt' : '';
+function mehrfachLeiste(art) {
+  if (AUSWAHL.art !== art) return '';
+  return `<div class="auswahl-leiste" role="region" aria-label="Mehrfachauswahl"><b>${AUSWAHL.ids.size} gewählt</b>${AUSWAHL.ids.size ? AUSWAHL_ARTEN[art].bar() : '<span class="leise">Zeilen antippen, um sie zu markieren.</span>'}
+    <button class="knopf" data-auswahl-alle="${art}">Alle</button><button class="knopf text" data-auswahl-ende>Fertig</button></div>`;
+}
+const auswahlStart = art => `<button class="knopf" data-auswahl-start="${art}">☑ Auswählen</button>`;
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-auswahl-start]'), ende = e.target.closest('[data-auswahl-ende]'), alleK = e.target.closest('[data-auswahl-alle]');
+  if (st) { AUSWAHL.art = st.dataset.auswahlStart; AUSWAHL.ids = new Set(); zeichneListe(); return; }
+  if (ende) { AUSWAHL.art = ''; AUSWAHL.ids = new Set(); zeichneListe(); return; }
+  if (alleK) { const sel = AUSWAHL_TASTEN[AUSWAHL.art], ids = [...$('#liste').querySelectorAll(sel)].map(el => el.dataset[sel.slice(6, -1).replace(/-./g, m => m[1].toUpperCase())]); AUSWAHL.ids = AUSWAHL.ids.size === ids.length ? new Set() : new Set(ids); zeichneListe(); return; }
+  const k = AUSWAHL.art && e.target.closest(AUSWAHL_TASTEN[AUSWAHL.art]); if (!k || !$('#liste').contains(k)) return;
+  if (e.target.closest('input,select,textarea,a')) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = Object.values(k.dataset)[0]; AUSWAHL.ids.has(id) ? AUSWAHL.ids.delete(id) : AUSWAHL.ids.add(id); zeichneListe();
+}, true);
+document.addEventListener('change', e => {
+  const f = e.target.closest('[data-auswahl-feld]'); if (!f || !AUSWAHL.art || !f.value) return;
+  const a = AUSWAHL_ARTEN[AUSWAHL.art], ids = [...AUSWAHL.ids]; if (!ids.length) return;
+  for (const id of ids) a.an(id, f.dataset.auswahlFeld, f.value); nachAenderung(); toast(`${ids.length} ${a.nenner} geändert.`);
+});
+document.addEventListener('click', e => {
+  const f = e.target.closest('button[data-auswahl-feld]'); if (!f || !AUSWAHL.art || !AUSWAHL.ids.size) return;
+  const a = AUSWAHL_ARTEN[AUSWAHL.art], ids = [...AUSWAHL.ids]; for (const id of ids) a.an(id, f.dataset.auswahlFeld, f.dataset.wert); AUSWAHL.ids = new Set(); nachAenderung(); toast(`${ids.length} ${a.nenner} geändert.`);
+});
+
+// ---------- Übersicht anpassen: Karten ein-/ausblenden und umsortieren (je Rolle, je Gerät) ----------
+const uebersichtKey = () => 'crm-uebersicht-' + rolle();
+const kartenName = k => k.querySelector(':scope > h3')?.textContent.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim() || '';
+function uebersichtAnpassen(el) {
+  const dash = el.querySelector('.dashboard'); if (!dash) return;
+  const pref = (() => { try { return JSON.parse(localStorage.getItem(uebersichtKey())) || {}; } catch { return {}; } })();
+  const karten = [...dash.children].filter(k => kartenName(k));
+  for (const k of karten) { k.dataset.karte = kartenName(k); k.hidden = (pref.aus || []).includes(k.dataset.karte); }
+  for (const name of [...(pref.reihe || [])].reverse()) { const k = karten.find(x => x.dataset.karte === name); if (k) dash.prepend(k); }
+  const kopf = el.querySelector('.seitenkopf'); if (kopf && !kopf.querySelector('[data-uebersicht-anpassen]')) kopf.insertAdjacentHTML('beforeend', '<button class="knopf text" data-uebersicht-anpassen>⚙ Anpassen</button>');
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-uebersicht-anpassen]')) {
+    const karten = [...$('#liste .dashboard').children].filter(k => k.dataset.karte);
+    dialog(`<h2>Übersicht anpassen</h2><p class="leise">Karten ein- oder ausblenden und mit ↑ ↓ umsortieren. Gilt für diese Rolle auf diesem Gerät.</p>
+      <div id="ue-liste">${karten.map(k => `<div class="zeile eng" data-karte="${esc(k.dataset.karte)}"><label class="fuell"><input type="checkbox" ${k.hidden ? '' : 'checked'}> ${esc(k.dataset.karte)}</label>
+        <button class="symbol" data-hoch aria-label="nach oben">↑</button><button class="symbol" data-runter aria-label="nach unten">↓</button></div>`).join('')}</div>
+      <div class="dialog-knoepfe"><button class="knopf text" id="ue-zurueck">Zurücksetzen</button><span class="fuell"></span><button class="knopf voll" id="ue-fertig">Fertig</button></div>`);
+    const lese = () => ({ reihe: [...$('#ue-liste').children].map(z => z.dataset.karte), aus: [...$('#ue-liste').children].filter(z => !z.querySelector('input').checked).map(z => z.dataset.karte) });
+    $('#ue-liste').onclick = ev => { const z = ev.target.closest('.zeile'); if (!z) return; if (ev.target.closest('[data-hoch]') && z.previousElementSibling) z.previousElementSibling.before(z); if (ev.target.closest('[data-runter]') && z.nextElementSibling) z.nextElementSibling.after(z); };
+    $('#ue-fertig').onclick = () => { try { localStorage.setItem(uebersichtKey(), JSON.stringify(lese())); } catch {} $('#dialog').close(); zeichne(); };
+    $('#ue-zurueck').onclick = () => { try { localStorage.removeItem(uebersichtKey()); } catch {} $('#dialog').close(); zeichne(); };
+  }
+});
 
 /** Zeichnet die rechte Spalte (Detail): Datensatz, Formular, Einstellungen oder leer. */
 function zeichneDetail(r = route()) {
@@ -3150,7 +3415,7 @@ function anrufDialog(f) {
 }
 /** Öffnet Mail- oder Telefon-App, ohne die Seite zu verlassen. */
 function oeffne(adresse) {
-  window.__geoeffnet = adresse;
+  window.__geoeffnet = adresse; if (/^tel:/.test(adresse)) anrufMerken(adresse.slice(4));
   if (window.desktop) { window.desktop.oeffneExtern(adresse).catch(() => toast('Kein Programm für diese Aktion gefunden.')); return; }
   const a = document.createElement('a'); a.href = adresse; a.click();
 }
@@ -3327,7 +3592,7 @@ function zeichneEinstellungenVoll() {
       <div class="zeile"><label class="feld fuell">Üblicher Arbeitsbeginn<input type="time" data-einst="tagesbeginn" value="${esc(e.tagesbeginn || '07:00')}"></label>
         <label class="feld fuell">Übliche Tagesdauer (Std., für Entwürfe)<input data-einst="tagesdauer" inputmode="decimal" placeholder="8,5" value="${esc(e.tagesdauer || '')}"></label></div></div>
     <div class="karte block"><h3>Datensicherung</h3><p class="leise" style="margin-bottom:8px">Alle Daten in einer Datei (ohne Mail-Passwörter). Empfohlen einmal im Monat${e.letzteSicherung ? ` – letzte Sicherung ${esc(datumText(e.letzteSicherung))}` : ' – bisher keine Sicherung'}.</p>
-      <div class="zeile"><button class="knopf voll" id="sicherung-knopf">⤓ Sicherung erstellen</button><label class="knopf">⤒ Sicherung einspielen<input type="file" id="sicherung-import" accept=".json,application/json" hidden></label></div></div>
+      <div class="zeile"><button class="knopf voll" id="sicherung-knopf">⤓ Sicherung erstellen</button><label class="knopf">⤒ Sicherung einspielen<input type="file" id="sicherung-import" accept=".json,application/json" hidden></label></div>${autoSicherungHtml()}</div>
     <div class="karte block"><h3>Buchhaltung</h3>
       <div class="zeile"><label class="feld fuell">Erlöskonto<input data-buch="erloeskonto" placeholder="8400" value="${esc((e.buchhaltung || {}).erloeskonto || '')}"></label><label class="feld fuell">Sammel-Debitor<input data-buch="debitor" placeholder="10000" value="${esc((e.buchhaltung || {}).debitor || '')}"></label></div>
       <button class="knopf" data-buchhaltung>📒 Rechnungsausgangsbuch exportieren</button></div>
@@ -3497,8 +3762,8 @@ function zeichneFirmenliste(r) {
   const karten = zeilen.map(({ e, treffer }) => {
     const t = naechsterTermin(e), offen = faelle().filter(f => gehoertZu(f, e) && status(f).offen).length;
     const tText = t && (t.datum < heute() ? `Überfällig seit ${datumText(t.datum)}` : t.datum === heute() ? 'Heute' : datumText(t.datum));
-    return `<button class="karte klickbar ${r.art === 'firma' && r.id === e.id ? 'gewaehlt' : ''}" data-firma="${e.id}">
-      <div class="zeile eng"><span class="titel fuell">${esc(firmaName(e))}</span><span class="marke ${firmenStatus(e)[1]}">${firmenStatus(e)[0]}</span></div>
+    return `<button class="karte klickbar ${r.art === 'firma' && r.id === e.id ? 'gewaehlt' : ''}${auswahlKlasse('firmen', e.id)}" data-firma="${e.id}">
+      <div class="zeile eng">${auswahlBox('firmen', e.id)}<span class="titel fuell">${esc(firmaName(e))}</span><span class="marke ${firmenStatus(e)[1]}">${firmenStatus(e)[0]}</span></div>
       ${treffer ? `<div class="leise" style="color:var(--primaer)">${esc(treffer)}</div>` : ''}
       ${schlagwortListe(e).length ? `<div class="leise" style="color:var(--primaer)">${schlagwortListe(e).map(w => '#' + esc(w)).join('  ')}</div>` : ''}
       ${offen || e.telefon || letzterKontakt(e.id) ? `<div class="leise">${esc([offen && (offen === 1 ? '1 offener Schadensfall' : offen + ' offene Schadensfälle'), letzterKontakt(e.id) && 'letzter Kontakt ' + datumText(letzterKontakt(e.id)), e.telefon].filter(Boolean).join(' · '))}</div>` : ''}
@@ -3510,13 +3775,14 @@ function zeichneFirmenliste(r) {
     : `<div class="leer"><b>Keine Treffer</b>${such ? `Zu „${esc(ANSICHT.firmenSuche.trim())}“ wurde nichts gefunden.` : 'In dieser Ansicht gibt es keine Firmen.'}</div>`;
   return seitenkopf('Firmen', '<button class="knopf voll" data-neue-firma>＋ Firma</button>', `<button class="knopf" data-firmen-akt="interessent">🎯 Interessent</button>
       <button class="knopf" data-firmen-akt="anrufliste">📞 Anrufliste</button><button class="knopf" data-firmen-akt="serienmail">✉ Serienmail</button>
-      <label class="knopf">⤓ Liste importieren (CSV)<input type="file" id="firmen-csv-import" accept=".csv,text/csv" hidden></label>`) + `<input class="suche" id="firmen-suche" type="search" placeholder="Firma, Kontakt, Notiz …" aria-label="Firmen durchsuchen" value="${esc(ANSICHT.firmenSuche)}">
+      <label class="knopf">⤓ Liste importieren (CSV)<input type="file" id="firmen-csv-import" accept=".csv,text/csv" hidden></label>${auswahlStart('firmen')}`) + `<input class="suche" id="firmen-suche" type="search" placeholder="Firma, Kontakt, Notiz …" aria-label="Firmen durchsuchen" value="${esc(ANSICHT.firmenSuche)}">
     <div class="chips" role="group" aria-label="Status"><button class="chip" data-firmen-status="" aria-pressed="${!ANSICHT.firmenStatus}">Alle</button>
       <button class="chip" data-firmen-status="PAUSE" aria-pressed="${ANSICHT.firmenStatus === 'PAUSE'}">Lange kein Kontakt</button>${Object.entries(FIRMEN_STATUS).map(([k, [l]]) =>
       `<button class="chip" data-firmen-status="${k}" aria-pressed="${ANSICHT.firmenStatus === k}">${l}</button>`).join('')}</div>
     ${(() => { const w = [...new Map(auftraggeberListe().flatMap(schlagwortListe).map(x => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b, 'de'));
       return w.length ? `<div class="chips" role="group" aria-label="Schlagworte">${w.map(x => `<button class="chip" data-schlagwort="${esc(x)}" aria-pressed="${(ANSICHT.schlagwort || '').toLowerCase() === x.toLowerCase()}"># ${esc(x)}</button>`).join('')}</div>` : ''; })()}
-    <div id="firmen">${karten || (faelleTreffer.length ? '' : leer)}</div>
+    ${ansichtenHtml('firmen')}
+    <div id="firmen">${karten || (faelleTreffer.length ? '' : leer)}</div>${mehrfachLeiste('firmen')}
     ${faelleTreffer.length ? `<h3 class="abschnitt">Schadensfälle</h3>${faelleTreffer.map(f => `<button class="karte klickbar" data-fall="${f.id}"><div class="zeile eng"><span class="titel fuell">${esc(anzeigeName(f))}</span><span class="marke ${status(f).farbe}">${esc(status(f).label)}</span></div><div class="leise">${esc([f.fallnummer, f.auftraggeber].filter(Boolean).join(' · '))}</div></button>`).join('')}` : ''}`;
 }
 
@@ -7542,8 +7808,8 @@ const AUFGABEN_FILTER = { OFFEN: 'Offen', MEINE: 'Meine', UEBERFAELLIG: 'Überf�
 /** Eine interne Aufgabe als Zeile (erledigt, überfällig, Bezug). */
 function aufgabeZeile(a) {
   const ueber = !a.erledigt && a.faelligAm && a.faelligAm < heute(), bezug = a.bezugArt && BEZUG_ARTEN[a.bezugArt] ? BEZUG_ARTEN[a.bezugArt][1](a.bezugId) : '';
-  return `<div class="termin aufgabe ${a.erledigt ? 'erledigt' : ''}"><input type="checkbox" data-aufgabe-erledigt="${a.id}" ${a.erledigt ? 'checked' : ''} aria-label="Erledigt">
-    <button class="vorlage fuell" data-aufgabe="${a.id}"><b>${esc(a.titel)}</b>${a.prioritaet === 'HOCH' ? ' <span class="marke rot">wichtig</span>' : ''}<br>
+  return `<div class="termin aufgabe ${a.erledigt ? 'erledigt' : ''}${auswahlKlasse('aufgaben', a.id)}"><input type="checkbox" data-aufgabe-erledigt="${a.id}" ${a.erledigt ? 'checked' : ''} aria-label="Erledigt">
+    <button class="vorlage fuell" data-aufgabe="${a.id}">${auswahlBox('aufgaben', a.id)}<b>${esc(a.titel)}</b>${a.prioritaet === 'HOCH' ? ' <span class="marke rot">wichtig</span>' : ''}<br>
     <span class="leise" style="${ueber ? 'color:var(--rot-t)' : ''}">${esc([a.faelligAm && (a.faelligAm === heute() ? 'heute' : (ueber ? 'überfällig seit ' : 'bis ') + datumText(a.faelligAm)), a.zustaendigId && '👤 ' + maName(a.zustaendigId), bezug && '↪ ' + bezug].filter(Boolean).join(' · '))}</span></button></div>`;
 }
 /** Bereich „Aufgaben“ mit Filter (offen, meine, überfällig, Woche, erledigt). */
@@ -7553,11 +7819,12 @@ function zeichneAufgaben() {
     HEUTE: !a.erledigt && a.faelligAm === t, WOCHE: !a.erledigt && a.faelligAm && a.faelligAm <= woche, OHNE: !a.erledigt && !a.zustaendigId, ERLEDIGT: a.erledigt, ALLE: true })[f];
   const liste = aufgabenListe().filter(passt), n = k => aufgabenListe().filter(a => ({ ...ANSICHT, aufgabenFilter: k }) && ({ OFFEN: !a.erledigt, UEBERFAELLIG: !a.erledigt && a.faelligAm && a.faelligAm < t })[k]).length;
   const gruppen = f === 'ERLEDIGT' || f === 'ALLE' ? [['', liste]] : Object.entries(liste.reduce((o, a) => { const k = a.zustaendigId ? maName(a.zustaendigId) : 'Ohne Zuständige'; (o[k] = o[k] || []).push(a); return o; }, {}));
-  return seitenkopf('Aufgaben', '<button class="knopf voll" data-neue-aufgabe>＋ Aufgabe</button>', '<button class="knopf" data-aufgaben-csv>CSV</button>')
+  return seitenkopf('Aufgaben', '<button class="knopf voll" data-neue-aufgabe>＋ Aufgabe</button>', '<button class="knopf" data-aufgaben-csv>CSV</button>' + auswahlStart('aufgaben'))
     + vorschlaegeHtml(30) + `<form id="aufgabe-schnell" class="zeile eng" style="margin-bottom:10px"><input class="feld-eingabe fuell" style="margin:0" name="titel" placeholder="Neue Aufgabe …" title="Eintippen und Enter – z. B. „TÜV RS-AT 100 morgen @Ali“" aria-label="Neue Aufgabe" autocomplete="off"></form>
     <div class="chips">${Object.entries(AUFGABEN_FILTER).map(([k, l]) => `<button class="chip" data-aufgaben-filter="${k}" aria-pressed="${f === k}">${l}${k === 'OFFEN' || k === 'UEBERFAELLIG' ? ` (${n(k)})` : ''}</button>`).join('')}</div>
+    ${ansichtenHtml('aufgaben')}
     ${f === 'MEINE' && !ichId() ? '<p class="leise">Unter ⚙ → Bedienung festlegen, wer dieses Gerät nutzt („Ich bin …“).</p>' : ''}
-    <div id="aufgaben">${liste.length ? gruppen.map(([g, l]) => `${g ? `<h3 class="abschnitt">${esc(g)} (${l.length})</h3>` : ''}${l.map(aufgabeZeile).join('')}`).join('') : '<div class="leer">✅<b>Nichts zu tun</b>Aufgaben für dich und das Team – mit Zuständigen, Fälligkeit, Priorität und Bezug zu Fall, Tour, Fahrzeug, Firma oder Mitarbeiter.</div>'}</div>`;
+    <div id="aufgaben">${liste.length ? gruppen.map(([g, l]) => `${g ? `<h3 class="abschnitt">${esc(g)} (${l.length})</h3>` : ''}${l.map(aufgabeZeile).join('')}`).join('') : '<div class="leer">✅<b>Nichts zu tun</b>Aufgaben für dich und das Team – mit Zuständigen, Fälligkeit, Priorität und Bezug zu Fall, Tour, Fahrzeug, Firma oder Mitarbeiter.</div>'}</div>${mehrfachLeiste('aufgaben')}`;
 }
 /** Aufgabe anlegen/bearbeiten (Zuständig, Fälligkeit, Priorität, Bezug). */
 function aufgabeDialog(a, vorgabe = {}) {
@@ -8398,17 +8665,37 @@ function kalkulatorDialog(firmaId = '') {
 
 // ============================== Datensicherung ==============================
 /** Alles in einer Datei sichern (ohne Mail-Passwörter) bzw. eine Sicherung zurückspielen. */
+const sicherungsDaten = (mitMails = true) => JSON.stringify({ art: 'ayse-crm-sicherung', version: 1, erstellt: jetztIso(), einstellungen: S.einstellungen, mails: mitMails ? S.mails || {} : {}, ...Object.fromEntries(TABELLEN.map(t => [t, alle(t)])) });
 function sicherungErstellen() {
-  const daten = { art: 'ayse-crm-sicherung', version: 1, erstellt: jetztIso(), einstellungen: S.einstellungen, mails: S.mails || {}, ...Object.fromEntries(TABELLEN.map(t => [t, alle(t)])) };
-  ladeBlobHerunter(`Ayse-CRM-Sicherung_${heute()}.json`, new Blob([JSON.stringify(daten)], { type: 'application/json' }));
+  ladeBlobHerunter(`Ayse-CRM-Sicherung_${heute()}.json`, new Blob([sicherungsDaten()], { type: 'application/json' }));
   S.einstellungen.letzteSicherung = heute(); speichere();
 }
+// ---------- Tägliche Sicherung auf dem Gerät (die letzten drei Stände, ohne Mails) ----------
+const AUTOSICHERUNG = 'crm-auto-sicherung';
+async function autoSicherung() {
+  const l = merkListe(AUTOSICHERUNG); if (l[0] && l[0].tag === heute()) return;
+  if (!TABELLEN.some(t => Object.keys(S[t] || {}).length)) return; // nichts zu sichern
+  const nr = l[0] ? (l[0].nr + 1) % 3 : 0;
+  await Dateien.lege('auto-sicherung-' + nr, new Blob([sicherungsDaten(false)], { type: 'application/json' }));
+  merkSchreiben(AUTOSICHERUNG, [{ tag: heute(), zeit: jetztIso(), nr }, ...l].slice(0, 3));
+}
+const autoSicherungHtml = () => { const l = merkListe(AUTOSICHERUNG), tagText = d => d === heute() ? 'heute' : d === plusTage(heute(), -1) ? 'gestern' : datumText(d);
+  return `<p class="leise" style="margin:10px 0 4px">Zusätzlich sichert die App einmal am Tag von selbst auf diesem Gerät (die letzten drei Stände, ohne Mails).${l.length ? '' : ' Noch keine vorhanden.'}</p>`
+    + l.map(x => `<div class="zeile eng" style="margin-top:4px"><span class="fuell">Sicherung ${esc(tagText(x.tag))}, ${esc(new Date(x.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))} Uhr</span><button class="knopf" data-auto-zurueck="${x.nr}">↩ Zurückholen</button></div>`).join(''); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-auto-zurueck]'); if (!b) return;
+  bestaetige('Sicherung zurückholen?', 'Gelöschte Einträge kommen zurück, Neueres von heute bleibt erhalten.', 'Zurückholen', async () => {
+    try { const blob = await Dateien.hole('auto-sicherung-' + b.dataset.autoZurueck); if (!blob) throw new Error('Diese Sicherung ist nicht mehr da.');
+      const n = await sicherungEinspielen(await blob.text(), true); toast(`Sicherung zurückgeholt: ${n} Datensätze.`, 6000); zeichneEinstellungen(); } catch (x) { toast(x.message); }
+  });
+});
+setTimeout(() => autoSicherung().catch(() => {}), 8000); setInterval(() => autoSicherung().catch(() => {}), 3600000);
 /** Sicherung einspielen (JSON aus „Sicherung herunterladen“), Daten werden zusammengeführt. */
-async function sicherungEinspielen(text) {
+async function sicherungEinspielen(text, auchGeloeschtes = false) {
   const d = JSON.parse(text);
   if (!d || d.art !== 'ayse-crm-sicherung') throw new Error('Das ist keine Sicherung dieser App.');
   let n = 0;
-  for (const t of TABELLEN) for (const x of d[t] || []) { if (!x || !/^[0-9a-f-]{8,64}$/.test(String(x.id))) continue; /* Kennungen landen in Attributen: nur das übliche Format */ const alt = S[t][x.id]; if (!alt || String(x.geaendertAm || '') > String(alt.geaendertAm || '')) { merke(t, { ...x, geaendertAm: x.geaendertAm || jetztIso() }); n++; } }
+  for (const t of TABELLEN) for (const x of d[t] || []) { if (!x || !/^[0-9a-f-]{8,64}$/.test(String(x.id))) continue; /* Kennungen landen in Attributen: nur das übliche Format */ const alt = S[t][x.id]; if (!alt || (auchGeloeschtes && alt.geloescht) || String(x.geaendertAm || '') > String(alt.geaendertAm || '')) { merke(t, { ...x, _n: alt && alt._n != null ? alt._n : x._n, geaendertAm: x.geaendertAm || jetztIso() }); n++; } }
   S.mails = { ...(d.mails || {}), ...(S.mails || {}) };
   nachAenderung(); return n;
 }
@@ -8891,6 +9178,8 @@ function fahrzeugDialog(z) {
     for (const [k] of FRISTEN) w[k] = w[k] || null;
     w.erstzulassung = w.erstzulassung || null;
     w.leihfahrzeug = w.leihfahrzeug === 'ja';
+    const kzNorm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '');
+    if (neu && !dubletteFrage(zeige, 'kennzeichen', w.kennzeichen && fahrzeugListe().find(x => kzNorm(x.kennzeichen) === kzNorm(w.kennzeichen)) && w.kennzeichen)) return;
     $('#dialog').close();
     const id = FuhrparkAktionen.speichern({ ...(z || {}), ...w });
     if (neu) gehe('#/fahrzeug/' + id);

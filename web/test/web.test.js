@@ -3144,3 +3144,95 @@ test('Tour senden: Bitte um Fahrerkarten-Auslesen hängt an der Nachricht, wenn 
   assert.equal(r.gruppe, 'Fahrerkarte auslesen lassen: Ali.');
   await s.close();
 });
+
+test('Rückgängig nach Löschen, zuletzt geöffnet, Favoriten und Befehlspalette', async () => {
+  const s = await geraet(null, { bereich: 'firmen' });
+  const id = await s.evaluate(() => {
+    const f = Aktionen.firmaSpeichern({ name: 'Möbel Krause' });
+    Aktionen.crmSpeichern('aktivitaeten', { firmaId: f, datum: heute(), art: 'ANRUF', text: 'Hallo' });
+    return f;
+  });
+  // Löschen per Klick → Hinweis mit „Rückgängig“
+  await s.evaluate(() => { document.addEventListener('click', () => Aktionen.crmLoeschen('aktivitaeten', alle('aktivitaeten')[0]), { once: true }); document.body.click(); });
+  assert.equal(await s.evaluate(() => alle('aktivitaeten').length), 0);
+  await s.locator('#toast button', { hasText: 'Rückgängig' }).click();
+  assert.equal(await s.evaluate(() => alle('aktivitaeten').length), 1);
+  // Zuletzt geöffnet + Favorit
+  await s.evaluate(i => { location.hash = '#/firma/' + i; }, id);
+  await s.locator('#fav-knopf').click();
+  assert.equal(await s.locator('#fav-knopf').getAttribute('aria-pressed'), 'true');
+  await s.evaluate(() => { location.hash = '#/'; });
+  await s.locator('#globale-suche').focus();
+  const box = await s.locator('#suchtreffer').textContent();
+  assert.ok(box.includes('Favoriten') && box.includes('Möbel Krause'), box); // Favorit steht nicht zusätzlich unter „Zuletzt“
+  // Befehlspalette
+  await s.locator('#globale-suche').fill('> neue rechnung');
+  await s.locator('#suchtreffer .treffer', { hasText: 'Neue Rechnung' }).click();
+  assert.equal(await s.locator('#dialog[open]').count(), 1);
+  await s.close();
+});
+
+test('Doppeltes Fahrzeug warnt, tägliche Sicherung lässt sich zurückholen, Anrufnotiz und Hilfe-Knopf', async () => {
+  const s = await geraet(null, { bereich: 'fuhrpark' });
+  await s.evaluate(() => { FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 100', status: 'AKTIV' }); fahrzeugDialog(null); });
+  await s.locator('#dialog [name=kennzeichen]').fill('rs at 100');
+  await s.locator('#dialog .dialog-knoepfe .voll').click();
+  assert.ok((await s.locator('#dialog [data-fehler=kennzeichen]').textContent()).includes('gibt es schon'));
+  assert.equal(await s.evaluate(() => alle('fahrzeuge').length), 1);
+  await s.locator('#dialog .dialog-knoepfe .voll').click();
+  await s.waitForFunction(() => alle('fahrzeuge').length === 2);
+  // Sicherung
+  await s.evaluate(() => { localStorage.removeItem(AUTOSICHERUNG); return autoSicherung(); });
+  assert.equal(await s.evaluate(() => merkListe(AUTOSICHERUNG)[0].tag), await s.evaluate(() => heute()));
+  await s.evaluate(() => { const z = alle('fahrzeuge')[0]; entferne('fahrzeuge', z); nachAenderung(); });
+  assert.equal(await s.evaluate(() => alle('fahrzeuge').length), 1);
+  const n = await s.evaluate(async () => sicherungEinspielen(await (await Dateien.hole('auto-sicherung-0')).text(), true));
+  assert.ok(n >= 1);
+  assert.equal(await s.evaluate(() => alle('fahrzeuge').length), 2);
+  // Anrufnotiz
+  const fid = await s.evaluate(() => Aktionen.firmaSpeichern({ name: 'Möbel Krause', telefon: '0211 123456' }));
+  await s.evaluate(i => { location.hash = '#/firma/' + i; oeffne('tel:0211123456'); ANRUF.zeit -= 9000; anrufZurueck(); }, fid);
+  await s.locator('#toast button', { hasText: 'Notiz' }).click();
+  await s.locator('#an-form textarea').fill('Lieferung am Montag bestätigt');
+  await s.locator('#an-form .voll').click();
+  assert.ok(await s.evaluate(() => alle('aktivitaeten').some(a => a.art === 'ANRUF' && a.text.includes('Montag'))));
+  // Hilfe-Knopf
+  await s.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<label class="feld" id="t-hilfe">Mahnstufe<select><option>x</option></select></label>'));
+  await s.locator('#t-hilfe .hilfe').click();
+  assert.ok((await s.locator('#toast').textContent()).includes('Zahlungserinnerung'));
+  await s.close();
+});
+
+test('Gespeicherte Ansicht, Mehrfachauswahl und Übersicht anpassen', async () => {
+  const s = await geraet(null, { bereich: 'faelle' });
+  await s.evaluate(() => { for (const n of ['Müller', 'Meier', 'Schulz']) Aktionen.anlegen({ status: 'NEU', kundeName: n, auftraggeber: 'Möbel Krause', beschreibung: 'Kratzer', schadensdatum: heute() }); });
+  // Ansicht speichern: Suche „Mü“ merken, Suche leeren, Ansicht anklicken
+  await s.locator('#suche').fill('Mül');
+  await s.locator('[data-ansicht-neu]').click();
+  await s.locator('#ansicht-form [name=name]').fill('Nur Müller');
+  await s.locator('#ansicht-form .voll').click();
+  await s.locator('#suche').fill('');
+  await s.locator('[data-ansicht-an]').click();
+  assert.equal(await s.locator('#suche').inputValue(), 'Mül');
+  assert.equal(await s.evaluate(() => document.querySelectorAll('#karten [data-fall]').length), 1);
+  await s.locator('[data-ansicht-weg]').click();
+  assert.equal(await s.locator('[data-ansicht-an]').count(), 0);
+  await s.locator('#suche').fill('');
+  // Mehrfachauswahl: zwei Fälle auf „Abgeschlossen“-artigen Status setzen
+  await s.locator('[data-auswahl-start]').click();
+  const karten = s.locator('#karten [data-fall]');
+  await karten.nth(0).click(); await karten.nth(1).click();
+  assert.equal(await s.locator('.auswahl-leiste b').textContent(), '2 gewählt');
+  assert.equal(await s.evaluate(() => location.hash.startsWith('#/fall/')), false, 'Auswahl öffnet keinen Fall');
+  const status = await s.evaluate(() => Object.keys(STATUS).find(k => !STATUS[k].offen) || 'ABGELEHNT');
+  await s.locator('[data-auswahl-feld=status]').selectOption(status);
+  assert.equal(await s.evaluate(st => faelle().filter(f => f.status === st).length, status), 2);
+  await s.locator('[data-auswahl-ende]').click();
+  // Übersicht anpassen: Karte „Schäden“ ausblenden
+  await s.evaluate(() => bereichWechseln('uebersicht'));
+  await s.locator('[data-uebersicht-anpassen]').click();
+  await s.locator('#ue-liste .zeile', { hasText: 'Schäden' }).locator('input').uncheck();
+  await s.locator('#ue-fertig').click();
+  assert.equal(await s.evaluate(() => [...document.querySelectorAll('#liste .dashboard > .karte')].find(k => k.dataset.karte === '⚠ Schäden').hidden), true);
+  await s.close();
+});
