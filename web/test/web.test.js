@@ -2188,6 +2188,35 @@ test('E-Rechnung: XRechnung (CII) aus Rechnung und Gutschrift – Pflichtangaben
   // Empfang: Datei öffnen zeigt die Rechnung lesbar
   await s.locator('#er-datei').setInputFiles({ name: 'eingang.xml', mimeType: 'application/xml', buffer: Buffer.from(r.xml) });
   await s.locator('#er-ansicht', { hasText: 'Ayse Transport UG' }).waitFor();
+
+  // ZUGFeRD: das Beleg-PDF trägt die XRechnung als xrechnung.xml in sich (PDF/A-3, Profil XRECHNUNG)
+  const mini = (() => {
+    const objekte = ['<</Type /Catalog /Pages 2 0 R>>', '<</Type /Pages /Kids [3 0 R] /Count 1>>', '<</Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources <<>>>>'];
+    let t = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; /* wie Chromium: Binär-Kommentar nach dem Kopf */ const lage = objekte.map((o, i) => { const p = t.length; t += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; });
+    const x = t.length; t += `xref\n0 4\n0000000000 65535 f \n${lage.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`;
+    return t;
+  })();
+  const z = await s.evaluate(async mini => {
+    window.desktop = { ...(window.desktop || {}), pdf: async () => btoa(mini) };
+    const b = Object.values(S.belege).find(x => x.art === 'RECHNUNG'), { pdf, xml } = await belegPdf(b);
+    const bytes = Uint8Array.from(atob(pdf), c => c.charCodeAt(0)), text = new TextDecoder('latin1').decode(bytes);
+    window.desktop.pdf = async () => btoa('%PDF-1.4');
+    const ersatz = await belegPdf(b);
+    return { xml, gleich: (await eRechnungAusPdf(bytes)) === eRechnungXml(b), text, ersatz: ersatz.xml, pdf };
+  }, mini);
+  assert.ok(z.xml && z.gleich, 'XRechnung steckt unverändert im PDF');
+  assert.ok(z.text.startsWith(mini), 'Original bleibt vorne unverändert');
+  assert.match(z.text, /<pdfaid:part>3<\/pdfaid:part>[\s\S]*fx:ConformanceLevel>XRECHNUNG/); assert.match(z.text, /\/AF \[\d+ 0 R\][\s\S]*\/OutputIntents/);
+  assert.equal(z.ersatz, false, 'unbekanntes PDF: ohne Einbettung, die XML geht dann extra mit');
+  // offizielle PDF/A-Prüfung, wenn veraPDF vorliegt (VERAPDF = Befehl, z. B. „java -cp "…/bin/*" org.verapdf.apps.GreenfieldCliWrapper“)
+  if (process.env.VERAPDF) {
+    const fs = require('node:fs'), os = require('node:os'), { execSync } = require('node:child_process');
+    const datei = path.join(os.tmpdir(), 'zugferd-test.pdf'); fs.writeFileSync(datei, Buffer.from(z.pdf, 'base64'));
+    assert.match(execSync(`${process.env.VERAPDF} --flavour 3b --format text "${datei}"`, { encoding: 'utf8' }), /^PASS /m);
+  }
+  await s.evaluate(() => { document.querySelector('#er-ansicht').textContent = ''; });
+  await s.locator('#er-datei').setInputFiles({ name: 'rechnung.pdf', mimeType: 'application/pdf', buffer: Buffer.from(z.pdf, 'base64') });
+  await s.locator('#er-ansicht', { hasText: 'Ayse Transport UG' }).waitFor();
   await s.close();
 });
 
@@ -3665,4 +3694,46 @@ test('Rundnachricht: WhatsApp an ausgewählte Mitarbeiter einzeln und der Reihe 
   assert.match(r.nachReihe[0], /wa\.me\/49171111\?text=Hallo Anna,\nMorgen 6:30 am Lager/);
   assert.match(r.fertig, /Alle 1 per WhatsApp/);
   await s.close();
+});
+
+test('Abgleich-Schutz: Löschen wartet auf „Rückgängig“, Formular überschreibt fremde Felder nicht, Uhr nach der Cloud, doppelte Belegnummer wird vor dem Festschreiben aufgelöst, Druck maskiert', async () => {
+  const cloud = await starteCloud();
+  const a = await geraet(cloud.url, { bereich: 'firmen' });
+  await melde(a, PIN, true); await aktuell(a);
+  const F = 'f0f0f0f0-0000-4000-8000-000000000001', K = 'f0f0f0f0-0000-4000-8000-000000000002', R = 'f0f0f0f0-0000-4000-8000-000000000003';
+  await a.evaluate(({ F, K }) => { Aktionen.firmaSpeichern({ id: F, name: 'Krause GmbH', status: 'AKTIV' }); Aktionen.crmSpeichern('ansprechpartner', { id: K, firmaId: F, name: 'Jana' }); }, { F, K });
+  await abgleich(a);
+
+  // Löschen: der Löschvermerk bleibt lokal, solange „Rückgängig“ möglich ist; danach geht er hoch
+  await a.evaluate(K => entferne('ansprechpartner', S.ansprechpartner[K]), K);
+  await a.evaluate(() => abgleich());
+  assert.ok(!cloudDaten(cloud).ansprechpartner[K].geloescht, 'Löschung schon in der Cloud, Rückgängig wäre wirkungslos');
+  await a.evaluate(() => { UNDO.halteBis = 0; return abgleich(); }); await aktuell(a);
+  assert.ok(cloudDaten(cloud).ansprechpartner[K].geloescht);
+
+  const r = await a.evaluate(({ F, R }) => {
+    // Formular: geöffnet mit altem Stand, inzwischen hat ein anderes Gerät die Telefonnummer geändert
+    const offen = { ...S.auftraggeber[F] };
+    S.auftraggeber[F] = { ...offen, telefon: '0211 999' };
+    const gespeichert = nurGeaendertes('auftraggeber', offen, { name: offen.name, telefon: offen.telefon || '', notizen: 'Neue Notiz' });
+    // Uhr: unter 10 s Abweichung ist Rauschen, darüber zählt die Cloud
+    uhrStellen(Date.now() + 3000, Date.now(), Date.now()); const klein = UHR.versatz;
+    uhrStellen(Date.now() + 600000, Date.now(), Date.now()); const gross = UHR.versatz, vor = Date.parse(jetztIso()) - Date.now();
+    uhrStellen(Date.now(), Date.now(), Date.now());
+    // Druck: Menge aus Daten wird maskiert
+    const html = belegHtml({ id: R, art: 'RECHNUNG', nummer: 'X', datum: heute(), firmaId: F, mwstProzent: 19, positionen: JSON.stringify([{ bez: 'A', menge: '<img src=x onerror=alert(1)>', einzelCent: 100 }]) });
+    return { telefon: gespeichert.telefon, notizen: gespeichert.notizen, klein, gross, vor, maskiert: !html.includes('<img src=x') };
+  }, { F, R });
+  assert.deepEqual([r.telefon, r.notizen], ['0211 999', 'Neue Notiz']);
+  assert.equal(r.klein, 0); assert.ok(r.gross > 590000 && r.vor > 590000);
+  assert.ok(r.maskiert);
+
+  // Belegnummer: ein anderes Gerät hat R2026-0001 schon festgeschrieben; der eigene Entwurf mit derselben Nummer wird vor dem Festschreiben umnummeriert
+  cloud.umgebung.aufruf('sync', PIN, { seit: 0, belege: [{ id: 'f0f0f0f0-0000-4000-8000-000000000009', firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0001', status: 'OFFEN', geaendertAm: new Date().toISOString() }] });
+  const fest = await a.evaluate(async ({ F, R }) => {
+    const b = await nummerAbgeglichen({ id: R, firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0001', status: 'ENTWURF', datum: heute(), positionen: '[]' });
+    return b && b.nummer;
+  }, { F, R });
+  assert.equal(fest, 'R2026-0002');
+  await a.close(); await cloud.schliessen();
 });
