@@ -39,7 +39,11 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          # Software-Grafik im Gerät: mit swiftshader_indirect stürzte der Emulator beim Zeichnen der WebView ab
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
+          ram-size: 4096M
           script: |
+            nohup adb logcat > logcat.txt 2>&1 &
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class de.aysetransport.schaden.ZugferdPdfTest de.aysetransport.schaden.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
@@ -73,4 +77,5 @@ jobs:
             pdf-android/
             instrument.txt
             vera.txt
+            logcat.txt
           if-no-files-found: ignore
