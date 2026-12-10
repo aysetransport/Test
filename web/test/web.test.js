@@ -1918,6 +1918,24 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
   await a.locator('#stopp-route').click();
   const route = decodeURIComponent(await a.evaluate(() => window.__links.pop()));
   assert.ok(route.includes('destination=Bahnhofstr. 5') && route.includes('waypoints=Hauptstr. 1, Remscheid|Industriestr. 9'), route);
+  // Kassierbetrag = Nachnahme im Auftrag des Auftraggebers, nicht unser Umsatz
+  await a.locator('#stopp-liste .stopp').nth(2).locator('[data-stopp-akt="bearbeiten"]').click();
+  await a.locator('#stopp-form [name=betrag]').fill('123,45');
+  assert.match(await a.locator('#stopp-form').innerText(), /Nachnahme für Möbel Krause/);
+  await a.locator('#stopp-form button.voll').click();
+  await a.locator('#stopp-liste', { hasText: 'Nachnahme für Möbel Krause: 123,45' }).waitFor();
+  assert.ok((await a.evaluate(id => tourNachricht(S.touren[id]), tid)).includes('💶 Nachnahme für Möbel Krause: 123,45'));
+  assert.match(await a.evaluate(id => fahrerStoppsHtml(S.touren[id]), tid), /Nachnahme für Möbel Krause: 123,45/);
+  // Optional: Auftraggeber quittiert die Übergabe der Nachnahme mit Unterschrift
+  await a.evaluate(id => nachnahmeUebergabeDialog(S.touren[id]), tid);
+  await a.locator('#nn-form [name=unterzeichner]').fill('Herr Krause');
+  const nnBox = await a.locator('#nn-sig').boundingBox();
+  await a.mouse.move(nnBox.x + 20, nnBox.y + 20); await a.mouse.down(); await a.mouse.move(nnBox.x + 120, nnBox.y + 60); await a.mouse.up();
+  await a.locator('#nn-form button.voll').click();
+  await a.waitForFunction(id => nachnahmeQuittung(S.touren[id]), tid);
+  assert.match(await a.evaluate(id => nachnahmeQuittung(S.touren[id]).anzeigename, tid), /^Nachnahme abgegeben – Herr Krause \d{4}-\d\d-\d\d 123,45 EUR/);
+  await a.evaluate(id => stoppListeDialog(S.touren[id]), tid);
+  await a.locator('#dialog', { hasText: '✓ abgegeben' }).waitFor();
   // Avis an Herrn Kaya per SMS mit eigenem Statuslink
   await a.locator('#stopp-liste .stopp').nth(2).locator('[data-stopp-akt="bearbeiten"]').click();
   await a.locator('[data-savis="sms"]').click();
