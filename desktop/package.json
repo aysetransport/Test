@@ -1,7 +1,7 @@
 {
   "name": "schadensfaelle",
   "productName": "Ayse CRM",
-  "version": "4.24.6",
+  "version": "4.24.7",
   "description": "Ayse CRM – Kunden, Touren, Schadensfälle und Finanzen für Transportunternehmen",
   "main": "main.js",
   "private": true,

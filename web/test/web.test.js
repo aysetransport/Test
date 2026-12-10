@@ -1942,6 +1942,18 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
   await k.context().close(); await a.context().close(); await cloud.schliessen();
 });
 
+test('Tourenplanung: Änderung lässt die Liste stehen (kein Springen durch Neuzeichnen/Scroll-Verankerung)', async () => {
+  const s = await geraet(null, { bereich: 'touren', viewport: { width: 1400, height: 800 } });
+  await s.evaluate(() => { for (let i = 0; i < 25; i++) TourAktionen.neu(heute()); zeichne(); window.scrollTo(0, 1500); });
+  const feld = s.locator('#tourplan [data-feld="tourNr"]').nth(15), oben = () => feld.evaluate(e => Math.round(e.getBoundingClientRect().top));
+  await feld.click(); const vorher = await oben();
+  await feld.fill('4711'); await s.keyboard.press('Tab'); await s.waitForTimeout(400);
+  assert.equal(await oben(), vorher, 'bearbeitete Zeile bleibt an ihrem Platz');
+  assert.equal(await s.evaluate(() => document.activeElement.dataset.feld), 'auftraggeber', 'Fokus wandert normal weiter');
+  assert.equal(await s.evaluate(() => tourenAm(heute())[15].tourNr), '4711');
+  await s.close();
+});
+
 test('Tourenplanung: unbekannter Name wird eingetragen (niemand angelegt), mit Hinweis und „Meintest du …?“', async () => {
   const s = await geraet(null, { bereich: 'touren' });
   const tid = await s.evaluate(() => {
