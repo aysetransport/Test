@@ -44,6 +44,8 @@ android {
         // Im Workflow fortlaufend (Lauf-Nummer), damit das App-Update jede neue APK als neuer erkennt.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 38
         versionName = "5.17.0"
+        // Nur für den Emulator-Test (androidTest, Workflow android-pdf.yml) – nicht Teil der App
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Fester Signaturschlüssel, sofern hinterlegt (Umgebungsvariablen, im Workflow aus GitHub-Secrets).
@@ -126,4 +128,8 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

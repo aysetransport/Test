@@ -1,0 +1,76 @@
+name: Android-PDF (ZUGFeRD)
+
+# Prüft im Android-Emulator, dass die App Rechnungen als ZUGFeRD-PDF (PDF/A-3b mit XRechnung) erzeugt:
+# echter Android-Druckweg der WebView, Einbettung durch die Web-App, Prüfung mit veraPDF. Veröffentlicht nichts.
+on:
+  push:
+    branches: [claude/android-schadensfall-app-krncja]
+    paths: ['web/index.html', 'app/src/androidTest/**', 'app/src/main/java/**/Geraet.kt', 'app/src/main/java/android/print/**', '.github/workflows/android-pdf.yml']
+  workflow_dispatch:
+
+jobs:
+  pdf:
+    name: ZUGFeRD-PDF im Emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: App und Test-APK bauen
+        run: ./gradlew assembleDebug assembleDebugAndroidTest
+
+      - name: KVM für den Emulator freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test im Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class de.aysetransport.schaden.ZugferdPdfTest de.aysetransport.schaden.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            mkdir -p pdf-android && for f in android-original.pdf android-zugferd.pdf; do adb exec-out run-as de.aysetransport.schaden cat files/zugferd/$f > pdf-android/$f || true; done
+            grep -q "^OK (1 test)" instrument.txt
+
+      - name: veraPDF (PDF/A-3b)
+        run: |
+          curl -sSL -o vp.zip https://software.verapdf.org/releases/verapdf-installer.zip
+          unzip -q vp.zip -d vp
+          cat > auto.xml <<EOF
+          <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+          <AutomatedInstallation langpack="eng">
+          <com.izforge.izpack.panels.htmlhello.HTMLHelloPanel id="welcome"/>
+          <com.izforge.izpack.panels.target.TargetPanel id="install_dir"><installpath>$RUNNER_TEMP/verapdf</installpath></com.izforge.izpack.panels.target.TargetPanel>
+          <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select"><pack index="0" name="veraPDF GUI" selected="true"/><pack index="1" name="veraPDF Mac and *nix Scripts" selected="false"/><pack index="2" name="veraPDF Validation model" selected="false"/><pack index="3" name="veraPDF Documentation" selected="false"/><pack index="4" name="veraPDF Sample Plugins" selected="false"/></com.izforge.izpack.panels.packs.PacksPanel>
+          <com.izforge.izpack.panels.install.InstallPanel id="install"/>
+          <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>
+          </AutomatedInstallation>
+          EOF
+          java -jar vp/*/verapdf-izpack-installer-*.jar auto.xml > /dev/null
+          java -cp "$RUNNER_TEMP/verapdf/bin/*" org.verapdf.apps.GreenfieldCliWrapper --flavour 3b --format text -v pdf-android/android-zugferd.pdf | tee vera.txt || true
+          grep -q "^PASS" vera.txt
+
+      - name: PDFs bereitstellen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-pdf
+          path: |
+            pdf-android/
+            instrument.txt
+            vera.txt
+          if-no-files-found: ignore
