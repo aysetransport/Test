@@ -1968,6 +1968,11 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
   await a.locator('.fahrer-stopps .stopp', { hasText: 'Herr Kaya' }).locator('[data-fs="fertig"]').click();
   await a.locator('#dialog', { hasText: 'Nachnahme kassieren: 123,45' }).waitFor();
   await a.evaluate(() => $('#dialog').close());
+  // Büro: Ablieferungsnachweis mit Stopps, Empfänger und eingebetteten Belegen
+  await a.evaluate(id => nachweisAusgeben(S.touren[id], false), tid);
+  const nw = await a.locator('#druckrahmen').getAttribute('srcdoc');
+  assert.match(nw, /Ablieferungsnachweis/); assert.match(nw, /Meier/); assert.match(nw, /123,45/);
+  assert.ok((nw.match(/<img src="data:/g) || []).length >= 2 && !nw.includes('data-nw='), 'alle Belege eingebettet');
   await abgleich(a);
   await k.reload(); await k.locator('text=Noch 1 Stopp vor Ihnen.').waitFor();
   assert.ok(await k.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -2192,6 +2197,7 @@ test('Rechte: Disposition und Fahrer sehen keine Exporte/Importe und nur erlaubt
   // Pannenhilfe: ohne Eintrag die Standardnummer im Notfall-Knopf
   await s.evaluate(() => { delete S.einstellungen.pannenhilfe; notfallDialog(); });
   assert.match(await s.locator('#notfall').textContent(), /Pannenhilfe 015228294323/);
+  assert.match(await s.locator("#notfall").textContent(), /Disposition 015228294342/);
   await s.close();
 });
 
