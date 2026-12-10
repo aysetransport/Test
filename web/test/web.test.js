@@ -1951,9 +1951,21 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
   // Fahrer-Ansicht: Stopps abhaken
   await a.evaluate(id => { if ($('#dialog').open) $('#dialog').close(); S.einstellungen.ichId = S.touren[id].fahrerId; bereichWechseln('fahrer'); }, tid);
   await a.locator('.fahrer-stopps .stopp.naechster', { hasText: 'Frau Meier' }).waitFor();
-  a.on('dialog', d => d.accept('Meier'));
+  // Abliefern je Stopp: Name, Unterschrift, Foto → Anlagen der Tour, Stopp erledigt
   await a.locator('.fahrer-stopps .stopp.naechster [data-fs="fertig"]').click();
+  await a.locator('#abliefern-form [name=empfaenger]').fill('Meier');
+  assert.equal(await a.locator('#abliefern-form [name=kmEnde]').count(), 0, 'km-Stand nur beim Abliefern der ganzen Tour');
+  const sb = await a.locator('#sig').boundingBox();
+  await a.mouse.move(sb.x + 20, sb.y + 20); await a.mouse.down(); await a.mouse.move(sb.x + 140, sb.y + 70); await a.mouse.up();
+  await a.locator('#ablief-foto').setInputFiles({ name: 'tuer.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
+  await a.locator('#abliefern-form button.voll').click();
   await a.locator('.fahrer-stopps .stopp.naechster', { hasText: 'Lager Nord' }).waitFor();
+  assert.equal(await a.evaluate(id => stoppsVon(id)[0].empfaenger, tid), 'Meier');
+  assert.deepEqual(await a.evaluate(id => anlagenVon(id).map(x => x.anzeigename.replace(/ – .*/, ' –')).filter(x => /Stopp 1/.test(x)).sort(), tid), ['Foto Ablieferung Stopp 1 –', 'Unterschrift Stopp 1 –']);
+  // Nachnahme-Stopp erinnert ans Kassieren
+  await a.locator('.fahrer-stopps .stopp', { hasText: 'Herr Kaya' }).locator('[data-fs="fertig"]').click();
+  await a.locator('#dialog', { hasText: 'Nachnahme kassieren: 123,45' }).waitFor();
+  await a.evaluate(() => $('#dialog').close());
   await abgleich(a);
   await k.reload(); await k.locator('text=Noch 1 Stopp vor Ihnen.').waitFor();
   assert.ok(await k.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -1969,6 +1981,54 @@ test('Tourenplanung: Änderung lässt die Liste stehen (kein Springen durch Neuz
   assert.equal(await oben(), vorher, 'bearbeitete Zeile bleibt an ihrem Platz');
   assert.equal(await s.evaluate(() => document.activeElement.dataset.feld), 'auftraggeber', 'Fokus wandert normal weiter');
   assert.equal(await s.evaluate(() => tourenAm(heute())[15].tourNr), '4711');
+  // Tab aus „Auftraggeber“ (neue Firma → sofortiges Neuzeichnen): Fokus landet im nächsten Feld, nicht auf der Seite (sonst lösen Buchstaben Tastenkürzel aus)
+  const ag = s.locator('#tourplan [data-feld="auftraggeber"]').nth(15);
+  await ag.click(); await s.keyboard.type('Neue Firma XY'); await s.keyboard.press('Tab'); await s.keyboard.type('Ziel A');
+  assert.equal(await s.evaluate(() => document.activeElement.dataset.feld), 'name');
+  await s.keyboard.press('Tab'); await s.waitForTimeout(1800);
+  assert.equal(await s.evaluate(() => tourenAm(heute())[15].name), 'Ziel A');
+  assert.equal(await oben(), vorher);
+  await s.close();
+});
+
+test('Demo der Fahrer-App: Beispieltouren, Fahrer-Rolle, nichts geht raus, echte Daten bleiben unberührt', async () => {
+  const s = await geraet(null, { bereich: 'touren', viewport: { width: 390, height: 844 } });
+  await s.evaluate(() => { FuhrparkAktionen.speichern({ kennzeichen: 'ECHT 1', status: 'AKTIV' }); S.einstellungen.sprache = 'tr'; speichere(); location.hash = '#/einstellungen'; zeichne(); });
+  await s.locator('[data-demo-start]').first().click();
+  await s.waitForFunction(() => window.__appBereit && DEMO);
+  assert.equal(await s.evaluate(() => rolle()), 'FAHRER');
+  assert.equal(await s.evaluate(() => mitCloud()), false);
+  assert.equal(await s.evaluate(() => sprache()), 'tr', 'Sprache kommt mit');
+  await s.locator('#demo-band').waitFor();
+  await s.locator('.fahrer-stopps .stopp.naechster').waitFor();
+  assert.equal(await s.evaluate(() => alle('fahrzeuge').map(x => x.kennzeichen).join()), 'D-EMO 100', 'nur Demo-Daten');
+  // Anruf verlässt die Demo nicht
+  await s.evaluate(() => { window.__raus = 0; const a = document.createElement('a'); a.href = 'tel:0211'; a.textContent = 'x'; document.body.appendChild(a); a.addEventListener('click', e => { if (!e.defaultPrevented) window.__raus++; }); a.click(); oeffne('sms:0151'); });
+  assert.equal(await s.evaluate(() => window.__raus), 0);
+  // Abliefern je Stopp funktioniert in der Demo
+  await s.locator('.fahrer-stopps .stopp.naechster [data-fs="fertig"]').click();
+  await s.locator('#abliefern-form button.voll').click();
+  await s.waitForFunction(() => alle('stopps').filter(x => x.status === 'ERLEDIGT').length === 1);
+  // Beenden: echte Daten wieder da, Demo-Stand weg
+  await s.locator('#demo-band [data-demo-ende]').click();
+  await s.waitForFunction(() => window.__appBereit && !DEMO);
+  assert.equal(await s.evaluate(() => alle('fahrzeuge').map(x => x.kennzeichen).join()), 'ECHT 1');
+  assert.equal(await s.evaluate(() => localStorage.getItem('schadensfaelle-demo')), null);
+  await s.close();
+});
+
+test('Rechnung: lange Rechnung – Positionen werden beim Verlassen übernommen, Neuzeichnen zwischendurch verliert nichts, kein Springen', async () => {
+  const s = await geraet(null, { bereich: 'finanzen', viewport: { width: 1400, height: 800 } });
+  const id = await s.evaluate(() => { const fid = Aktionen.firmaSpeichern({ name: 'Muster', status: 'AKTIV' }); const id = BelegAktionen.neu('RECHNUNG', fid, { positionen: JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ bez: 'Pos ' + i, menge: 1, einzelCent: 1000 }))) }); gehe('#/beleg/' + id); return id; });
+  const zeilen = s.locator('#beleg-form [data-pos]'); await zeilen.nth(20).waitFor();
+  for (const i of [15, 16, 17]) {
+    await zeilen.nth(i).locator('[name=bez]').click(); const y = await s.evaluate(() => scrollY);
+    await s.keyboard.press('End'); await s.keyboard.type(' neu'); await s.keyboard.press('Tab'); await s.keyboard.type('Std'); await s.keyboard.press('Tab');
+    assert.equal(await s.evaluate(() => document.activeElement.name), 'menge');
+    assert.equal(await s.evaluate(() => scrollY), y, 'kein Springen');
+    if (i === 16) await s.evaluate(() => zeichneImHintergrund()); // z. B. Abgleich zwischendurch
+  }
+  assert.deepEqual(await s.evaluate(id => positionen(S.belege[id]).slice(15, 18).map(p => p.bez + '/' + p.einheit), id), ['Pos 15 neu/Std', 'Pos 16 neu/Std', 'Pos 17 neu/Std']);
   await s.close();
 });
 
@@ -2116,9 +2176,17 @@ test('Rechte: Disposition und Fahrer sehen keine Exporte/Importe und nur erlaubt
   await ansicht('FAHRER');
   await s.evaluate(() => { location.hash = '#/x'; location.hash = '#/einstellungen'; zeichne(); });
   await s.locator('#detail h3', { hasText: 'Bedienung' }).waitFor();
-  assert.deepEqual(await s.$$eval('#detail > .karte.block h3', l => l.map(x => x.textContent).sort()), ['Anmeldung', 'Bedienung']);
+  assert.deepEqual(await s.$$eval('#detail > .karte.block h3', l => l.map(x => x.textContent).sort()), ['Anmeldung', 'Bedienung']); // Updates nur in der App
   assert.equal(await s.locator('#detail [data-einst-wahl="ichId"]').count(), 0);
   assert.equal(await s.locator('#detail [data-einst-wahl="sprache"]').count(), 1);
+  // keine Büro-Einstellungen auf dem Fahrerhandy
+  for (const sel of ['[data-einst="umsatzZiel"]', '[data-einst="basiszins"]', '[data-einst="pannenhilfe"]', '[data-datenqualitaet]', '[data-einst-wahl="fotoPflicht"]', '[data-einst-wahl="startseite"]']) assert.equal(await s.locator('#detail ' + sel).count(), 0, sel);
+  // App mit Update-Schnittstelle (Android/Windows): Fahrer sieht „Updates“ mit Suchen-Knopf
+  await s.evaluate(() => { window.desktop = { ...(window.desktop || {}), web: { info: async () => ({}), pruefen: async () => ({}) } }; zeichne(); });
+  await s.locator('#detail [data-update-pruefen]').waitFor();
+  // Pannenhilfe: ohne Eintrag die Standardnummer im Notfall-Knopf
+  await s.evaluate(() => { delete S.einstellungen.pannenhilfe; notfallDialog(); });
+  assert.match(await s.locator('#notfall').textContent(), /Pannenhilfe 015228294323/);
   await s.close();
 });
 
