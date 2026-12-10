@@ -1430,10 +1430,11 @@ test('Runde 4: Aufgaben, Kalender, Zeiterfassung mit ArbZG, Entwürfe, Excel, Fa
   await s.locator('#abliefern-form [name=empfaenger]').fill('Frau Kunde');
   const c = await s.locator('#sig').boundingBox();
   await s.mouse.move(c.x + 20, c.y + 30); await s.mouse.down(); await s.mouse.move(c.x + 120, c.y + 60); await s.mouse.move(c.x + 200, c.y + 20); await s.mouse.up();
+  await s.locator('#ablief-foto').setInputFiles({ name: 'ware.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
   await s.locator('#abliefern-form button.voll').click();
   await s.locator('#toast', { hasText: 'Abgeliefert' }).waitFor();
   const ab = await s.evaluate(id => { const t = S.touren[id]; return [t.status, t.empfaenger, anlagenVon(id).map(a => a.anzeigename.split(' – ')[0])]; }, ids.t);
-  assert.deepEqual(ab, ['ERLEDIGT', 'Frau Kunde', ['Unterschrift']]);
+  assert.deepEqual(ab, ['ERLEDIGT', 'Frau Kunde', ['Foto Ablieferung', 'Unterschrift']]);
   await s.context().close();
 });
 
@@ -1513,6 +1514,7 @@ test('Logins: Admin legt Fahrer-Login an, Fahrer meldet sich an und sieht nur se
   // Fahrer liefert ab → Admin sieht den Status
   await f.locator('[data-fahrer=abliefern]').click();
   await f.locator('#abliefern-form [name=empfaenger]').fill('Frau Kunde');
+  await f.locator('#ablief-foto').setInputFiles({ name: 'ware.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
   await f.locator('#abliefern-form button.voll').click();
   await f.locator('#toast', { hasText: 'Abgeliefert' }).waitFor();
   await abgleich(f);
@@ -2008,6 +2010,9 @@ test('Demo der Fahrer-App: Beispieltouren, Fahrer-Rolle, nichts geht raus, echte
   // Abliefern je Stopp funktioniert in der Demo
   await s.locator('.fahrer-stopps .stopp.naechster [data-fs="fertig"]').click();
   await s.locator('#abliefern-form button.voll').click();
+  assert.equal(await s.evaluate(() => alle('stopps').filter(x => x.status === 'ERLEDIGT').length), 0, 'ohne Foto kein Abliefern');
+  await s.locator('#ablief-foto').setInputFiles({ name: 'ware.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
+  await s.locator('#abliefern-form button.voll').click();
   await s.waitForFunction(() => alle('stopps').filter(x => x.status === 'ERLEDIGT').length === 1);
   // Beenden: echte Daten wieder da, Demo-Stand weg
   await s.locator('#demo-band [data-demo-ende]').click();
@@ -2180,7 +2185,7 @@ test('Rechte: Disposition und Fahrer sehen keine Exporte/Importe und nur erlaubt
   assert.equal(await s.locator('#detail [data-einst-wahl="ichId"]').count(), 0);
   assert.equal(await s.locator('#detail [data-einst-wahl="sprache"]').count(), 1);
   // keine Büro-Einstellungen auf dem Fahrerhandy
-  for (const sel of ['[data-einst="umsatzZiel"]', '[data-einst="basiszins"]', '[data-einst="pannenhilfe"]', '[data-datenqualitaet]', '[data-einst-wahl="fotoPflicht"]', '[data-einst-wahl="startseite"]']) assert.equal(await s.locator('#detail ' + sel).count(), 0, sel);
+  for (const sel of ['[data-einst="umsatzZiel"]', '[data-einst="basiszins"]', '[data-einst="pannenhilfe"]', '[data-datenqualitaet]', '[data-einst-wahl="startseite"]']) assert.equal(await s.locator('#detail ' + sel).count(), 0, sel);
   // App mit Update-Schnittstelle (Android/Windows): Fahrer sieht „Updates“ mit Suchen-Knopf
   await s.evaluate(() => { window.desktop = { ...(window.desktop || {}), web: { info: async () => ({}), pruefen: async () => ({}) } }; zeichne(); });
   await s.locator('#detail [data-update-pruefen]').waitFor();
@@ -3382,8 +3387,8 @@ test('Fahrer: Abfahrtskontrolle mit Mangel, Foto-Pflicht; Disposition: Verspätu
   const r = await s.evaluate(z => ({ arten: eintraegeVon(z).map(x => x.art).sort(), aufgabe: alle('aufgabenIntern').some(a => a.titel.includes('Profil vorne')) }), ids.z);
   assert.deepEqual(r.arten, ['KONTROLLE', 'SCHADEN']); assert.ok(r.aufgabe);
   assert.equal(await s.locator('[data-fahrer="kontrolle"]').count(), 0, 'heute erledigt');
-  // Foto-Pflicht
-  await s.evaluate(() => { S.einstellungen.fotoPflicht = '1'; abliefernDialog(alle('touren')[0]); });
+  // Foto-Pflicht (immer)
+  await s.evaluate(() => { abliefernDialog(alle('touren')[0]); });
   await s.locator('#abliefern-form .voll').click();
   assert.notEqual(await s.evaluate(() => alle('touren')[0].status), 'ERLEDIGT');
   assert.ok((await s.locator('#toast').textContent()).includes('Foto'));
