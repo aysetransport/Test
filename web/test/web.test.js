@@ -2205,7 +2205,8 @@ test('E-Rechnung: XRechnung (CII) aus Rechnung und Gutschrift – Pflichtangaben
     return { xml, gleich: (await eRechnungAusPdf(bytes)) === eRechnungXml(b), text, ersatz: ersatz.xml, pdf };
   }, mini);
   assert.ok(z.xml && z.gleich, 'XRechnung steckt unverändert im PDF');
-  assert.ok(z.text.startsWith(mini), 'Original bleibt vorne unverändert');
+  assert.ok(z.text.startsWith(mini.replace('%PDF-1.4', '%PDF-1.7')), 'Original bleibt vorne unverändert, nur der Kopf sagt PDF 1.7 (PDF/A-3)');
+  assert.match(z.text, /\/Version \/1\.7/);
   assert.match(z.text, /<pdfaid:part>3<\/pdfaid:part>[\s\S]*fx:ConformanceLevel>XRECHNUNG/); assert.match(z.text, /\/AF \[\d+ 0 R\][\s\S]*\/OutputIntents/);
   assert.equal(z.ersatz, false, 'unbekanntes PDF: ohne Einbettung, die XML geht dann extra mit');
   // offizielle PDF/A-Prüfung, wenn veraPDF vorliegt (VERAPDF = Befehl, z. B. „java -cp "…/bin/*" org.verapdf.apps.GreenfieldCliWrapper“)
