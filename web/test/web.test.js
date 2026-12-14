@@ -3695,6 +3695,8 @@ test('Runde 4: Wiederholaufgaben, Beleg kopieren, Verzugszinsen, Rechner, Warnno
   await s.locator('#pe-form [name=rund]').selectOption('1');
   await s.locator('#pe-form .knopf.voll').click();
   assert.deepEqual(await s.evaluate(i => vonFirma('preise', i.fw).map(p => p.betragCent).sort((a, b) => a - b), ids), [6000, 6600]);
+  // Basiszins mit Punkt geschrieben: 1.27 % (nicht 127 %)
+  assert.equal(await s.evaluate(() => { const alt = S.einstellungen.basiszins; S.einstellungen.basiszins = '1.27'; const z = verzugszinsen({ faelligAm: heute() }).satz; S.einstellungen.basiszins = alt; return z; }), 10.27);
   // Beleg kopieren, Verzugszinsen
   await s.evaluate(i => gehe('#/beleg/' + i.r), ids);
   await s.locator('[data-beleg-akt="zinsen"]').click();

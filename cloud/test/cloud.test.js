@@ -722,3 +722,25 @@ test('jede Antwort der Cloud trägt ihre Uhrzeit (Geräte gleichen damit ihre Uh
   const a = u.post(JSON.stringify({ fn: 'status', args: [] })), f = u.post(JSON.stringify({ fn: 'gibtsnicht', args: [] }));
   assert.ok(a.zeit >= vorher && a.zeit <= Date.now()); assert.ok(f.error && f.zeit >= vorher);
 });
+
+test('Fahrer: Abfahrtskontrolle und Mangel-Fotos am Fahrzeug der eigenen Tour kommen im Büro an, fremde Fahrzeuge nicht', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000011', Z1 = 'c1c1c1c1-0000-4000-8000-000000000001', Z2 = 'c2c2c2c2-0000-4000-8000-000000000002';
+  const heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: jetzt }],
+    fahrzeuge: [{ id: Z1, firmaId: '', kennzeichen: 'RS-AT 100', geaendertAm: jetzt }, { id: Z2, firmaId: '', kennzeichen: 'RS-AT 200', geaendertAm: jetzt }],
+    touren: [{ id: 'd1d1d1d1-0000-4000-8000-000000000011', firmaId: '', datum: heute, kennzeichen: 'rs at100', fahrerId: ALI, geaendertAm: jetzt }] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const ali = u.aufruf('einloggen', 'ali', 'fahrer-123');
+  const foto = (id, fallId, name) => ({ id, fallId, anzeigename: name, mimeType: 'image/jpeg', groesseBytes: 1, hinzugefuegtAm: jetzt });
+  const r = u.aufruf('sync', ali.token, { seit: 0,
+    fahrzeugeintraege: [{ id: 'e7e7e7e7-0000-4000-8000-000000000001', fahrzeugId: Z1, art: 'KONTROLLE', datum: heute, text: 'Mängel: Licht', geaendertAm: jetzt }],
+    anlagen: [foto('e8e8e8e8-0000-4000-8000-000000000001', Z1, 'Foto Mangel – licht.jpg'), foto('e8e8e8e8-0000-4000-8000-000000000002', Z2, 'Foto Mangel – fremd.jpg'),
+      foto('e8e8e8e8-0000-4000-8000-000000000003', Z1, 'Fahrzeugschein.jpg')] });
+  // Das Handy behält seine Kontrolle und sein Foto, sieht aber keine anderen Fahrzeug-Dokumente
+  assert.deepEqual(r.fahrzeugeintraege.map(x => x.art), ['KONTROLLE']);
+  assert.deepEqual(r.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
+  const buero = u.sync({ seit: 0 });
+  assert.deepEqual(buero.fahrzeugeintraege.map(x => [x.fahrzeugId, x.art]), [[Z1, 'KONTROLLE']]);
+  assert.deepEqual(buero.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
+});
