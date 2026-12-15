@@ -1914,8 +1914,8 @@ test('Stoppliste (optional): mehrere Kunden, Route, Avis je Stopp, Fahrer hakt a
     await a.locator('#stopp-form button.voll').click();
   }
   await a.locator('#stopp-liste .stopp').nth(2).waitFor();
-  // Reihenfolge ändern: Lager Nord nach oben
-  await a.locator('#stopp-liste .stopp').nth(2).locator('[data-stopp-akt="hoch"]').click();
+  // Reihenfolge ändern: Lager Nord nach oben (Pfeiltaste auf dem Griff)
+  await a.locator('#stopp-liste .stopp').nth(2).locator('[data-griff]').press('ArrowUp');
   assert.deepEqual(await a.evaluate(id => stoppsVon(id).map(s => s.kundeName), tid), ['Frau Meier', 'Lager Nord', 'Herr Kaya']);
   await a.locator('#stopp-route').click();
   const route = decodeURIComponent(await a.evaluate(() => window.__links.pop()));
@@ -4082,4 +4082,35 @@ test('Abgleich-Schutz: Löschen wartet auf „Rückgängig“, Formular übersch
   }, { F, R });
   assert.equal(fest, 'R2026-0002');
   await a.close(); await cloud.schliessen();
+});
+
+test('Ziehen am Griff: Touren und Rechnungspositionen mit der Maus umsortieren', async () => {
+  const s = await geraet(null);
+  const id = await s.evaluate(() => {
+    const f = merke('auftraggeber', { id: uuid(), name: 'Möbel Krause', status: 'AKTIV', geaendertAm: jetztIso() });
+    ['RS-A 1', 'RS-A 2', 'RS-A 3'].forEach((kz, i) => merke('touren', { id: uuid(), firmaId: '', datum: heute(), reihenfolge: i + 1, kennzeichen: kz, geaendertAm: jetztIso() }));
+    nachAenderung();
+    return BelegAktionen.neu('RECHNUNG', f.id, { positionen: JSON.stringify(['A', 'B', 'C'].map(bez => ({ bez, menge: 1, einzelCent: 100 }))) });
+  });
+  const ziehe = async (von, nach, oben) => {
+    await von.hover(); const a = await von.boundingBox(), b = await nach.boundingBox(); // hover: wartet, bis Scrollen und Layout ruhig sind
+    await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await s.mouse.down();
+    for (let k = 1; k <= 8; k++) await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + (b.y + (oben ? 3 : b.height - 3) - a.y - a.height / 2) * k / 8);
+    await s.mouse.up();
+  };
+  await s.locator('#navi [data-bereich=touren]:visible').click();
+  const touren = s.locator('#tourplan .tour');
+  await touren.nth(2).waitFor();
+  await ziehe(touren.nth(1).locator('[data-griff]'), touren.nth(0), true);
+  await s.waitForFunction(() => tourenAm(heute()).map(t => t.kennzeichen).join() === 'RS-A 2,RS-A 1,RS-A 3');
+  await ziehe(touren.nth(0).locator('[data-griff]'), touren.nth(1), false);
+  await s.waitForFunction(() => tourenAm(heute()).map(t => t.kennzeichen).join() === 'RS-A 1,RS-A 2,RS-A 3');
+  await s.evaluate(id => gehe('#/beleg/' + id), id);
+  const pos = s.locator('#beleg-form [data-pos]');
+  await pos.nth(2).waitFor();
+  await pos.nth(0).evaluate(z => z.scrollIntoView({ block: 'center' }));
+  await pos.nth(0).locator('[name=bez]').fill('A geändert'); // ungespeicherte Eingabe geht beim Ziehen nicht verloren
+  await ziehe(pos.nth(2).locator('[data-griff]'), pos.nth(0), true);
+  await s.waitForFunction(id => positionen(S.belege[id]).map(p => p.bez).join() === 'C,A geändert,B', id);
+  await s.close();
 });
