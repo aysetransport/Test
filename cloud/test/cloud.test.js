@@ -67,7 +67,7 @@ test('Sperre wird mit jedem weiteren Fehlversuch doppelt so lang; ein PIN-Token 
 test('viele Benutzer: jeder in einer eigenen Eigenschaft (Google erlaubt höchstens 9 KB je Eigenschaft), alte Liste wird übernommen', () => {
   const u = eingerichtet();
   u.eigenschaften.set('BENUTZER', JSON.stringify({ alt1: { id: 'alt1', login: 'altfahrer', name: 'Alt', rolle: 'FAHRER', version: 1, salz: 's', hash: 'h' } }));
-  for (let i = 0; i < 40; i++) u.aufruf('benutzerSpeichern', PIN, { login: 'fahrer' + i, name: 'Fahrer Nummer ' + i, rolle: 'FAHRER', passwort: 'fahrer-' + i + 'xx' });
+  for (let i = 0; i < 40; i++) u.aufruf('benutzerSpeichern', PIN, { login: 'fahrer' + i, name: 'Fahrer Nummer ' + i, rolle: 'FAHRER', mitarbeiterId: '99999999-0000-4000-8000-' + String(i).padStart(12, '0'), passwort: 'fahrer-' + i + 'xx' });
   const liste = u.aufruf('benutzerListe', PIN);
   assert.equal(liste.length, 41);
   assert.ok(liste.some(b => b.login === 'altfahrer'), 'Benutzer aus der alten Liste bleibt');
@@ -619,7 +619,7 @@ test('Sitzungen verlängern sich bei Nutzung – nur ungenutzte laufen nach 90 T
 
 test('Anmeldung: erfundene Benutzernamen legen keine eigenen Zähler an (Eigenschaften-Speicher bleibt klein)', () => {
   const u = eingerichtet();
-  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', passwort: 'fahrer-123' });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: '99999999-0000-4000-8000-0000000000aa', passwort: 'fahrer-123' });
   const vorher = u.eigenschaften.size;
   for (let i = 0; i < 50; i++) assert.throws(() => u.aufruf('einloggen', 'x'.repeat(500) + i, 'falsch'), /falsch|GESPERRT/);
   assert.ok(u.eigenschaften.size <= vorher + 1, 'höchstens ein gemeinsamer Zähler');
@@ -714,4 +714,72 @@ test('API 20: Fahrer bestätigt die Tour per Link, lädt eigene Unterschrift/Fü
   assert.deepEqual([u.aufruf('vorschussLaden', PIN).eintraege[0].betragCent, u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift], [6000, sig]);
   u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, unterschrift: 'javascript:alert(1)', geaendertAm: new Date(Date.now() + 4000).toISOString() }]);
   assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift, '');
+});
+
+test('Firma löschen: Rechnungen und Lagerposten bleiben erhalten – auch eine neue Rechnung von einem Gerät, das die Löschung noch nicht kannte', () => {
+  const u = eingerichtet();
+  const F = 'eeeeeeee-0000-4000-8000-000000000001', R1 = 'eeeeeeee-0000-4000-8000-000000000002', R2 = 'eeeeeeee-0000-4000-8000-000000000003', K = 'eeeeeeee-0000-4000-8000-000000000004';
+  const t = '2026-11-10T08:00:00Z', pos = JSON.stringify([{ bez: 'Montage', menge: 1, einzelCent: 10000 }]);
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Alt GmbH', status: 'AKTIV', geaendertAm: t }],
+    belege: [{ id: R1, firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0001', status: 'OFFEN', positionen: pos, geaendertAm: t }],
+    ansprechpartner: [{ id: K, firmaId: F, name: 'Jana', geaendertAm: t }] });
+  u.sync({ seit: 0, auftraggeber: [{ id: F, geloescht: true, geaendertAm: '2026-11-11T08:00:00Z' }] });
+  const nachher = u.sync({ seit: 0, belege: [{ id: R2, firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0002', status: 'OFFEN', positionen: pos, geaendertAm: '2026-11-12T08:00:00Z' }] });
+  const belege = Object.fromEntries(nachher.belege.map(b => [b.id, b]));
+  assert.equal(belege[R1].positionen, pos); assert.ok(!belege[R1].geloescht);
+  assert.equal(belege[R2].positionen, pos); assert.ok(!belege[R2].geloescht);
+  assert.ok(nachher.ansprechpartner.find(k => k.id === K).geloescht, 'Ansprechpartner gehen mit der Firma');
+});
+
+test('Fahrer: bestätigte Zeiten bleiben unverändert, eigene Zeiten kann er nicht selbst bestätigen; ohne verknüpften Mitarbeiter sieht er nichts Fremdes', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000009', Z1 = 'a1a1a1a1-0000-4000-8000-000000000010', Z2 = 'a1a1a1a1-0000-4000-8000-000000000011';
+  const jetzt = new Date().toISOString(), spaeter = new Date(Date.now() + 60000).toISOString(), heute = jetzt.slice(0, 10);
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: jetzt }],
+    zeiten: [{ id: Z1, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '07:00', ende: '15:00', bestaetigt: true, geaendertAm: jetzt }],
+    faelle: [fall(A, { kundeName: 'Geheim Kunde', fahrerId: '' })] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const ali = u.aufruf('einloggen', 'ali', 'fahrer-123');
+  const r = u.aufruf('sync', ali.token, { seit: 0, zeiten: [{ id: Z1, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '07:00', ende: '22:00', bestaetigt: true, geaendertAm: spaeter },
+    { id: Z2, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '16:00', ende: '17:00', bestaetigt: true, geaendertAm: spaeter }] });
+  const z = Object.fromEntries(u.sync({ seit: 0 }).zeiten.map(x => [x.id, x]));
+  assert.equal(z[Z1].ende, '15:00'); assert.equal(z[Z1].bestaetigt, true);
+  assert.equal(z[Z2].bestaetigt, false);
+  assert.equal(r.faelle.length, 0, 'Fall ohne Fahrer gehört nicht Ali');
+
+  // Fahrer-Login ohne Mitarbeiter: lässt sich nicht anlegen; ein schon vorhandener sieht keine Fälle ohne Fahrer
+  assert.throws(() => u.aufruf('benutzerSpeichern', PIN, { login: 'lose', name: 'Lose', rolle: 'FAHRER', passwort: 'fahrer-456' }), /verknüpften Mitarbeiter/);
+  u.aufruf('benutzerSpeichern', PIN, { login: 'lose', name: 'Lose', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-456' });
+  const roh = JSON.parse(u.eigenschaften.get([...u.eigenschaften.keys()].find(k => k.startsWith('BENUTZER_') && u.eigenschaften.get(k).includes('"lose"'))));
+  roh.mitarbeiterId = ''; u.eigenschaften.set([...u.eigenschaften.keys()].find(k => k.startsWith('BENUTZER_') && u.eigenschaften.get(k).includes('"lose"')), JSON.stringify(roh));
+  const lose = u.aufruf('einloggen', 'lose', 'fahrer-456');
+  assert.equal(u.aufruf('sync', lose.token, { seit: 0 }).faelle.length, 0);
+});
+
+test('jede Antwort der Cloud trägt ihre Uhrzeit (Geräte gleichen damit ihre Uhr aus)', () => {
+  const u = eingerichtet(), vorher = Date.now();
+  const a = u.post(JSON.stringify({ fn: 'status', args: [] })), f = u.post(JSON.stringify({ fn: 'gibtsnicht', args: [] }));
+  assert.ok(a.zeit >= vorher && a.zeit <= Date.now()); assert.ok(f.error && f.zeit >= vorher);
+});
+
+test('Fahrer: Abfahrtskontrolle und Mangel-Fotos am Fahrzeug der eigenen Tour kommen im Büro an, fremde Fahrzeuge nicht', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000011', Z1 = 'c1c1c1c1-0000-4000-8000-000000000001', Z2 = 'c2c2c2c2-0000-4000-8000-000000000002';
+  const heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: jetzt }],
+    fahrzeuge: [{ id: Z1, firmaId: '', kennzeichen: 'RS-AT 100', geaendertAm: jetzt }, { id: Z2, firmaId: '', kennzeichen: 'RS-AT 200', geaendertAm: jetzt }],
+    touren: [{ id: 'd1d1d1d1-0000-4000-8000-000000000011', firmaId: '', datum: heute, kennzeichen: 'rs at100', fahrerId: ALI, geaendertAm: jetzt }] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const ali = u.aufruf('einloggen', 'ali', 'fahrer-123');
+  const foto = (id, fallId, name) => ({ id, fallId, anzeigename: name, mimeType: 'image/jpeg', groesseBytes: 1, hinzugefuegtAm: jetzt });
+  const r = u.aufruf('sync', ali.token, { seit: 0,
+    fahrzeugeintraege: [{ id: 'e7e7e7e7-0000-4000-8000-000000000001', fahrzeugId: Z1, art: 'KONTROLLE', datum: heute, text: 'Mängel: Licht', geaendertAm: jetzt }],
+    anlagen: [foto('e8e8e8e8-0000-4000-8000-000000000001', Z1, 'Foto Mangel – licht.jpg'), foto('e8e8e8e8-0000-4000-8000-000000000002', Z2, 'Foto Mangel – fremd.jpg'),
+      foto('e8e8e8e8-0000-4000-8000-000000000003', Z1, 'Fahrzeugschein.jpg')] });
+  // Das Handy behält seine Kontrolle und sein Foto, sieht aber keine anderen Fahrzeug-Dokumente
+  assert.deepEqual(r.fahrzeugeintraege.map(x => x.art), ['KONTROLLE']);
+  assert.deepEqual(r.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
+  const buero = u.sync({ seit: 0 });
+  assert.deepEqual(buero.fahrzeugeintraege.map(x => [x.fahrzeugId, x.art]), [[Z1, 'KONTROLLE']]);
+  assert.deepEqual(buero.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
 });

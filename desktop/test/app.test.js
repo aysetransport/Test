@@ -272,7 +272,7 @@ test('Windows-App: Rechnung als PDF speichern und per E-Mail mit PDF-Anhang send
     await s.locator('#beleg-form').waitFor();
 
     // PDF erzeugen und (im Test ohne Dialog) speichern
-    const pdf = await s.evaluate(i => belegPdf(S.belege[i]), id);
+    const pdf = await s.evaluate(async i => (await belegPdf(S.belege[i])).pdf, id);
     assert.ok(Buffer.from(pdf, 'base64').subarray(0, 5).toString() === '%PDF-', 'echtes PDF');
     await s.locator('[data-beleg-akt=pdf]').click();
     await s.getByText('Gespeichert:').waitFor({ timeout: 30000 });
