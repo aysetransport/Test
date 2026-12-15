@@ -4941,7 +4941,7 @@ function tankbelegeDialog(eingereicht = []) {
     const mitFz = fertig.filter(x => x.fz).length;
     toast(`${fertig.length} Tankbelege gespeichert${mitFz < fertig.length ? ` (${fertig.length - mitFz} ohne Fahrzeug als Ausgabe „Kraftstoff“)` : ''}`);
   };
-  setTimeout(() => tb.querySelector('input').focus(), 30);
+  setTimeout(() => { if (document.activeElement?.tagName !== 'INPUT') tb.querySelector('input').focus(); }, 30); // nicht zurückspringen, wenn schon getippt wird
 }
 $('#detail').addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.leistung; if (!k) return;
