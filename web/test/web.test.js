@@ -4085,7 +4085,7 @@ test('Abgleich-Schutz: Löschen wartet auf „Rückgängig“, Formular übersch
 });
 
 test('Ziehen am Griff: Touren und Rechnungspositionen mit der Maus umsortieren', async () => {
-  const s = await geraet(null);
+  const s = await geraet(null, { reducedMotion: 'no-preference' }); const gleitet = [];
   const id = await s.evaluate(() => {
     const f = merke('auftraggeber', { id: uuid(), name: 'Möbel Krause', status: 'AKTIV', geaendertAm: jetztIso() });
     ['RS-A 1', 'RS-A 2', 'RS-A 3'].forEach((kz, i) => merke('touren', { id: uuid(), firmaId: '', datum: heute(), reihenfolge: i + 1, kennzeichen: kz, geaendertAm: jetztIso() }));
@@ -4096,6 +4096,7 @@ test('Ziehen am Griff: Touren und Rechnungspositionen mit der Maus umsortieren',
     await von.hover(); const a = await von.boundingBox(), b = await nach.boundingBox(); // hover: wartet, bis Scrollen und Layout ruhig sind
     await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await s.mouse.down();
     for (let k = 1; k <= 8; k++) await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + (b.y + (oben ? 3 : b.height - 3) - a.y - a.height / 2) * k / 8);
+    gleitet.push(await s.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.matches('[data-zieh-zeile]')).length)); // Zeilen gleiten, statt zu springen
     await s.mouse.up();
   };
   await s.locator('#navi [data-bereich=touren]:visible').click();
@@ -4112,5 +4113,6 @@ test('Ziehen am Griff: Touren und Rechnungspositionen mit der Maus umsortieren',
   await pos.nth(0).locator('[name=bez]').fill('A geändert'); // ungespeicherte Eingabe geht beim Ziehen nicht verloren
   await ziehe(pos.nth(2).locator('[data-griff]'), pos.nth(0), true);
   await s.waitForFunction(id => positionen(S.belege[id]).map(p => p.bez).join() === 'C,A geändert,B', id);
+  assert.ok(gleitet[0] > 0, 'Zeilen gleiten beim Ziehen: ' + gleitet);
   await s.close();
 });
