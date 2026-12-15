@@ -3063,8 +3063,13 @@ test('Vorschuss-App (Chef): Anmeldung nur als Hauptadmin, Mitarbeiterstamm aus d
     await s.locator('#buchung [name=betrag]').fill('250,00');
     await s.locator('#buchung [name=mitarbeiterId]').selectOption(MA);
     await s.locator('#buchung [name=notiz]').fill('Kaution Wohnung');
+    // Unterschrift als Quittung (mit dem Finger)
+    await s.locator('#sig').scrollIntoViewIfNeeded();
+    const sg = await s.locator('#sig').boundingBox();
+    await s.mouse.move(sg.x + 20, sg.y + 30); await s.mouse.down(); await s.mouse.move(sg.x + 120, sg.y + 60); await s.mouse.move(sg.x + 200, sg.y + 20); await s.mouse.up();
     await s.locator('#buchung button[type=submit]').click();
     await s.waitForFunction(() => !Object.keys(Z.offen).length && Object.keys(Z.eintraege).length === 1);
+    assert.match(await s.evaluate(() => Object.values(Z.eintraege)[0].unterschrift), /^data:image\/png;base64,/);
     assert.match(await s.locator('.kennzahl .zahl').textContent(), /250,00\s€/);
     // Mitarbeiter öffnen, Rückzahlung über den Lohn
     await s.locator('.zelle', { hasText: 'Ali Demir' }).click();
@@ -3076,6 +3081,11 @@ test('Vorschuss-App (Chef): Anmeldung nur als Hauptadmin, Mitarbeiterstamm aus d
     await s.locator('#buchung button[type=submit]').click();
     await s.waitForFunction(() => !Object.keys(Z.offen).length && Object.keys(Z.eintraege).length === 2);
     assert.match(await s.locator('.kennzahl .zahl').textContent(), /200,00\s€/);
+    // Quittung mit Unterschrift drucken
+    await s.locator('[data-eintrag]', { hasText: '250,00' }).click();
+    await s.locator('[data-quittung]').click();
+    assert.match(await s.evaluate(() => document.querySelector('iframe').srcdoc), /Quittung – Vorschuss[\s\S]*Ali Demir[\s\S]*250,00\s€[\s\S]*<img src="data:image\/png;base64,/);
+    await s.locator('#buchung [data-schliessen]').click();
     // offline: Buchung wartet und geht später hoch
     await kontext.route(cloud.url + '**', r => r.abort());
     await s.locator('[data-neu=VORSCHUSS]').click();
@@ -3097,6 +3107,7 @@ test('Vorschuss-App (Chef): Anmeldung nur als Hauptadmin, Mitarbeiterstamm aus d
     // getrennt: eigene Datei, nicht in daten.json und nicht im Abgleich der CRM-Apps
     const v = JSON.parse(u.datei('Schadensfaelle/vorschuesse.json').bytes.toString('utf8'));
     assert.equal(Object.keys(v.eintraege).length, 3);
+    assert.ok(Object.values(v.eintraege).some(e => /^data:image\/png;base64,/.test(e.unterschrift || '')));
     assert.ok(!JSON.stringify(cloudDaten(cloud)).includes('Kaution'));
     assert.ok(!JSON.stringify(u.aufruf('sync', PIN, { seit: 0 })).includes('Kaution'));
     // nach Neuladen sofort da (Gerätespeicher), Abmelden löscht ihn
@@ -3589,4 +3600,227 @@ test('Runde 4: Wiederholaufgaben, Beleg kopieren, Verzugszinsen, Rechner, Warnno
   assert.equal(await s.locator('#fall-form [name=fahrzeug]').inputValue(), 'RS-AT 9');
   assert.equal(await s.evaluate(() => alle('aufgabenIntern').filter(a => a.prioritaet === 'HOCH' && /^Unfall RS-AT 9/.test(a.titel)).length), 1);
   await s.close();
+});
+
+test('Runde 5a: Nutzung, Bereiche ausblenden, Gutschrift prüfen, Fall-Vorlagen, Vergleichspaket, Haftungsgrenze, Beweis-Paket, Mail → Fall, Briefe mit Unterschrift-Regel', async () => {
+  const s = await geraet(null, { bereich: 'uebersicht' });
+  const ids = await s.evaluate(async () => {
+    window.__druck = ''; window.druckeHtml = h => { window.__druck = h; };
+    const t = heute(), vor = plusTage(t, -20);
+    S.einstellungen.rechnung = { name: 'Ayse Transport UG', geschaeftsfuehrer: 'Max Chef', strasse: 'Weg 1', plzOrt: '42853 Remscheid' };
+    Object.assign(S.einstellungen, { bearbeiter: 'Kim Beispiel', funktion: 'Schadensbearbeiter', gfAbBetrag: '1.000', szrKurs: '1,20' });
+    const fw = uuid(); merke('auftraggeber', { id: fw, name: 'Möbel Krause', geaendertAm: jetztIso() });
+    const m = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', geburtstag: '1990-05-01', adresse: 'Hauptstr. 1, 42853 Remscheid' });
+    const z = FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 9', status: 'AKTIV', leasingRateCent: 81234 });
+    const tour = TourAktionen.speichern({ datum: vor, kennzeichen: 'RS-AT 9', fahrerId: m, auftraggeberId: fw, status: 'ERLEDIGT', tourNr: '7' });
+    merke('fahrzeugeintraege', { id: uuid(), fahrzeugId: z, art: 'KONTROLLE', datum: vor, text: 'Alles in Ordnung · Ali Demir', geaendertAm: jetztIso() });
+    await legeAnlage(tour, new File([new Uint8Array([137, 80, 78, 71])], 'Kunde.png', { type: 'image/png' }), 'Unterschrift – ');
+    const fall = Aktionen.anlegen({ status: 'NEU', schadensart: 'WARE', kundeName: 'Frau Sauer', kundeAnschrift: 'Ring 2\n42853 Remscheid', schadensdatum: vor, meldedatum: plusTage(vor, 10),
+      forderungCent: 250000, vergleichCent: 50000, gewicht: '120', tourId: tour, fahrzeug: 'RS-AT 9', fahrer: 'Ali Demir', tour: 'Tour 7' });
+    const r = BelegAktionen.neu('RECHNUNG', fw); BelegAktionen.speichern({ ...S.belege[r], status: 'OFFEN', datum: plusTage(t, -40), faelligAm: plusTage(t, -26), positionen: JSON.stringify([{ bez: 'Transport', menge: 1, einzelCent: 100000 }]) });
+    const gs = BelegAktionen.neu('RECHNUNG', fw); BelegAktionen.speichern({ ...S.belege[gs], status: 'OFFEN', extern: true, gutschriftverfahren: true, datum: t, leistungVon: plusTage(vor, -1), leistungBis: plusTage(vor, 1) });
+    PersonalAktionen.eintrag({ mitarbeiterId: m, art: 'VORFALL', datum: t, text: 'Zu spät zur Tour' });
+    nachAenderung();
+    return { fw, m, z, tour, fall, r, gs, vor };
+  });
+  // Nutzung und Bereich ausblenden
+  assert.ok(await s.evaluate(() => nutzung('fuhrpark').n >= 2 && nutzung('touren').neu >= 1));
+  await s.evaluate(() => gehe('#/einstellungen'));
+  await s.locator('#nutzung [data-bereich-an="lager"]').uncheck();
+  assert.equal(await s.evaluate(() => bereichSichtbar('lager')), false);
+  assert.ok(await s.evaluate(() => liquiditaetHtml().includes('812,34')));
+  // Gutschrift gegen Touren
+  const ab = await s.evaluate(i => { const d = i.vor.slice(8, 10) + '.' + i.vor.slice(5, 7) + '.'; return gutschriftAbgleich(S.belege[i.gs], `${d} Tour 7 RS-AT 9 250,00\n01.01. Fremd 99,00`); }, ids);
+  assert.deepEqual([ab.erg.length, ab.erg[0].ist, ab.uebrig.length], [1, 25000, 1]);
+  // Mail → Fall: erkannte Felder
+  assert.deepEqual(await s.evaluate(() => fallFelderAusText('Schaden vom 03.12.2026 an RS-AT 9, Aktenzeichen: KS-2026/77. Kosten 1.250,00 € laut Rechnung.')),
+    { schadensdatum: '2026-12-03', fahrzeug: 'RS-AT 9', forderung: '1.250,00', kundenAktenzeichen: 'KS-2026/77' });
+  // Falldetail: Nachweise der Tour, späte Meldung, Haftungsgrenze
+  await s.evaluate(i => gehe('#/fall/' + i.fall), ids);
+  await s.locator('#fall-extras button.anlage', { hasText: 'Unterschrift – Kunde.png' }).waitFor();
+  assert.match(await s.locator('#fall-extras').textContent(), /Abfahrtskontrolle: Alles in Ordnung/);
+  assert.ok(await s.locator('#reklamation-spaet', { hasText: '10 Tage nach der Ablieferung' }).isVisible());
+  assert.match(await s.locator('#haftungsgrenze').textContent(), /999,6 SZR ≈ 1\.199,52\s€[\s\S]*liegt darüber/);
+  // Ablehnung nennt die späte Meldung; Schadenmeldung an die Versicherung
+  assert.match(await s.evaluate(i => vorlageText('ABLEHNUNG', S.faelle[i.fall], S.einstellungen).text, ids), /10 Tage später angezeigt/);
+  assert.match(await s.evaluate(i => vorlageText('SCHADENMELDUNG_VERSICHERUNG', S.faelle[i.fall], S.einstellungen).betreff, ids), /^Schadenmeldung vom/);
+  // Beweis-Paket
+  await s.locator('[data-akt="beweis"]').click();
+  await s.waitForFunction(() => window.__druck.includes('Beweis-Paket'));
+  assert.match(await s.evaluate(() => window.__druck), /Abfahrtskontrolle[\s\S]*Unterschrift – Kunde\.png/);
+  // Vergleichsangebot als Brief: Bearbeiter unterschreibt (unter 1.000 €), Wiedervorlage = Antwortfrist
+  await s.locator('[data-akt="brief"]').click();
+  await s.locator('[data-vorlage="VERGLEICHSANGEBOT"]').click();
+  assert.match(await s.locator('#brief-form [name=text]').inputValue(), /Betrag von 500,00\s€/);
+  assert.equal(await s.locator('#brief-form [name=anschrift]').inputValue(), 'Frau Sauer\nRing 2\n42853 Remscheid');
+  assert.equal(await s.locator('#brief-form [name=wer]').inputValue(), '');
+  await s.locator('#brief-form button.voll').click();
+  assert.match(await s.evaluate(() => window.__druck), /i\.A\. Kim Beispiel<br>Schadensbearbeiter<br>Ayse Transport UG/);
+  assert.deepEqual(await s.evaluate(i => [S.faelle[i.fall].wiedervorlageAm === plusTage(heute(), 14), verlaufVon(i.fall).some(v => v.typ === 'BRIEF')], ids), [true, true]);
+  // Vergleichspaket mit abtrennbarer Vereinbarung
+  await s.evaluate(() => $('#dialog').close());
+  await s.locator('[data-akt="vergleichspaket"]').click();
+  await s.locator('#brief-form button.voll').click();
+  assert.match(await s.evaluate(() => window.__druck), /Vergleichsvereinbarung[\s\S]*Kontoinhaber[\s\S]*Unterschrift Anspruchsteller/);
+  // Mahnung als Brief: Geschäftsführer unterschreibt, Mahnstufe steigt einmal
+  await s.evaluate(() => $('#dialog').close());
+  await s.evaluate(i => gehe('#/beleg/' + i.r), ids);
+  await s.locator(`[data-mahnbrief="${ids.r}"]`).click();
+  assert.match(await s.locator('#brief-form [name=betreff]').inputValue(), /^Zahlungserinnerung: Rechnung /);
+  assert.equal(await s.locator('#brief-form [name=wer]').inputValue(), 'GF');
+  await s.locator('#brief-form button.voll').click(); await s.locator('#brief-form button.voll').click();
+  assert.match(await s.evaluate(() => window.__druck), /Max Chef<br>Geschäftsführer/);
+  assert.equal(await s.evaluate(i => S.belege[i.r].mahnstufe, ids), 1);
+  // Abmahnung aus der Personalakte mit Empfangsbestätigung; Kündigung warnt
+  await s.evaluate(() => $('#dialog').close());
+  await s.evaluate(i => gehe('#/mitarbeiter/' + i.m), ids);
+  await s.locator('[data-pa-quelle]').click();
+  assert.match(await s.locator('#brief-form [name=text]').inputValue(), /Zu spät zur Tour/);
+  await s.locator('#brief-form button.voll').click();
+  assert.match(await s.evaluate(() => window.__druck), /Empfangsbestätigung[\s\S]*Unterschrift Ali Demir/);
+  await s.locator('#brief-form [name=vorlage]').selectOption('KUENDIGUNG');
+  await s.locator('#brief-hinweis', { hasText: '§ 623 BGB' }).waitFor();
+  // Eigene Vorlage speichern und löschen
+  await s.locator('#brief-vorlage-neu').click();
+  assert.equal(await s.evaluate(() => Object.keys(S.einstellungen.briefVorlagen).length), 1);
+  await s.locator('#brief-vorlage-weg').click();
+  assert.equal(await s.evaluate(() => Object.keys(S.einstellungen.briefVorlagen).length), 0);
+  // Bußgeld-Anhörung: Fahrer aus der Tour, Fahrerbenennung
+  await s.evaluate(() => $('#dialog').close());
+  await s.evaluate(i => gehe('#/fahrzeug/' + i.z), ids);
+  await s.locator(`[data-bussgeld="${ids.z}"]`).click();
+  await s.locator('#bg-form [name=zeit]').fill(ids.vor + 'T10:15');
+  await s.locator('#bg-treffer', { hasText: 'Ali Demir' }).waitFor();
+  await s.locator('#bg-form [name=az]').fill('BG-123');
+  await s.locator('#bg-form .knopf.voll').click();
+  assert.match(await s.locator('#brief-form [name=text]').inputValue(), /10:15 Uhr mit dem Fahrzeug RS-AT 9[\s\S]*Ali Demir\ngeboren am 01\.05\.1990\nHauptstr\. 1/);
+  assert.equal(await s.locator('#brief-form [name=betreff]').inputValue(), 'Ihr Aktenzeichen BG-123 – Fahrerbenennung');
+  // Schadens-Excel mit Links je Tour
+  assert.ok(await s.evaluate(async () => { const t = await schadenTrackerXlsx().text(); return t.includes('HYPERLINK(&quot;#&apos;Tour 7&apos;!A1') || t.includes("HYPERLINK(&quot;#'Tour 7'!A1"); }));
+  await s.close();
+});
+
+test('Runde 5b: Fahrer-Hinweis, Versand-Nachweis, Wochenplan, Massenspeicher, Nachweise, Nachfassen, Volltext, Aushilfen, Steuerberater-Paket, Vorschüsse', async () => {
+  const s = await geraet(null, { bereich: 'uebersicht' });
+  const ids = await s.evaluate(async () => {
+    const t = heute(), mon = t.slice(0, 7), png = () => new Uint8Array([137, 80, 78, 71]);
+    const fw = uuid(); merke('auftraggeber', { id: fw, name: 'Möbel Krause', fahrerHinweis: 'Rampe 3, Lieferschein abstempeln', geaendertAm: jetztIso() });
+    const m = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER' });
+    const h = PersonalAktionen.speichern({ name: 'Hans Aushilfe', rolle: 'FAHRER', tagessatzCent: 12000 });
+    const z = FuhrparkAktionen.speichern({ kennzeichen: 'RS-AT 9', status: 'AKTIV', tachoBis: plusTage(t, 300) });
+    const tour = TourAktionen.speichern({ datum: plusTage(t, 1), uhrzeit: '07:00', kennzeichen: 'RS-AT 9', fahrerId: m, auftraggeberId: fw, status: 'GEPLANT' });
+    for (const [d, st] of [['02', 'ERLEDIGT'], ['03', 'ERLEDIGT'], ['04', 'STORNIERT']]) TourAktionen.speichern({ datum: `${mon}-${d}`, kennzeichen: 'RS-AT 9', fahrerId: h, status: st });
+    merke('zeiten', { id: uuid(), mitarbeiterId: h, datum: mon + '-05', beginn: '08:00', ende: '16:00', pauseMin: 30, art: 'ARBEIT', quelle: 'ERFASST', geaendertAm: jetztIso() });
+    const er = uuid(); merke('eingangsrechnungen', { id: er, art: 'RECHNUNG', lieferant: 'Reifen Meyer', nummer: 'R-1', datum: mon + '-03', nettoCent: 10000, mwstCent: 1900, status: 'OFFEN', kategorie: 'SONSTIGES', geaendertAm: jetztIso() });
+    await legeAnlage(er, new File([new TextEncoder().encode('%PDF-1.4 test')], 'R-1.pdf', { type: 'application/pdf' }));
+    merke('fahrzeugeintraege', { id: uuid(), fahrzeugId: z, art: 'TANKEN', datum: mon + '-04', betragCent: 9000, menge: 5000, kmStand: 120000, werkstatt: 'Aral', text: '', geaendertAm: jetztIso() });
+    await legeAnlage(z, new File([png()], 'beleg.png', { type: 'image/png' }), `Tankbeleg ${datumText(mon + '-04')} – `);
+    const scan = await legeAnlage(z, new File([png()], 'Scan Werkstatt.png', { type: 'image/png' }));
+    nachAenderung();
+    return { fw, m, h, z, tour, er, scan: scan.id, mon };
+  });
+  // Fahrer-Hinweis der Firma steht in der Tournachricht
+  assert.match(await s.evaluate(i => tourNachricht(S.touren[i.tour]), ids), /Beim Auftraggeber beachten: Rampe 3, Lieferschein abstempeln/);
+  // Versand merken; Änderung danach wird erkannt
+  assert.deepEqual(await s.evaluate(i => { versandMerken(S.touren[i.tour], ['Ali Demir']); const t = S.touren[i.tour]; return [!!t.gesendetAm, t.gesendetAn, geaendertNachVersand(t)]; }, ids), [true, 'Ali Demir', false]);
+  assert.ok(await s.evaluate(i => { TourAktionen.speichern({ ...S.touren[i.tour], uhrzeit: '06:00' }); const t = S.touren[i.tour];
+    return geaendertNachVersand(t) && tourHinweise(t).some(([, x]) => /Nach dem Versand geändert/.test(x)) && versandText(t).includes('danach geändert'); }, ids));
+  // Wochenplan aus der Personalseite
+  await s.evaluate(i => gehe('#/mitarbeiter/' + i.m), ids);
+  await s.locator(`[data-wochenplan="${ids.m}"]`).click();
+  assert.match(await s.evaluate(() => $('#wp-text').value || $('#wp-text').textContent), /Hallo Ali[\s\S]*ab 06:00 · RS-AT 9 · Möbel Krause · Fahrer/);
+  await s.evaluate(() => $('#dialog').close());
+  // Nachweis per Handy: anfordern, Fahrer unterschreibt, Büro prüft → Personalakte
+  await s.locator(`[data-nachweis-neu="${ids.m}"]`).click();
+  await s.locator('#nw-neu [name=art]').selectOption('Ladungssicherung');
+  await s.locator('#nw-neu button.voll').click();
+  await s.evaluate(i => { S.einstellungen.ichId = i.m; bereichWechseln('fahrer'); }, ids);
+  await s.locator('#fahrer-nachweise [data-nachweis]').click();
+  await s.locator('#nachweis-form button.voll').click();
+  await s.locator('#toast', { hasText: 'Bitte unterschreiben.' }).waitFor();
+  const c = await s.locator('#nw-sig').boundingBox();
+  await s.mouse.move(c.x + 20, c.y + 30); await s.mouse.down(); await s.mouse.move(c.x + 120, c.y + 60); await s.mouse.move(c.x + 200, c.y + 20); await s.mouse.up();
+  await s.locator('#nachweis-form button.voll').click();
+  await s.locator('#toast', { hasText: 'Gespeichert ✓' }).waitFor();
+  assert.ok(await s.evaluate(i => anlagenVon(i.m).some(a => /^Unterschrift – Unterweisung Ladungssicherung /.test(a.anzeigename)), ids));
+  await s.evaluate(i => { S.einstellungen.ichId = ''; gehe('#/mitarbeiter/' + i.m); }, ids);
+  await s.locator('#nachweise [data-nachweis-ok]').click();
+  assert.deepEqual(await s.evaluate(i => [maVon(i.m).unterweisungBis === plusMonat(heute(), 12), alle('aufgabenIntern').some(a => a.titel === '✓ Unterweisung Ladungssicherung')], ids), [true, true]);
+  // Tacho-Massenspeicher: heute ausgelesen → +90 Tage und Eintrag
+  await s.evaluate(i => gehe('#/fahrzeug/' + i.z), ids);
+  await s.locator(`[data-massenspeicher="${ids.z}"]`).first().click();
+  assert.deepEqual(await s.evaluate(i => [S.fahrzeuge[i.z].massenspeicherBis === plusTage(heute(), 90), alle('fahrzeugeintraege').some(x => x.fahrzeugId === i.z && x.text === 'Tacho-Massenspeicher ausgelesen')], ids), [true, true]);
+  // Nachfassen: Aufgabe zur gesendeten Mail, Antwort erledigt sie (ältere Mail nicht)
+  assert.deepEqual(await s.evaluate(i => {
+    nachfassenAnlegen({ an: 'Kunde <Kunde@Firma.de>', cc: '', betreff: 'Angebot' }, plusTage(heute(), 7), S.auftraggeber[i.fw]);
+    const a = () => alle('aufgabenIntern').find(x => x.bezugArt === 'mail' && x.bezugId === 'kunde@firma.de');
+    const vorher = [a().titel, a().faelligAm === plusTage(heute(), 7)];
+    nachfassenErledigen('kunde@firma.de', '2000-01-01T00:00:00.000Z'); const alt = a().erledigt;
+    nachfassenErledigen('Kunde <KUNDE@firma.de>', new Date(Date.now() + 60000).toISOString());
+    return [...vorher, alt, a().erledigt, /Antwort eingegangen/.test(a().text)];
+  }, ids), ['⏰ Nachfassen: Angebot · Möbel Krause', true, false, true, true]);
+  // Volltext in Anlagen: Treffer in der globalen Suche mit Textstelle
+  const treffer = await s.evaluate(i => { ANLAGE_TEXT.set(i.scan, 'reparatur bremse auftrag 4711 werkstatt meyer'); const g = globaleSuche('4711').find(x => x.titel === 'Text in Anlagen'); return g && [g.eintraege[0].text, g.eintraege[0].unter]; }, ids);
+  assert.equal(treffer[0], 'Scan Werkstatt.png'); assert.match(treffer[1], /auftrag 4711 werkstatt/);
+  // Aushilfen: Einsatztage (Tour oder Zeit, storniert zählt nicht) × Tagessatz
+  assert.deepEqual(await s.evaluate(i => aushilfenAbrechnung(i.mon).map(x => [x.m.name, x.tage.length, x.summe]), ids), [['Hans Aushilfe', 3, 36000]]);
+  assert.equal(await s.evaluate(i => personalTagKosten(i.h, i.mon + '-02').quelle, ids), 'Tagessatz der Person');
+  await s.evaluate(() => { window.ladeHerunter = (n, x) => { window.__dl = [n, x]; }; bereichWechseln('personal'); });
+  await s.locator('[data-aushilfen]').click();
+  assert.match(await s.locator('#aushilfen').textContent(), /Hans Aushilfe3120,00\s€360,00\s€/);
+  await s.locator('#ah-csv').click();
+  assert.deepEqual(await s.evaluate(() => [window.__dl[0], window.__dl[1].includes('Hans Aushilfe;;3;120,00;360,00;')]), [`Aushilfen_${ids.mon}.csv`, true]);
+  await s.evaluate(() => $('#dialog').close());
+  await s.evaluate(i => mitarbeiterDialog(maVon(i.h)), ids);
+  assert.equal(await s.locator('#mitarbeiter-form [name=tagessatz]').inputValue(), '120,00');
+  await s.locator('#mitarbeiter-form [name=tagessatz]').fill('130,00');
+  await s.locator('#mitarbeiter-form button.voll').click();
+  assert.equal(await s.evaluate(i => maVon(i.h).tagessatzCent, ids), 13000);
+  // Steuerberater-Paket: CSVs und Belegdateien im ZIP
+  const zip = await s.evaluate(async i => { await steuerberaterPaket(i.mon + '-01', plusTage(plusMonat(i.mon + '-01', 1), -1)); return [window.__dl[0], new TextDecoder('latin1').decode(await window.__dl[1].arrayBuffer())]; }, ids);
+  assert.equal(zip[0], `Steuerberater_${ids.mon}-01_${await s.evaluate(i => plusTage(plusMonat(i.mon + '-01', 1), -1), ids)}.zip`);
+  for (const n of ['Rechnungsausgangsbuch.csv', 'Eingangsrechnungen.csv', 'Tankbelege.csv', `Eingangsrechnungen/${ids.mon}-03_Reifen_Meyer_R-1_1.pdf`, `Tankbelege/${ids.mon}-04_RS-AT_9_1.png`, 'Reifen Meyer', 'Aral'])
+    assert.ok(zip[1].includes(n), n);
+  // Vorschüsse im Lohnbüro-Export
+  assert.deepEqual(await s.evaluate(i => vorschussSpalten([{ mitarbeiterId: i.m, art: 'VORSCHUSS', datum: i.mon + '-05', betragCent: 20000 }, { mitarbeiterId: i.m, art: 'RUECKZAHLUNG', datum: i.mon + '-20', betragCent: 5000 },
+    { mitarbeiterId: i.m, art: 'VORSCHUSS', datum: plusMonat(i.mon + '-01', -1), betragCent: 10000 }, { mitarbeiterId: i.h, art: 'VORSCHUSS', datum: i.mon + '-05', betragCent: 999 }], i.m, i.mon), ids), ['200,00', '50,00', '250,00']);
+  assert.deepEqual(await s.evaluate(i => [zeitenLohnCsv([maVon(i.m)], i.mon, []).includes('Vorschuss offen am Monatsende EUR'), zeitenLohnCsv([maVon(i.m)], i.mon).includes('Vorschuss')], ids), [true, false]);
+  // Fahrerkarten-Ordner (Windows-App): neue Datei wird dem Fahrer zugeordnet, kaputte gemeldet, Stand rückt vor
+  const { fahrerkarte } = require('./ddd.js');
+  const b64 = fahrerkarte({ kartenNr: 'DF000077', nachname: 'Demir', vorname: 'Ali', tage: [{ datum: '2026-11-10', km: 300, wechsel: [[0, 'RUHE'], [300, 'LENKEN'], [600, 'RUHE']] }] }).toString('base64');
+  assert.deepEqual(await s.evaluate(async ([i, b64]) => {
+    window.desktop = { ordner: { tacho: async (ordner, seit) => (seit < 5 ? [{ name: 'ali.ddd', zeit: 5, base64: b64 }, { name: 'kaputt.ddd', zeit: 6, base64: 'AAAA' }] : []) } };
+    localStorage.setItem('crm-tacho-ordner', 'C:\\Tacho'); localStorage.setItem('crm-tacho-seit', '0');
+    await tachoOrdnerAbruf();
+    return [tachotageVon(i.m, '2026-11-01', '2026-11-30').length > 0, localStorage.getItem('crm-tacho-seit')];
+  }, [ids, b64]), [true, '6']);
+  await s.locator('#toast', { hasText: 'kaputt.ddd' }).waitFor();
+  await s.close();
+});
+
+test('Runde 5b: Tour per Link bestätigen (Test-Cloud), Fahrer-Hinweis in der Cloud, Änderung nach Versand setzt Bestätigung zurück', async () => {
+  const cloud = await starteCloud();
+  const a = await geraet(cloud.url, { bereich: 'uebersicht' });
+  await melde(a, PIN, true); await aktuell(a);
+  const ids = await a.evaluate(() => {
+    const fw = uuid(); merke('auftraggeber', { id: fw, name: 'Möbel Krause', fahrerHinweis: 'Rampe 3', geaendertAm: jetztIso() });
+    const m = PersonalAktionen.speichern({ name: 'Ali Demir', rolle: 'FAHRER', telefon: '0171 5550142' });
+    const t = TourAktionen.speichern({ datum: plusTage(heute(), 1), uhrzeit: '07:00', kennzeichen: 'RS-AT 9', fahrerId: m, auftraggeberId: fw, status: 'GEPLANT' });
+    versandMerken(tourCode(S.touren[t]), ['Ali Demir']);
+    return { fw, m, t, text: bestaetigText(S.touren[t]) };
+  });
+  assert.match(ids.text, /bestaetigen\.html\?b=[A-Za-z0-9]{20}&c=/);
+  await abgleich(a);
+  assert.equal(cloudDaten(cloud).auftraggeber[ids.fw].fahrerHinweis, 'Rampe 3');
+  // Fahrer öffnet den Link (ohne App, ohne Anmeldung) und bestätigt
+  const k = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })).newPage();
+  await k.goto(ids.text.match(/https?:\S+bestaetigen\.html\S+/)[0]);
+  await k.locator('#ok').click();
+  await k.locator('.status', { hasText: '✓ Bestätigt' }).waitFor();
+  assert.match(await k.locator('#inhalt').textContent(), /07:00 · RS-AT 9/);
+  await abgleich(a);
+  assert.deepEqual(await a.evaluate(i => { const t = S.touren[i.t]; return [!!t.bestaetigtAm, versandText(t).includes('✓ bestätigt')]; }, ids), [true, true]);
+  // Tour danach geändert und neu gesendet: Bestätigung gilt nicht mehr
+  assert.deepEqual(await a.evaluate(i => { TourAktionen.speichern({ ...S.touren[i.t], kennzeichen: 'RS-AT 8' }); const g = geaendertNachVersand(S.touren[i.t]); versandMerken(S.touren[i.t], ['Ali Demir']); return [g, S.touren[i.t].bestaetigtAm]; }, ids), [true, '']);
+  await k.close(); await a.close(); await cloud.schliessen();
 });

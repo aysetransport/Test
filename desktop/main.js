@@ -76,6 +76,11 @@ behandle('scan:geraete', () => scan.geraete());
 behandle('scan:stapel', (id, modus) => scan.stapel(id, modus === 'EINZELN' ? 'EINZELN' : 'STAPEL'));
 behandle('scan:pruefen', (id, test) => scan.pruefen(id, !!test));
 behandle('ocr:lesen', base64 => scan.lesen(base64));
+// Fahrerkarten-Ordner (Download-Ordner des Kartenlesers): wählen und neue Dateien seit dem letzten Abruf lesen – nur Tacho-Dateien, nicht in Unterordnern
+behandle('ordner:waehlen', async () => { const r = await dialog.showOpenDialog(quelle(), { properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0] || ''; });
+behandle('ordner:tacho', (ordner, seit) => fs.readdirSync(String(ordner)).filter(n => /\.(ddd|c1b|tgd|esm)$/i.test(n)).map(n => ({ n, p: path.join(String(ordner), n) }))
+  .map(x => ({ ...x, st: fs.statSync(x.p) })).filter(x => x.st.isFile() && x.st.mtimeMs > (Number(seit) || 0) && x.st.size <= 5 * 1024 * 1024)
+  .sort((a, b) => a.st.mtimeMs - b.st.mtimeMs).slice(0, 50).map(x => ({ name: x.n, zeit: x.st.mtimeMs, base64: fs.readFileSync(x.p).toString('base64') })));
 app.on('will-quit', () => { scan.beenden().catch(() => {}); });
 behandle('mail:konto', a => ohnePasswort(ladeKonto(a)));
 behandle('mail:einrichten', async (konfig, pw, a) => {

@@ -303,7 +303,7 @@ test('Auftraggeber: Kontaktdaten am Fall und eigene Liste mit denselben Abgleich
   assert.deepEqual(weg.auftraggeber.map(e => [e.geloescht, e.name]), [[true, undefined]]);
   const spaeter = u.sync({ seit: weg.rev, kennung: r.kennung, auftraggeber: [{ id: AG, name: 'Wieder da?', geaendertAm: '2026-11-12T08:00:00Z' }] });
   assert.equal(spaeter.auftraggeber[0].geloescht, true, 'gelöscht bleibt gelöscht');
-  assert.equal(u.aufruf('status').api, 19);
+  assert.equal(u.aufruf('status').api, 20);
 });
 
 test('CRM: Ansprechpartner, Preise usw. gleichen sich ab und verschwinden mit ihrer Firma', () => {
@@ -553,10 +553,10 @@ test('Hauptadmin: verwaltet Admins, schaltet die Cloud-PIN ab; Notfall-Funktion 
 test('Selbst-Update: lädt Code.gs, prüft Prüfsumme, ersetzt Code, neue Version auf derselben Bereitstellung; nur Hauptadmin', () => {
   const crypto = require('node:crypto');
   const sha = x => crypto.createHash('sha256').update(x, 'utf8').digest('hex');
-  const neuerCode = '// neue Fassung\nvar API_VERSION = 20;';
-  const web = { 'cloud-update.json': JSON.stringify({ stand: 500, api: 20, version: '4.16.0', sha256: sha(neuerCode) }), 'cloud/Code.gs': neuerCode };
+  const neuerCode = '// neue Fassung\nvar API_VERSION = 21;';
+  const web = { 'cloud-update.json': JSON.stringify({ stand: 500, api: 21, version: '4.16.0', sha256: sha(neuerCode) }), 'cloud/Code.gs': neuerCode };
   const api = [], projekt = { files: [{ name: 'appsscript', type: 'JSON', source: '{}' }, { name: 'Code', type: 'SERVER_JS', source: 'alt' }] };
-  let deployment = { deploymentConfig: { versionNumber: 7 } }, statusApi = 20;
+  let deployment = { deploymentConfig: { versionNumber: 7 } }, statusApi = 21;
   const antwort = (code, text) => ({ getResponseCode: () => code, getContentText: () => text });
   const UrlFetchApp = { fetch(url, opt = {}) {
     if (url.startsWith('https://aysetransport.github.io/schaden/')) { const p = url.replace('https://aysetransport.github.io/schaden/', '').replace(/\?.*$/, ''); return web[p] != null ? antwort(200, web[p]) : antwort(404, ''); }
@@ -578,20 +578,20 @@ test('Selbst-Update: lädt Code.gs, prüft Prüfsumme, ersetzt Code, neue Versio
   u.aufruf('pinFestlegen', 'pin-1234');
   assert.equal(u.aufruf('status').selbstUpdate, true);
   const info = u.aufruf('cloudUpdateInfo', 'pin-1234');
-  assert.equal(info.verfuegbar.api, 20);
+  assert.equal(info.verfuegbar.api, 21);
   const r = u.aufruf('cloudAktualisieren', 'pin-1234');
-  assert.deepEqual(r, { neu: true, vorher: 19, api: 20, version: 8 });
+  assert.deepEqual(r, { neu: true, vorher: 20, api: 21, version: 8 });
   assert.equal(projekt.files.find(f => f.name === 'Code').source, neuerCode, 'Code ersetzt');
   assert.equal(deployment.deploymentConfig.versionNumber, 8, 'dieselbe Bereitstellung zeigt auf die neue Version');
   assert.equal(u.eigenschaften.get('CODE_STAND'), '500');
   assert.equal(u.aufruf('cloudAktualisieren', 'pin-1234').neu, false, 'kein zweites Mal');
   // Prüfsumme falsch → nichts geändert
-  web['cloud-update.json'] = JSON.stringify({ stand: 600, api: 20, sha256: 'falsch' });
+  web['cloud-update.json'] = JSON.stringify({ stand: 600, api: 21, sha256: 'falsch' });
   const anzahl = api.length;
   assert.throws(() => u.aufruf('cloudAktualisieren', 'pin-1234'), /Prüfsumme/);
   assert.equal(api.length, anzahl, 'keine Änderung am Projekt');
   // neue Version antwortet nicht → zurück auf vorherige
-  web['cloud-update.json'] = JSON.stringify({ stand: 700, api: 21, sha256: sha(neuerCode) }); statusApi = 20;
+  web['cloud-update.json'] = JSON.stringify({ stand: 700, api: 22, sha256: sha(neuerCode) }); statusApi = 21;
   assert.throws(() => u.aufruf('cloudAktualisieren', 'pin-1234'), /vorherige Version ist wieder aktiv/);
   assert.equal(deployment.deploymentConfig.versionNumber, 8, 'zurückgesetzt');
   // nur Hauptadmin
@@ -675,4 +675,43 @@ test('Vorschüsse: eigene Datei (nie im CRM-Abgleich), nur Hauptadmin, Mitarbeit
   // löschen
   u.aufruf('vorschussSpeichern', chef.token, [{ id: V, mitarbeiterId: MA, datum: '2026-11-03', betragCent: 50000, geloescht: true, geaendertAm: new Date(Date.now() + 1000).toISOString() }]);
   assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].geloescht, true);
+});
+
+test('API 20: Fahrer bestätigt die Tour per Link, lädt eigene Unterschrift/Führerschein hoch; neue Felder bleiben erhalten; Quittung am Vorschuss', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', F = 'f1f1f1f1-0000-4000-8000-000000000001', T = 'd1d1d1d1-0000-4000-8000-000000000001', Z = 'e1e1e1e1-0000-4000-8000-000000000001';
+  const CODE = 'Fa12Hr34Er56Co78De90', heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Möbel Krause', status: 'AKTIV', fahrerHinweis: 'Rampe 3, Schuhüberzieher', geaendertAm: jetzt }],
+    mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, tagessatzCent: 12000, geaendertAm: jetzt }],
+    fahrzeuge: [{ id: Z, firmaId: '', kennzeichen: 'RS-AT 1', massenspeicherBis: '2027-01-31', geaendertAm: jetzt }],
+    touren: [{ id: T, firmaId: '', datum: heute, kennzeichen: 'RS-AT 1', auftraggeberId: F, fahrerId: ALI, uhrzeit: '07:00', fahrerCode: CODE, gesendetAm: jetzt, gesendetAn: 'Ali', gesendetHash: 'abc', geaendertAm: jetzt }],
+    faelle: [fall(V1, { gewicht: '120', geaendertAm: jetzt })] });
+  let d = u.sync({ seit: 0 });
+  assert.equal(d.auftraggeber[0].fahrerHinweis, 'Rampe 3, Schuhüberzieher');
+  assert.deepEqual([d.mitarbeiter[0].tagessatzCent, d.fahrzeuge[0].massenspeicherBis, d.faelle[0].gewicht, d.touren[0].gesendetHash], [12000, '2027-01-31', '120', 'abc']);
+  // ältere App ohne das Feld löscht den Hinweis nicht
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Möbel Krause GmbH', status: 'AKTIV', geaendertAm: new Date(Date.now() + 1000).toISOString() }] });
+  assert.equal(u.sync({ seit: 0 }).auftraggeber[0].fahrerHinweis, 'Rampe 3, Schuhüberzieher');
+  // Bestätigung ohne Anmeldung, nur einmal; falscher Code scheitert
+  assert.throws(() => u.aufruf('tourBestaetigen', 'kurz'), /ungültig/);
+  assert.throws(() => u.aufruf('tourBestaetigen', 'Xa12Hr34Er56Co78De90'), /ungültig oder abgelaufen/);
+  const b1 = u.aufruf('tourBestaetigen', CODE), b2 = u.aufruf('tourBestaetigen', CODE);
+  assert.deepEqual([b1.kennzeichen, b1.uhrzeit, b2.bestaetigtAm], ['RS-AT 1', '07:00', b1.bestaetigtAm]);
+  assert.ok(!JSON.stringify(b1).includes('Ali'), 'kein Name im Ergebnis');
+  assert.equal(u.sync({ seit: 0 }).touren[0].bestaetigtAm, b1.bestaetigtAm);
+  // Fahrer: eigene Unterschrift ja, fremde Kennung oder andere Dokumente nein
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const tok = u.aufruf('einloggen', 'ali', 'fahrer-123').token;
+  const anl = (id, fallId, anzeigename) => ({ id, fallId, anzeigename, mimeType: 'image/png', groesseBytes: 3, hinzugefuegtAm: jetzt });
+  u.aufruf('sync', tok, { seit: 0, anlagen: [anl('c1c1c1c1-0000-4000-8000-000000000001', ALI, 'Unterschrift – Unterweisung.png'), anl('c1c1c1c1-0000-4000-8000-000000000002', ALI, 'Arbeitsvertrag.png'),
+    anl('c1c1c1c1-0000-4000-8000-000000000003', 'b2b2b2b2-0000-4000-8000-000000000002', 'Unterschrift – fremd.png'), anl('c1c1c1c1-0000-4000-8000-000000000004', ALI, 'Führerschein – vorne.jpg')] });
+  assert.deepEqual(u.sync({ seit: 0 }).anlagen.map(a => a.anzeigename).sort(), ['Führerschein – vorne.jpg', 'Unterschrift – Unterweisung.png']);
+  u.aufruf('anlageHochladen', tok, 'c1c1c1c1-0000-4000-8000-000000000001', Buffer.from('png').toString('base64'));
+  // Vorschuss-Quittung: Unterschrift bleibt, auch wenn eine ältere App den Eintrag ohne das Feld speichert
+  const V = 'dddddddd-0000-4000-8000-000000000009', sig = 'data:image/png;base64,iVBORw0KGgo=';
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 5000, unterschrift: sig, geaendertAm: jetzt }]);
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, geaendertAm: new Date(Date.now() + 2000).toISOString() }]);
+  assert.deepEqual([u.aufruf('vorschussLaden', PIN).eintraege[0].betragCent, u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift], [6000, sig]);
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, unterschrift: 'javascript:alert(1)', geaendertAm: new Date(Date.now() + 4000).toISOString() }]);
+  assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift, '');
 });
