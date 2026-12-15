@@ -1956,7 +1956,8 @@ async function anmeldung(falsch = false) {
     <div class="dialog-knoepfe"><button type="button" class="knopf text" id="pin-spaeter">Später</button><button class="knopf voll" value="ok">${neu ? 'Festlegen' : 'Anmelden'}</button></div></form>`, { schliessbar: false });
   if ($('#zum-login')) $('#zum-login').onclick = () => { ANSICHT.loginArt = 'BENUTZER'; $('#dialog').close(); anmeldung(); };
   $('#pin-spaeter').onclick = () => { $('#dialog').close(); zeichneSync(); };
-  setTimeout(() => $('#pin1') && $('#pin1').focus(), 50);
+  // Nur wenn noch kein Feld aktiv ist – sonst landet Eingabe/Autofill fürs zweite Feld im ersten
+  setTimeout(() => { const f = $('#pin1'); if (f && document.activeElement?.tagName !== 'INPUT') f.focus(); }, 50);
   $('#pin-form').onsubmit = async ereignis => {
     ereignis.preventDefault();
     const pin = $('#pin1').value, fehler = $('#pin-fehler');
@@ -2021,7 +2022,7 @@ function loginDialog(falsch = false) {
     <label class="feld">${esc(t('Passwort'))}<input id="login-pw" type="password" autocomplete="current-password" required></label>
     ${ANSICHT.pinAus ? '' : '<button type="button" class="knopf text" id="zur-pin" style="padding-left:0">Als Admin mit der Cloud-PIN anmelden</button>'}
     <div class="dialog-knoepfe"><button type="button" class="knopf text" id="login-spaeter">${esc(t('Später'))}</button><button class="knopf voll">${esc(t('Anmelden'))}</button></div></form>`, { schliessbar: false });
-  setTimeout(() => $('#login-name') && $('#login-name').focus(), 50);
+  setTimeout(() => { const f = $('#login-name'); if (f && document.activeElement?.tagName !== 'INPUT') f.focus(); }, 50); // wie bei der PIN: kein Feldwechsel mitten in der Eingabe
   $('#login-spaeter').onclick = () => { $('#dialog').close(); zeichneSync(); };
   if ($('#zur-pin')) $('#zur-pin').onclick = () => { ANSICHT.loginArt = 'PIN'; $('#dialog').close(); anmeldung(); };
   $('#login-form').onsubmit = async ev => {
