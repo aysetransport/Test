@@ -44,7 +44,7 @@ async function melde(s, pin = PIN, neu = false) {
 }
 // Läuft das Warten ab, zeigt die Meldung, woran der Abgleich hängt (statt nur „Timeout“).
 const aktuell = s => s.waitForFunction(() => document.querySelector('#sync').dataset.zustand === 'aktuell' && document.querySelector('#sync').textContent === 'Cloud aktuell')
-  .catch(async e => { const z = await s.evaluate(() => ({ anzeige: document.querySelector('#sync').textContent, zustand: document.querySelector('#sync').dataset.zustand, fehler: SYNC.fehler, laeuft: SYNC.laeuft, nochmal: SYNC.nochmal, offen: TABELLEN.reduce((n, t) => n + offene(t).length, 0) })).catch(() => ({})); throw new Error(e.message.split('\n')[0] + ' – Sync: ' + JSON.stringify(z)); });
+  .catch(async e => { const z = await s.evaluate(() => ({ anzeige: document.querySelector('#sync').textContent, zustand: document.querySelector('#sync').dataset.zustand, fehler: SYNC.fehler, laeuft: SYNC.laeuft, nochmal: SYNC.nochmal, offen: TABELLEN.reduce((n, t) => n + offene(t).length, 0), dialog: document.querySelector('#dialog').open ? document.querySelector('#dialog').innerText.slice(0, 200) : '' })).catch(() => ({})); throw new Error(e.message.split('\n')[0] + ' – Sync: ' + JSON.stringify(z)); });
 const abgleich = async s => { await s.evaluate(() => abgleich()); await aktuell(s); };
 async function legeFallAn(s, felder) {
   await s.locator('[data-neu]').first().click();
