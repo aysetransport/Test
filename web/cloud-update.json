@@ -1,7 +1,7 @@
 {
- "stand": 1796713992,
- "api": 19,
- "version": "4.24.0",
- "sha256": "18e2dc718e40b911a54efac9fe78782b0698cf6cb7e4a71f25d20d32eb5523e3",
+ "stand": 1797328844,
+ "api": 20,
+ "version": "4.25.0",
+ "sha256": "7667b63266f9e8515d5c601aebba7c091db32a83731100716ed16464f430dd35",
  "manifestSha256": "c656d1c789e77ed347443dd304ed09cb362e8fae4d327a00e97b6cdd029627ad"
 }
