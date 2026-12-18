@@ -677,6 +677,21 @@ test('Vorschüsse: eigene Datei (nie im CRM-Abgleich), nur Hauptadmin, Mitarbeit
   assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].geloescht, true);
 });
 
+test('Tour-Bestätigung je Mitarbeiter: erst wenn das ganze Team bestätigt hat, gilt die Tour als bestätigt', () => {
+  const u = eingerichtet(), jetzt = new Date().toISOString();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', BEN = 'a1a1a1a1-0000-4000-8000-000000000002', T = 'd1d1d1d1-0000-4000-8000-000000000002', CODE = 'Ma12Hr34Er56Co78De90';
+  u.sync({ seit: 0, touren: [{ id: T, firmaId: '', datum: '2026-12-19', kennzeichen: 'RS-AT 2', fahrerId: ALI, beifahrerIds: BEN, fahrerCode: CODE, gesendetAm: jetzt, geaendertAm: jetzt }] });
+  assert.throws(() => u.aufruf('tourBestaetigen', CODE, 'fremd-id'), /ungültig/);
+  const a = u.aufruf('tourBestaetigen', CODE, ALI);
+  let t = u.sync({ seit: 0 }).touren[0];
+  assert.deepEqual([Object.keys(JSON.parse(t.bestaetigtVon)), t.bestaetigtAm || ''], [[ALI], '']);
+  assert.equal(u.aufruf('tourBestaetigen', CODE, ALI).bestaetigtAm, a.bestaetigtAm, 'zweimal öffnen ändert nichts');
+  u.aufruf('tourBestaetigen', CODE, BEN);
+  t = u.sync({ seit: 0 }).touren[0];
+  assert.deepEqual(Object.keys(JSON.parse(t.bestaetigtVon)).sort(), [ALI, BEN].sort());
+  assert.ok(t.bestaetigtAm, 'ganzes Team bestätigt');
+});
+
 test('API 20: Fahrer bestätigt die Tour per Link, lädt eigene Unterschrift/Führerschein hoch; neue Felder bleiben erhalten; Quittung am Vorschuss', () => {
   const u = eingerichtet();
   const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', F = 'f1f1f1f1-0000-4000-8000-000000000001', T = 'd1d1d1d1-0000-4000-8000-000000000001', Z = 'e1e1e1e1-0000-4000-8000-000000000001';
