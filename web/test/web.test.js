@@ -3950,14 +3950,13 @@ test('Runde 5b: Tour per Link bestätigen (Test-Cloud), Fahrer-Hinweis in der Cl
     versandMerken(tourCode(S.touren[t]), ['Ali Demir']);
     return { fw, m, t, text: bestaetigText(S.touren[t]) };
   });
-  assert.match(ids.text, /bestaetigen\.html\?b=[A-Za-z0-9]{20}&c=/);
+  assert.match(ids.text, /Ali: \S+bestaetigen\.html\?b=[A-Za-z0-9]{20}&m=[0-9a-f-]{36}&c=/);
   await abgleich(a);
   assert.equal(cloudDaten(cloud).auftraggeber[ids.fw].fahrerHinweis, 'Rampe 3');
   // Fahrer öffnet den Link (ohne App, ohne Anmeldung) und bestätigt
   const k = await (await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })).newPage();
   await k.goto(ids.text.match(/https?:\S+bestaetigen\.html\S+/)[0]);
-  await k.locator('#ok').click();
-  await k.locator('.status', { hasText: '✓ Bestätigt' }).waitFor();
+  await k.locator('.status', { hasText: '✓ Bestätigt' }).waitFor(); // Öffnen des Links genügt, kein Klick
   assert.match(await k.locator('#inhalt').textContent(), /07:00 · RS-AT 9/);
   await abgleich(a);
   assert.deepEqual(await a.evaluate(i => { const t = S.touren[i.t]; return [!!t.bestaetigtAm, versandText(t).includes('✓ bestätigt')]; }, ids), [true, true]);
