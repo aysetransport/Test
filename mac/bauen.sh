@@ -2,7 +2,7 @@
 # Baut „Ayse CRM.app“ (Apple Silicon und Intel) und packt sie als DMG nach mac/dist/. Nur auf einem Mac mit Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=${VERSION:-$(cat VERSION)}
+VERSION=$(cat VERSION)
 swift build -c release --arch arm64 --arch x86_64
 APP="dist/inhalt/Ayse CRM.app"
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist/icon.iconset

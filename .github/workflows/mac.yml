@@ -36,7 +36,7 @@ jobs:
           swift test
 
       - name: App und DMG bauen
-        run: VERSION="$(cut -d. -f1,2 mac/VERSION).${{ github.run_number }}" mac/bauen.sh
+        run: mac/bauen.sh
 
       # Startet die fertige App mit erfundenen Daten und fotografiert sie.
       - name: App starten
@@ -58,7 +58,8 @@ jobs:
           [ -n "$GH_TOKEN" ] || { echo "Kein SCHADEN_TOKEN hinterlegt – App-Update wird nicht veröffentlicht."; exit 0; }
           R=aysetransport/schaden; DMG=$(ls mac/dist/Ayse-CRM-*.dmg); NEU=$(basename "$DMG")
           gh release view mac-app -R $R >/dev/null 2>&1 || gh release create mac-app -R $R --latest=false --title "Mac-App" --notes "Neueste Mac-App (DMG für Apple Silicon und Intel)"
-          gh release upload mac-app -R $R "$DMG" --clobber
+          if gh release view mac-app -R $R --json assets -q '.assets[].name' | grep -qxF "$NEU"; then echo "::warning::$NEU ist schon veröffentlicht – für ein Update mac/VERSION erhöhen"; exit 0; fi
+          gh release upload mac-app -R $R "$DMG"
           gh release view mac-app -R $R --json assets -q '.assets[].name' | while read -r ALT; do [ "$ALT" = "$NEU" ] || gh release delete-asset mac-app "$ALT" -R $R -y; done
 
       - uses: actions/upload-artifact@v4

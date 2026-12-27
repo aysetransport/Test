@@ -70,4 +70,6 @@ Das Repository ist öffentlich: Schlüssel und Passwörter gehören nie in den C
 
 - Oberfläche/Windows: `desktop/package.json` → `version` (z. B. 4.22.0); in der Oberfläche `window.WEB_VERSION`.
 - Android: `app/build.gradle.kts` → `versionName`; `versionCode` zählt der Workflow automatisch hoch.
+- Mac: `mac/VERSION`, bei jeder ausgelieferten Änderung erhöhen: letzte Stelle für Korrekturen (1.0.1), mittlere für neue
+  Funktionen (1.1.0), erste für große Umbauten. Ohne neue Nummer wird kein Update veröffentlicht.
 - Cloud: `API_VERSION` in `cloud/Code.gs` (Schnittstelle), Mindestversion der Oberfläche `CLOUD_API`.
