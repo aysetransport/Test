@@ -1,0 +1,55 @@
+name: Mac-App
+
+on:
+  push:
+    branches: [claude/android-schadensfall-app-krncja, claude/gifted-pasteur-4gyr4x]
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Testen und DMG bauen
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests (gegen das echte Cloud-Skript)
+        working-directory: mac
+        env:
+          CLOUD_TEST: http://127.0.0.1:8123/exec
+          PDF_ZIEL: ${{ github.workspace }}/mac/dist-test/rechnung.pdf
+        run: |
+          mkdir -p dist-test
+          node ../cloud/test/mock-server.js 8123 & 
+          swift test
+
+      - name: App und DMG bauen
+        run: mac/bauen.sh
+
+      # Startet die fertige App mit erfundenen Daten und fotografiert sie.
+      - name: App starten
+        working-directory: mac
+        run: |
+          node Tests/probedaten.js "$PWD/dist-test/daten"
+          AYSE_DATEN="$PWD/dist-test/daten" "dist/inhalt/Ayse CRM.app/Contents/MacOS/AyseCRM" > dist-test/app.log 2>&1 &
+          APP=$!; sleep 12; screencapture -x dist-test/app.png || true
+          kill -0 $APP || { cat dist-test/app.log; echo "App ist abgestürzt"; exit 1; }
+          kill $APP
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ayse-CRM-Mac
+          path: |
+            mac/dist/*.dmg
+            mac/dist-test/*.png
+            mac/dist-test/*.pdf
+            mac/dist-test/*.log
+          retention-days: 3
