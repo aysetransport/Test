@@ -122,4 +122,18 @@ let null = { (n: Int) -> Data in Data(repeating: 0, count: n) }; var akt: Data =
       let l = FileManager.default.enumerator(at: ziel, includingPropertiesForKeys: nil)!.compactMap { $0 as? URL }.filter { ["xml", "rels"].contains($0.pathExtension) }; XCTAssertGreaterThan(l.count, 4); for x in l { XCTAssert(try XCTUnwrap(XMLParser(contentsOf: x)).parse(), "\(n): \(x.lastPathComponent)") }
     }
   }
+  @MainActor func testBankabgleichUndDauerrechnung() throws {
+    let s = leer(); s.merke("auftraggeber", Datensatz(["id": .text("f"), "name": .text("Muster")]))
+    var p = Datensatz([:]); p.setzePositionen([Position(bez: "Miete", einheit: "", menge: 1, einzelCent: 10000)])
+    let id = s.neuerBeleg("RECHNUNG", firma: "f", ["positionen": p.felder["positionen"]!, "datum": .text(plusMonat(heute(), -2)), "nummer": .text("R2026-0007"), "status": .text("OFFEN")])
+    let l = s.bankZuordnen(bankUmsaetze("Buchungstag;Umsatzart;Betrag;Verwendungszweck\n01.12.2026;GUTSCHRIFT;119,00;\"Rechnung R2026 0007\"\n02.12.2026;X;-5,00;Gebühr"))
+    XCTAssertEqual(l.count, 1); XCTAssertTrue(l[0].sicher); s.uebernimm(bank: l)
+    XCTAssertEqual(s.beleg(id)?.status, "BEZAHLT"); XCTAssertEqual(s.beleg(id)?.text("bezahltAm"), "2026-12-01")
+    s.setzeWiederholung(s.beleg(id)!, "monatlich"); XCTAssertEqual(s.dauerErzeugen(), 2); XCTAssertEqual(s.dauerErzeugen(), 0)
+  }
+  @MainActor func testTourKopierenUndUmbenennen() {
+    let s = leer(); let id = s.neueTour(heute()); var t = s.satz("touren", id)!; t.setze("tourNr", "12"); s.speichereTour(t)
+    XCTAssertEqual(s.satz("touren", id)?.text("tourNr"), "12")
+    let k = s.kopiereTour(s.satz("touren", id)!, auf: plusTage(heute(), 1)); XCTAssertNotEqual(k, id); XCTAssertEqual(s.satz("touren", k)?.text("datum"), plusTage(heute(), 1))
+  }
 }

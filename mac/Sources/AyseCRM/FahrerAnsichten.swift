@@ -229,6 +229,10 @@ struct TextBogen: View {
     }.frame(maxHeight: 700)
   }
 }
+/// WhatsApp-Chat mit fertigem Text öffnen; ohne Nummer wählt man dort die Empfänger. @return false, wenn das nicht ging
+@MainActor @discardableResult func whatsapp(_ telefon: String, _ text: String) -> Bool {
+  URL(string: "https://wa.me/\(telefon.isEmpty ? "" : intNummer(telefon).filter(\.isNumber))?text=\(urlTeil(text))").map { NSWorkspace.shared.open($0) } ?? false
+}
 /// WhatsApp und Nachrichten-App mit fertigem Text; abgeschickt wird dort von Hand.
 struct SendeKnoepfe: View {
   let telefon: String, text: String, gesendet: () -> Void
@@ -237,7 +241,7 @@ struct SendeKnoepfe: View {
     let nr = intNummer(telefon).filter(\.isNumber)
     if nr.isEmpty { Text("keine Telefonnummer").foregroundStyle(.secondary) }
     else {
-      Button("WhatsApp") { var u = URLComponents(string: "https://wa.me/" + nr)!; u.queryItems = [URLQueryItem(name: "text", value: text)]; if let u = u.url { NSWorkspace.shared.open(u); gesendet() } }
+      Button("WhatsApp") { if whatsapp(telefon, text) { gesendet() } }
       Button("Nachrichten") { let d = NSSharingService(named: .composeMessage); d?.recipients = ["+" + nr]; if let d, d.canPerform(withItems: [text]) { d.perform(withItems: [text]); gesendet() } else { ansicht.kopiere(text) } }
     }
   }

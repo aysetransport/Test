@@ -183,13 +183,13 @@ public struct Schreiben: Sendable {
     return Schreiben(an: an, betreff: zeile([was, titel, agZeichen, zeichen, wenn("unser Vorgang ", t("fallnummer"))], " – "), text: (name.isEmpty ? "Sehr geehrte Damen und Herren," : "Guten Tag \(name),") + "\n\n" + absaetze.joined(separator: "\n\n") + "\n\n" + gruss)
   }
   /// Brief nach DIN 5008 (Anschriftfeld für Fensterumschlag).
-  func briefHtml(an: [String], betreff: String, text: String) -> String {
+  func briefHtml(an: [String], betreff: String, text: String, empfang: String = "") -> String {
     let firma = einstellung("name"), ort = einstellung("plzOrt").replacingOccurrences(of: "^\\d+\\s*", with: "", options: .regularExpression)
     return """
     <!doctype html><html lang="de"><head><meta charset="utf-8"><title>\(esc(betreff))</title><style>body{font:11pt/1.5 Arial,Helvetica,sans-serif;color:#111;margin:0}.blatt{padding:0 20mm 0 25mm}.firma{text-align:right;font-weight:bold;font-size:13pt;height:25mm}
     .absender{font-size:7.5pt;border-bottom:1px solid #999;display:inline-block}.empf{margin-top:3mm;height:30mm;white-space:pre-line}.datum{text-align:right;margin-top:8mm}h1{font-size:11pt;margin:8mm 0 6mm}.text{white-space:pre-wrap}.fuss{margin-top:14mm;font-size:7.5pt;color:#444;border-top:1px solid #999;padding-top:2mm}</style></head><body><div class="blatt">
     <div class="firma">\(esc(firma))</div><div class="absender">\(esc(zeile([firma, einstellung("strasse"), einstellung("plzOrt")])))</div><div class="empf">\(esc(an.filter { !$0.isEmpty }.joined(separator: "\n")))</div>
-    <div class="datum">\(esc(zeile([ort, datumText(heute())], ", ")))</div><h1>\(esc(betreff))</h1><div class="text">\(esc(text))</div><div class="fuss">\(esc(zeile([firma, einstellung("strasse"), einstellung("plzOrt"), einstellung("telefon"), einstellung("email")])))</div></div></body></html>
+    <div class="datum">\(esc(zeile([ort, datumText(heute())], ", ")))</div><h1>\(esc(betreff))</h1><div class="text">\(esc(text))</div>\(empfang.isEmpty ? "" : "<div style=\"margin-top:10mm;border-top:1px dashed #999;padding-top:3mm\"><b>Empfangsbestätigung</b><p>Ich habe dieses Schreiben am ____________________ erhalten.</p><p style=\"margin-top:14mm;border-top:1px solid #111;font-size:8.5pt\">Ort, Datum, Unterschrift \(esc(empfang))</p></div>")<div class="fuss">\(esc(zeile([firma, einstellung("strasse"), einstellung("plzOrt"), einstellung("telefon"), einstellung("email")])))</div></div></body></html>
     """
   }
   func briefAnschrift(_ v: FallVorlage, _ f: Datensatz) -> [String] {

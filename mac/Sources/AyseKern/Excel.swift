@@ -50,7 +50,7 @@ public func xlsx(_ blaetter: [Excelblatt]) -> Data {
 
 private let crcTabelle: [UInt32] = (0..<256).map { n in (0..<8).reduce(UInt32(n)) { c, _ in c & 1 == 1 ? 0xEDB88320 ^ (c >> 1) : c >> 1 } }
 /// Zip ohne Kompression.
-private func zip(_ dateien: [(String, Data)]) -> Data {
+func zip(_ dateien: [(String, Data)]) -> Data {
   func u16(_ n: Int) -> [UInt8] { [UInt8(n & 255), UInt8(n >> 8 & 255)] }
   func u32(_ n: Int) -> [UInt8] { u16(n & 0xffff) + u16(n >> 16 & 0xffff) }
   var aus = Data(), zentral = Data()

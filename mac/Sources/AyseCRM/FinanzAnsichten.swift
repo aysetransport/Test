@@ -208,6 +208,7 @@ struct AbrechnungAnsicht: View {
       Section("Buchhaltung") {
         Text("Alle Rechnungen und Gutschriften des Monats als Tabelle für Steuerbüro oder Buchhaltungsprogramm.").foregroundStyle(.secondary)
         Button("Buchhaltungs-CSV sichern …") { ansicht.sichereCsv("Buchhaltung_\(monat)", stand.buchhaltungCsv(von: von, bis: bis)) }
+        Button("Paket für das Steuerbüro (ZIP) …") { Task { let p = await stand.steuerberaterPaket(von: von, bis: bis); ansicht.sichere("Steuerberater_\(monat).zip", .zip) { p.daten }; if p.fehlt > 0 { ansicht.meldung = "\(p.fehlt) Belegdateien konnten nicht geladen werden und fehlen im Paket." } } }.help("Ausgangsbuch, Eingangsrechnungen und Tankbelege mit allen Belegdateien")
       }
     }.formStyle(.grouped).navigationTitle("Abrechnung").onChange(of: monat) { ohne = [] }
   }

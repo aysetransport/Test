@@ -100,6 +100,13 @@ struct BelegAnsicht: View {
     let rechnung = b.art == "RECHNUNG", verbucht = !["ENTWURF", "STORNIERT"].contains(b.status)
     if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (ZUGFeRD-PDF) sichern …") { sichereZugferd(b) }; Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
     if stand.istUeberfaellig(b), !b.wahr("extern") { Button("\(mahnstufen[min(b.cent("mahnstufe"), 3)]) per E-Mail …") { Task { await sendeMail(b, mahnung: true) } } }
+    if stand.istUeberfaellig(b) {
+      if !b.wahr("extern") { Button("Mahnung als Brief …") { let an = BriefAn.firma(firmaId), s = stand.brief("MAHNUNG", an: an, werte: stand.mahnWerte(b)); ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), vermerke: { s, _ in stand.vermerkeBrief(s, an: an) }) } } }
+      Button("Verzugszinsen …") { ansicht.oeffneBogen { ZinsenBogen(b: b) } }
+    }
+    if b.wahr("gutschriftverfahren") { Button("Gegen Touren prüfen …") { ansicht.oeffneBogen { GutschriftPruefen(b: b) } } }
+    if !b.wahr("extern") { Button("Kopieren") { let id = stand.kopiere(beleg: b); if let k = stand.beleg(id) { ansicht.zeigeBeleg(k) } } }
+    if rechnung, !b.wahr("extern") { Picker("Wiederholen", selection: Binding(get: { stand.wiederholung(b) }, set: { stand.setzeWiederholung(b, $0) })) { Text("nie").tag(""); ForEach(wiederholungen, id: \.self) { Text($0).tag($0) } } }
     if rechnung, verbucht { Button("Gutschrift schreiben …") { ansicht.blatt = .gutschrift(id) } }
     if b.art == "GUTSCHRIFT", b.status == "OFFEN" { Button("Als ausgezahlt / verrechnet markieren") { stand.ausgezahlt(b) } }
     if b.art == "ANGEBOT", !["ANGENOMMEN", "ABGELEHNT"].contains(b.status) {

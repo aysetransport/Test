@@ -1,8 +1,8 @@
 import AppKit
 import WebKit
 
-/// beleg: Rechnung nach Vorlage (eigene Seitenränder), brief: Brief mit eigenen Seitenrändern links und rechts, hoch und quer: Listen und Formulare.
-enum Druckblatt { case beleg, brief, hoch, quer }
+/// beleg: Rechnung nach Vorlage (eigene Seitenränder), brief: Brief mit eigenen Seitenrändern links und rechts, hoch und quer: Listen und Formulare, schmal: 90 mm breit für das Handy.
+enum Druckblatt { case beleg, brief, hoch, quer, schmal }
 
 /// Setzt Druckfassungen auf A4-Seiten: als PDF-Datei oder über den Druckdialog.
 @MainActor final class Drucker: NSObject, WKNavigationDelegate {
@@ -17,7 +17,7 @@ enum Druckblatt { case beleg, brief, hoch, quer }
   static func drucken(_ html: String, _ blatt: Druckblatt = .beleg) { Task { _ = try? await Drucker().drucke(html, nach: nil, blatt) } }
 
   private func drucke(_ html: String, nach ziel: URL?, _ blatt: Druckblatt) async throws -> Bool {
-    let quer = blatt == .quer, breite = quer ? 841.89 : 595.28, hoehe = quer ? 595.28 : 841.89, seite = blatt == .hoch || quer ? 28.35 : 0
+    let quer = blatt == .quer, schmal = blatt == .schmal, breite = quer ? 841.89 : schmal ? 255.12 : 595.28, hoehe = quer ? 595.28 : 841.89, seite = schmal ? 14.17 : blatt == .hoch || quer ? 28.35 : 0
     web.frame = NSRect(x: 0, y: 0, width: breite, height: hoehe); fenster.setContentSize(web.frame.size)
     Self.laufend.insert(self); defer { Self.laufend.remove(self) }
     fenster.isReleasedWhenClosed = false; fenster.contentView = web; web.navigationDelegate = self
@@ -25,11 +25,11 @@ enum Druckblatt { case beleg, brief, hoch, quer }
     // (und übergeht die des Druckauftrags), älteres nur die des Druckauftrags – deshalb stehen sie an beiden Stellen.
     // zoom: WebKit druckt CSS-Pixel mit 0,8 statt 0,75 pt; so stimmen die mm der Vorlage (scalingFactor zerschneidet Zeilen am Seitenwechsel).
     let css = blatt == .beleg ? "<style>body{zoom:.9375}@page{margin:10mm 0}@page:first{margin-top:10mm}.seite{padding-top:10mm;min-height:232mm}.kopf{top:2mm}.info{top:40mm}</style></head>"
-      : "<style>body{zoom:.9375;margin:0}@page{size:A4 \(quer ? "landscape" : "portrait");margin:\(blatt == .brief ? "15mm 0" : "10mm")}</style></head>"
+      : "<style>body{zoom:.9375;margin:0}@page{size:\(schmal ? "90mm 297mm" : quer ? "A4 landscape" : "A4 portrait");margin:\(blatt == .brief ? "15mm 0" : schmal ? "5mm" : "10mm")}</style></head>"
     try await withCheckedThrowingContinuation { geladen = $0; web.loadHTMLString(html.replacingOccurrences(of: "</head>", with: css), baseURL: nil) }
     let info = NSPrintInfo(dictionary: [:])
     info.orientation = quer ? .landscape : .portrait; info.paperSize = NSSize(width: breite, height: hoehe)
-    info.topMargin = blatt == .brief ? 42.5 : 28.35; info.bottomMargin = info.topMargin; info.leftMargin = seite; info.rightMargin = seite
+    info.topMargin = blatt == .brief ? 42.5 : schmal ? 14.17 : 28.35; info.bottomMargin = info.topMargin; info.leftMargin = seite; info.rightMargin = seite
     info.isHorizontallyCentered = false; info.isVerticallyCentered = false
     if let ziel { info.jobDisposition = .save; info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = ziel }
     let auftrag = web.printOperation(with: info)

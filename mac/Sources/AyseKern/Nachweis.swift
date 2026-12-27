@@ -4,7 +4,7 @@ import Foundation
 // Fahrer-Bestätigung per Link, Ablieferung, Nachweise aus der Fahrer-App, Bußgeld – Regeln wie in web/index.html.
 
 public let oeffentlicheAdresse = "https://aysetransport.github.io/schaden/"
-func urlTeil(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")) ?? "" }
+public func urlTeil(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")) ?? "" }
 func zufall(_ n: Int, _ zeichen: String) -> String { let z = Array(zeichen); return String((0..<n).map { _ in z.randomElement()! }) } // SystemRandomNumberGenerator ist kryptografisch sicher
 /// QR-Code als Bild für Druckfassungen.
 func qrPng(_ text: String) -> Data? {

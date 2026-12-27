@@ -135,6 +135,7 @@ struct BelegListe: View {
     .searchable(text: $ansicht.suche, prompt: "Nummer, Firma, Leistung")
     .navigationTitle(ansicht.suche.isEmpty ? (ansicht.filter ?? .offen).rawValue : "Suche")
     .toolbar {
+      FinanzMenue().disabled(stand.token.isEmpty)
       Menu { Button("Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }; Button("Angebot …") { ansicht.blatt = .neu("ANGEBOT") }; Divider(); Button("Externe Rechnung erfassen …") { ansicht.oeffneBogen { ExterneRechnung() } }; Button("Rechnung aus Touren …") { ansicht.oeffneBogen { AusTouren() } } } label: { Label("Neu", systemImage: "plus") }
         .disabled(stand.token.isEmpty)
     }

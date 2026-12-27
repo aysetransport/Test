@@ -71,6 +71,24 @@ struct FeldEingabe: View {
   private var text: Binding<String> { Binding(get: { d.text(feld.k) }, set: { d.setze(feld.k, $0) }) }
   private var zahl: Binding<Double?> { Binding(get: { d.zahl(feld.k) }, set: { d.felder[feld.k] = $0.map(Wert.zahl) ?? .null }) }
 }
+/// Feld, das direkt in der Detailansicht geändert wird: gesichert beim Verlassen, mit Enter oder sofort bei Auswahl und Datum.
+struct DirektFeld: View {
+  let feld: Feld, d: Datensatz, sichern: (Datensatz) -> Void
+  @State private var neu: Datensatz
+  @FocusState private var aktiv: Bool
+  init(_ feld: Feld, _ d: Datensatz, sichern: @escaping (Datensatz) -> Void) { self.feld = feld; self.d = d; self.sichern = sichern; _neu = State(initialValue: d) }
+  var body: some View {
+    FeldEingabe(feld: feld, d: $neu).focused($aktiv).onSubmit(sichere).onDisappear(perform: sichere)
+      .onChange(of: aktiv) { if !aktiv { sichere() } }
+      .onChange(of: neu.felder[feld.k]) { if !aktiv { sichere() } }
+      .onChange(of: d.felder[feld.k]) { if !aktiv { neu = d } }
+  }
+  private func sichere() {
+    if case .uhr = feld.art, !neu.text(feld.k).isEmpty, zeitMin(neu.text(feld.k)) == nil { neu.felder[feld.k] = d.felder[feld.k]; return }
+    let alt = d.felder[feld.k] ?? .null, w = neu.felder[feld.k] ?? .null; if w == alt || (w == .text("") && alt == .null) { return }
+    var x = d; x.felder[feld.k] = w; sichern(x)
+  }
+}
 /// Datum, das auch leer sein darf.
 struct DatumFeld: View {
   let titel: String; @Binding var wert: String
