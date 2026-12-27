@@ -131,7 +131,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   /// Hat ein anderes Gerät etwas geändert? (schnelle Nachfrage ohne die ganzen Daten)
   public func pruefeStand() async {
     guard !token.isEmpty, !laeuft else { return }
-    if wartend > 0 || zuletzt == nil { await abgleichen(); return }
+    if wartend > 0 || zuletzt == nil || !fehler.isEmpty { await abgleichen(); return }
     guard let r = try? await cloudAufruf(adresse, "stand", [token]) as? [String: Any] else { return }
     if r["rev"] as? Double != seit || r["kennung"] as? String != kennung { await abgleichen() }
   }

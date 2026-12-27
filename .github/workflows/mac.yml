@@ -6,13 +6,17 @@ on:
     paths: ['mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   mac:
     name: Testen und DMG bauen
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -22,12 +26,13 @@ jobs:
 
       - name: Tests (gegen das echte Cloud-Skript)
         working-directory: mac
+        timeout-minutes: 12
         env:
           CLOUD_TEST: http://127.0.0.1:8123/exec
           PDF_ZIEL: ${{ github.workspace }}/mac/dist-test/rechnung.pdf
         run: |
           mkdir -p dist-test
-          node ../cloud/test/mock-server.js 8123 & 
+          node ../cloud/test/mock-server.js 8123 > dist-test/cloud.log 2>&1 &
           swift test
 
       - name: App und DMG bauen

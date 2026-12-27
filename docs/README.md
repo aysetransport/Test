@@ -9,6 +9,7 @@ zu tun ist. Sie ist für jemanden geschrieben, der die App betreuen muss, ohne s
 | [datenmodell.md](datenmodell.md) | Alle Tabellen und Felder, Kennungen, Zeitstempel, Löschen |
 | [cloud.md](cloud.md) | Cloud-Skript (Google Apps Script): Einrichtung, Anmeldung und Rollen, Abgleich, Ablage in Google Drive, Selbst-Update |
 | [apps.md](apps.md) | Windows-App (Electron) und Android-App (WebView): was sie zusätzlich können, Schnittstellen, Speicherorte |
+| [mac.md](mac.md) | Native Mac-App (SwiftUI): Stand der Etappen, Aufbau, Installieren |
 | [updates-und-veroeffentlichen.md](updates-und-veroeffentlichen.md) | Wie Änderungen zu den Nutzern kommen: Branches, Prüfsummen, GitHub Pages, Workflows, Secrets |
 | [tests.md](tests.md) | Welche Tests es gibt, wie man sie startet, was sie abdecken |
 | [vorschuss-app.md](vorschuss-app.md) | Die eigene App des Chefs für Vorschüsse |

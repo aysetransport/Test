@@ -9,6 +9,7 @@ Eine Oberfläche, drei Wege, sie zu nutzen:
 |---|---|---|
 | Web-App (Browser, installierbar) | `web/` | eine Datei `index.html`, ohne Build |
 | Windows-App | `desktop/` | Electron: Fenster, E-Mail per IMAP/SMTP, PDF, Benachrichtigungen |
+| Mac-App (im Aufbau) | `mac/` | SwiftUI, eigene Oberfläche; bisher Finanzen, siehe [docs/mac.md](docs/mac.md) |
 | Android-App | `app/` | WebView mit Brücke (`android.js`): E-Mail, PDF, Drucken, Benachrichtigungen |
 | Cloud | `cloud/` | Google Apps Script, Daten in Google Drive (`Schadensfaelle/daten.json`) |
 
