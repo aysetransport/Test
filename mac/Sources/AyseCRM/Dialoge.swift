@@ -20,7 +20,11 @@ struct Bogen<Inhalt: View>: View {
 struct Anmeldung: View {
   @Environment(Stand.self) private var stand
   @Environment(\.dismiss) private var zu
-  @State private var mitPin = false, login = "", passwort = "", fehler = "", laeuft = false
+  @State private var mitPin = false
+  @State private var login = ""
+  @State private var passwort = ""
+  @State private var fehler = ""
+  @State private var laeuft = false
   var body: some View {
     Bogen(titel: "Bei Ayse CRM anmelden", knopf: laeuft ? "Melde an …" : "Anmelden", gesperrt: laeuft || passwort.isEmpty || (!mitPin && login.isEmpty), ok: los) {
       Picker("Anmelden mit", selection: $mitPin) { Text("Benutzername").tag(false); Text("Cloud-PIN").tag(true) }.pickerStyle(.segmented)
@@ -118,7 +122,11 @@ struct Berichtigen: View {
   let b: Datensatz
   @Environment(Stand.self) private var stand
   @Environment(\.dismiss) private var zu
-  @State private var status: String, bezahlt: String, am: Date, mahnstufe: Int, grund = ""
+  @State private var status: String
+  @State private var bezahlt: String
+  @State private var am: Date
+  @State private var mahnstufe: Int
+  @State private var grund = ""
 
   init(b: Datensatz, stand: Stand) {
     self.b = b
