@@ -6,9 +6,13 @@ public struct MailAnhang: Sendable { public let name: String, typ: String, cid: 
   public init(name: String, typ: String, cid: String = "", inline: Bool = false, daten: Data) { self.name = name; self.typ = typ; self.cid = cid; self.inline = inline; self.daten = daten } }
 public struct MailInhalt: Sendable {
   public var messageId = "", betreff = "", von = "", vonName = "", an = "", cc = "", antwortAn = "", datum: Date?, bezug: [String] = [], text = "", html = "", anhaenge: [MailAnhang] = []
+  /// Adresse für die Lesebestätigung, Abmeldelink oder -adresse eines Newsletters, automatisch erzeugt (darauf nie automatisch antworten)
+  public var lesebestaetigung = "", abmelden = "", automatisch = false, wichtig = false, einladung = ""
 }
 public struct MailEntwurf: Sendable {
   public var an = "", cc = "", bcc = "", betreff = "", text = "", antwortAuf = "", bezug: [String] = [], anhaenge: [MailAnhang] = []
+  /// Lesebestätigung anfordern; automatische Antwort kennzeichnen, damit keine Antwortschleife entsteht
+  public var lesebestaetigung = false, automatisch = false, wichtig = false
   public init() {}
 }
 func ohneKlammern(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n")) }
@@ -104,8 +108,9 @@ public func mailLesen(_ roh: Data) -> MailInhalt {
     switch k["content-transfer-encoding"].lowercased() { case "base64": daten = Data(base64Encoded: rumpf, options: .ignoreUnknownCharacters) ?? rumpf; case "quoted-printable": daten = quotedPrintable(rumpf); default: daten = rumpf }
     let art = k["content-disposition"].lowercased(), cid = ohneKlammern(k["content-id"]); var name = k.wert("content-disposition", "filename"); if name.isEmpty { name = k.wert("content-type", "name") }
     if !art.hasPrefix("attachment"), name.isEmpty, typ.isEmpty || typ.hasPrefix("text/") {
-      let t = alsText(daten, k.wert("content-type", "charset")); if typ == "text/html" { htmls.append(t) } else if typ != "text/calendar" { texte.append(t) }; return
+      let t = alsText(daten, k.wert("content-type", "charset")); if typ == "text/html" { htmls.append(t) } else if typ == "text/calendar" { m.einladung = t } else { texte.append(t) }; return
     }
+    if m.einladung.isEmpty, typ == "text/calendar" || name.lowercased().hasSuffix(".ics") { m.einladung = alsText(daten, k.wert("content-type", "charset")) }
     if name.isEmpty { name = typ == "message/rfc822" ? "Weitergeleitete Mail.eml" : cid.isEmpty ? "Anhang" : "Bild" }
     m.anhaenge.append(MailAnhang(name: name.components(separatedBy: CharacterSet(charactersIn: "/\\:")).last ?? "Anhang", typ: typ.isEmpty ? "application/octet-stream" : typ, cid: cid, inline: art.hasPrefix("inline") && !cid.isEmpty, daten: daten))
   }
@@ -114,6 +119,9 @@ public func mailLesen(_ roh: Data) -> MailInhalt {
   m.messageId = ohneKlammern(k["message-id"]); m.betreff = kopfText(k["subject"]); m.von = mailAdressen(k["from"]).last ?? ""
   m.vonName = (von.components(separatedBy: "<").first ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\" \t")); if m.vonName.contains("@") { m.vonName = "" }
   m.an = kopfText(k["to"]); m.cc = kopfText(k["cc"]); m.antwortAn = kopfText(k["reply-to"])
+  m.lesebestaetigung = mailAdressen(k["disposition-notification-to"]).first ?? ""; m.wichtig = k["importance"].lowercased() == "high" || k["x-priority"].hasPrefix("1")
+  let ab = alleTreffer(k["list-unsubscribe"], "<([^>\\s]+)>").map { $0[1] }; m.abmelden = ab.first { $0.hasPrefix("https://") } ?? ab.first { $0.hasPrefix("mailto:") } ?? ""
+  m.automatisch = !["", "no"].contains(k["auto-submitted"].lowercased()) || ["bulk", "junk", "list", "auto_reply"].contains(k["precedence"].lowercased()) || !k["list-id"].isEmpty
   m.bezug = alleTreffer(k["in-reply-to"] + " " + k["references"], "<([^>\\s]+)>").map { $0[1] }
   let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); let datum = k["date"].replacingOccurrences(of: "\\s*\\(.*\\)", with: "", options: .regularExpression)
   for muster in ["EEE, d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss zzz", "EEE, d MMM yyyy HH:mm Z"] where m.datum == nil { f.dateFormat = muster; m.datum = f.date(from: datum) }
@@ -138,6 +146,7 @@ func mailBauen(_ e: MailEntwurf, von: String, name: String, messageId: String, d
   let bezug = (e.bezug + [e.antwortAuf]).map { ohneKlammern(einzeilig($0)) }.filter { !$0.isEmpty }
   if !e.antwortAuf.isEmpty { k.append("In-Reply-To: <\(ohneKlammern(einzeilig(e.antwortAuf)))>") }
   if !bezug.isEmpty { var schon: Set<String> = []; k.append("References: " + bezug.filter { schon.insert($0).inserted }.map { "<\($0)>" }.joined(separator: "\r\n ")) }
+  if e.lesebestaetigung { k.append("Disposition-Notification-To: <\(von)>") }; if e.wichtig { k += ["Importance: high", "X-Priority: 1"] }; if e.automatisch { k += ["Auto-Submitted: auto-replied", "X-Auto-Response-Suppress: All", "Precedence: auto_reply"] }
   let text = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + b64(Data(e.text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)) + "\r\n"
   if e.anhaenge.isEmpty { return Data((k.joined(separator: "\r\n") + "\r\n" + text).utf8) }
   var r = k.joined(separator: "\r\n") + "\r\nContent-Type: multipart/mixed; boundary=\"\(grenze)\"\r\n\r\n--\(grenze)\r\n" + text

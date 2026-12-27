@@ -18,6 +18,8 @@ import SwiftUI
   var bogen: Bogenblatt?
   var rueckfrage: Rueckfrage?
   var meldung: String?
+  /// Gerade abgeschickte Mail, die sich noch zurückholen lässt
+  var ausgang: String?
 
   func zeige(_ b: Bereich, _ id: String) { bereich = b; satz = id }
   func zeigeBeleg(_ b: Datensatz) { bereich = .belege(b.status == "ENTWURF" ? .entwuerfe : .alle); auswahl = b.id }
@@ -29,16 +31,16 @@ import SwiftUI
 struct Bogenblatt: Identifiable { let id = UUID(); let inhalt: AnyView }
 struct Rueckfrage { let titel: String, text: String, knopf: String; let los: () -> Void }
 enum Bereich: Hashable {
-  case uebersicht, kalender, aufgaben, postfach, touren, faelle, lager, firmen, personal, zeiten, fuhrpark, statistik, belege(BelegFilter), eingang, abrechnung, tanken
+  case uebersicht, kalender, aufgaben, postfach, fahrer, touren, faelle, lager, firmen, personal, zeiten, fuhrpark, statistik, belege(BelegFilter), eingang, abrechnung, tanken
   var titel: String {
     switch self {
-    case .uebersicht: "Übersicht"; case .kalender: "Kalender"; case .aufgaben: "Aufgaben"; case .postfach: "Postfach"; case .touren: "Touren"; case .faelle: "Schäden"; case .lager: "Lager"; case .firmen: "Firmen"
+    case .uebersicht: "Übersicht"; case .kalender: "Kalender"; case .aufgaben: "Aufgaben"; case .postfach: "Postfach"; case .fahrer: "Meine Touren"; case .touren: "Touren"; case .faelle: "Schäden"; case .lager: "Lager"; case .firmen: "Firmen"
     case .personal: "Personal"; case .zeiten: "Zeiten"; case .fuhrpark: "Fuhrpark"; case .statistik: "Statistik"; case .belege(let f): f.rawValue; case .eingang: "Eingangsrechnungen"; case .abrechnung: "Abrechnung"; case .tanken: "Tankbelege"
     }
   }
   var bild: String {
     switch self {
-    case .uebersicht: "house"; case .kalender: "calendar"; case .aufgaben: "checklist"; case .postfach: "envelope"; case .touren: "map"; case .faelle: "exclamationmark.shield"; case .lager: "shippingbox"; case .firmen: "building.2"
+    case .uebersicht: "house"; case .kalender: "calendar"; case .aufgaben: "checklist"; case .postfach: "envelope"; case .fahrer: "person.crop.circle"; case .touren: "map"; case .faelle: "exclamationmark.shield"; case .lager: "shippingbox"; case .firmen: "building.2"
     case .personal: "person.2"; case .zeiten: "clock"; case .fuhrpark: "truck.box"; case .statistik: "chart.bar"; case .eingang: "tray.and.arrow.down"; case .abrechnung: "calendar.badge.checkmark"; case .tanken: "fuelpump"
     case .belege(let f):
       switch f {
@@ -67,6 +69,11 @@ enum Blatt: Identifiable, Equatable {
         Button("Neue Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }.keyboardShortcut("n").disabled(delegat.stand.token.isEmpty)
         Button("Neues Angebot …") { ansicht.blatt = .neu("ANGEBOT") }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(delegat.stand.token.isEmpty)
       }
+      CommandGroup(after: .newItem) {
+        Menu("Neu anlegen") { let l = ansicht.neues(delegat.stand); ForEach(l.indices, id: \.self) { i in Button(l[i].titel, action: l[i].los) } }.disabled(delegat.stand.token.isEmpty)
+        Divider(); Button("Sicherung speichern …") { ansicht.sichereAlles(delegat.stand) }
+      }
+      CommandGroup(replacing: .textEditing) { Button("Suchen und Befehle …") { ansicht.oeffneBogen { SucheBogen() } }.keyboardShortcut("k").disabled(delegat.stand.token.isEmpty) }
       CommandGroup(replacing: .printItem) {
         Button("Drucken …") { mitBeleg { Drucker.drucken(delegat.stand.belegHtml($0)) } }.keyboardShortcut("p").disabled(ansicht.filter == nil || ansicht.auswahl == nil)
       }
@@ -76,7 +83,7 @@ enum Blatt: Identifiable, Equatable {
         Button("Tourenplan zurücknehmen") { if let tag = delegat.stand.tourRueckgaengig() { ansicht.bereich = .touren; ansicht.tag = tag } }.keyboardShortcut("z", modifiers: [.command, .option]).disabled(!delegat.stand.kannRueckgaengig)
       }
       CommandGroup(after: .toolbar) {
-        Button("Jetzt abgleichen") { Task { await delegat.stand.abgleichen() } }.keyboardShortcut("r").disabled(delegat.stand.token.isEmpty)
+        Button("Jetzt abgleichen") { Task { await delegat.stand.abgleichen(sofort: true) } }.keyboardShortcut("r").disabled(delegat.stand.token.isEmpty)
       }
     }
     Settings { EinstellungenAnsicht().environment(delegat.stand).environment(delegat.postfach) }
@@ -101,12 +108,28 @@ enum Blatt: Identifiable, Equatable {
     if let test = ProcessInfo.processInfo.environment["AYSE_DATEN"] { return (try? String(contentsOf: URL(fileURLWithPath: test).appendingPathComponent("postfach-" + k.art), encoding: .utf8)) ?? "" }
     return Schluesselbund.lies("postfach-" + k.art)
   }
-  private var uhr: Timer?, mailUhr: Timer?
+  private var uhr: Timer?, mailUhr: Timer?, dienst: Timer?
+  /// Text aus PDFs und Fotos für die Suche; nur Dateien, die auf diesem Mac liegen, je Lauf höchstens 20.
+  private func leseAnlagenTexte() {
+    var t = stand.anlagenTexte(); let neu = stand.alle("anlagen").filter { a in t[a.id] == nil && (a.text("mimeType") == "application/pdf" || a.text("mimeType").hasPrefix("image/")) && FileManager.default.fileExists(atPath: stand.anlageDatei(a).path) }.prefix(20); guard !neu.isEmpty else { return }
+    Task { for a in neu { guard let d = try? Data(contentsOf: stand.anlageDatei(a)) else { continue }; t[a.id] = String(((try? await erkenneText(d)) ?? "").prefix(20000)) }; if !stand.token.isEmpty { stand.merkeAnlagenTexte(t) } }
+  }
+  /// Tägliche Sicherung, Mitteilung und Fahrerkarten-Ordner.
+  private func hintergrund() {
+    guard !stand.token.isEmpty else { return }
+    stand.sichereTaeglich(); tagesmitteilung(stand); let o = stand.einstellung("tachoOrdner")
+    leseAnlagenTexte()
+    if !o.isEmpty, let t = stand.leseTachoOrdner(URL(fileURLWithPath: o)) { stand.hinweis = t }
+  }
 
   func applicationDidFinishLaunching(_ n: Notification) {
     uhr = Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [stand] _ in Task { @MainActor in await stand.pruefeStand() } }
-    mailUhr = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [postfach] _ in Task { @MainActor in await postfach.rufeAb() } }
-    Task { await stand.abgleichen(); await postfach.rufeAb() }
+    mailUhr = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [postfach, stand] _ in Task { @MainActor in
+      await postfach.sendeFaellige(); let pause = (Double(stand.einstellung("mailIntervall", "5")) ?? 5) * 60 - 15
+      if postfach.zuletzt.map({ Date().timeIntervalSince($0) >= pause }) ?? true { await postfach.rufeAb() }
+    } }
+    dienst = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in Task { @MainActor in self?.hintergrund() } }
+    Task { await stand.abgleichen(); hintergrund(); await postfach.rufeAb() }
   }
   func applicationDidBecomeActive(_ n: Notification) { Task { await stand.pruefeStand() } }
   func applicationWillTerminate(_ n: Notification) { stand.speichere() }

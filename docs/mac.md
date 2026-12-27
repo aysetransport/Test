@@ -5,17 +5,21 @@ Sie gleicht über dasselbe Cloud-Skript ab wie alle anderen Apps und arbeitet au
 
 | Bereich | Inhalt |
 |---|---|
-| Alltag | Übersicht, Kalender, Aufgaben (mit Schnelleingabe und Wiederholung), Postfach (IMAP/SMTP; Mails kommen automatisch an Fall oder Firma) |
-| Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Rollkarten-PDF einlesen, Nachricht ans Team mit Bestätigungslink, Abliefern mit Unterschrift und Fotos, Ablieferungsnachweis, Begleitschein, Tag übernehmen, zurücknehmen (⌥⌘Z) |
-| Schäden | Fälle mit Wiedervorlage, Verlauf, Anlagen, Schreiben, Excel-Tracker |
-| Firmen | Ansprechpartner, Adressen, Preise, Historie, Kontoauszug, Auftraggeberbericht |
-| Personal, Zeiten | Akte, Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Excel, Export fürs Lohnbüro; Fahrerkarten (.ddd) mit Prüfung der Lenk- und Ruhezeiten, Unterweisungen und Führerscheinkontrolle per Fahrer-App, Wochenplan, Personal-Datei (Lohnabrechnungen) einlesen, Doppelte zusammenführen |
-| Fuhrpark, Lager | Fahrzeugakte, Fristen, Verbrauch, Antwort auf Bußgeld-Anhörungen; Ein- und Auslagern, Lagergeld, Lagerplan, Etiketten mit QR-Code, Inventurliste |
+| Alltag | Übersicht (Karten wählbar, Vorschläge, Monatsziel, Tagesbriefing, Datenqualität, Notfall), Suche und Befehle (⌘K, `>` Befehle, `=` Rechner, Favoriten), Kalender (Monat/Woche, Ebenen, Export, Druck), Aufgaben (Schnelleingabe, Wiederholung, Mehrfachauswahl) |
+| Postfach | IMAP/SMTP, Mails kommen automatisch an Fall oder Firma; Ordner, Regeln, QuickSteps, Kategorien, Vorlagen, Abwesenheitsantwort, später senden und zurückholen, Entwürfe, Zurückstellen, Einladungen, Lesebestätigung, Aufräumen, Suche auf dem Server |
+| Meine Touren | Arbeitstag einer Person: Stempeluhr, eigene Touren, Abfahrtskontrolle, Losfahren, Abliefern, Nachnahme, Problem, Belege, Urlaub, Krankmeldung, Nachweise |
+| Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Rollkarten-PDF einlesen, Nachricht ans Team mit Bestätigungslink, Abliefern mit Unterschrift und Fotos, Ablieferungsnachweis, Begleitschein, Tour-Nr. ändern, kopieren, Tag übernehmen, zurücknehmen (⌥⌘Z) |
+| Schäden | Fälle mit Wiedervorlage, Verlauf, Anlagen, Schreiben, Haftung und Fristen, Beweis- und Vergleichspaket, Excel-Tracker |
+| Firmen | Ansprechpartner, Adressen, Preise, Historie, Anrufliste, Serienmail, Preise anpassen, Kontoauszug, Auftraggeberbericht |
+| Personal, Zeiten | Akte, Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Excel, Export fürs Lohnbüro; Fahrerkarten (.ddd) mit Prüfung der Lenk- und Ruhezeiten, Unterweisungen und Führerscheinkontrolle per Fahrer-App, Wochenplan, Personal-Datei (Lohnabrechnungen) einlesen, Aushilfen, Anwesenheitsliste, Fristenmatrix, Ausrüstung, Fahrerkarten-Ordner, Doppelte zusammenführen |
+| Fuhrpark, Lager | Fahrzeugakte, Fristen, Verbrauch, QR-Aufkleber, Abfahrtskontrolle, Fuhrpark-Datei einlesen, Antwort auf Bußgeld-Anhörungen; Ein- und Auslagern, Lagergeld, Lagerplan, Etiketten mit QR-Code, Inventurliste |
 | Finanzen | Angebote, Rechnungen, Gutschriften, Zahlungen, Korrekturrechnung, Storno, Mahnung, PDF, XRechnung, ZUGFeRD; Eingangsrechnungen (liest E-Rechnungen), externe Rechnungen, Rechnung aus Touren, Monatsabrechnung, Buchhaltungs-CSV, Tankbelege mit Texterkennung |
 | Statistik | Ergebnis je Monat, Vergleiche, Bestenlisten, Baukasten |
-| Einstellungen | Firmendaten, Rechnungen, Betrieb, Benutzer und Logins (nur Admins) |
+| Einstellungen | Firmendaten, Rechnungen, Betrieb, Sicherung (täglich automatisch, drei Stände), Änderungsprotokoll, Mitteilungen, Cloud-Skript aktualisieren, Bereiche ausblenden, Benutzer und Logins (nur Admins) |
 
-Nicht übernommen: Fahrerkarten automatisch aus einem Ordner einlesen (macht die Desktop-App) und die Ansicht „Meine Touren“ der Fahrer.
+Nicht übernommen: andere Sprachen als Deutsch, Selbst-Update der App (neue Fassung als DMG), SMS-Massenversand (nur Android)
+und der direkte Zugriff auf Scanner (nur Windows; auf dem Mac Dateien aus „Digitale Bilder“ einlesen). Regeln, Abwesenheitsantwort,
+geplante Mails und der Fahrerkarten-Ordner arbeiten nur, solange die App läuft.
 
 ## Aufbau
 
@@ -30,6 +34,8 @@ Nicht übernommen: Fahrerkarten automatisch aus einem Ordner einlesen (macht die
 | `Sources/AyseKern/Rollkarte.swift`, `Fahrerkarte.swift`, `Excel.swift`, `Baukasten.swift` | PDF-Rollkarte und Tacho-Dateien lesen, Excel schreiben, Statistik-Baukasten |
 | `Sources/AyseKern/Nachweis.swift`, `Personalabgleich.swift`, `Benutzer.swift` | Bestätigung, Ablieferung, Bußgeld, Lagerdruck; Zusammenführen und Einlesen; Logins |
 | `Sources/AyseKern/Postfach.swift`, `Mailserver.swift`, `Mime.swift` | Postfach, IMAP/SMTP, Mailformat |
+| `Sources/AyseKern/Postfachwerkzeug.swift` | Regeln, QuickSteps, Ordner, geplante Mails, Einladungen |
+| `Sources/AyseKern/Betriebswerkzeug.swift`, `Geraet.swift` | Werkzeuge der Bereiche; Sicherung, Protokoll, Stempeluhr, Fahrerkarten-Ordner |
 | `Sources/AyseCRM/` | Oberfläche |
 | `bauen.sh`, `VERSION` | Baut `dist/Ayse-CRM-<Version>.dmg` (braucht einen Mac mit Xcode; sonst Workflow *Mac-App*) |
 
@@ -47,6 +53,7 @@ Leistungszeitraum bleiben änderbar.
 |---|---|
 | Daten, eigene Firmendaten, Einstellungen | `~/Library/Application Support/AyseCRM/stand.json` (nur für den Benutzer lesbar; beim Abmelden geleert, Firmendaten bleiben) |
 | Anmeldung (Sitzungs-Token), Mail-Passwörter | Schlüsselbund, Einträge `de.aysetransport.crm.mac` |
+| Tägliche Sicherungen (letzte drei) | `~/Library/Application Support/AyseCRM/Sicherungen/` (nur auf diesem Mac, beim Abmelden gelöscht) |
 | Mails der letzten 90 Tage | `~/Library/Application Support/AyseCRM/Postfach/` (nur auf diesem Mac) |
 
 Eigene Firmendaten liegen wie in den anderen Apps nur auf dem Gerät und müssen auf dem Mac einmal eingetragen werden

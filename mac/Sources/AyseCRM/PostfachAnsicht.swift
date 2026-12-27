@@ -9,9 +9,13 @@ struct PostfachAnsicht: View {
   @Environment(Postfach.self) private var postfach
   @State private var konto = ""
   @State private var ordner = "INBOX"
+  @State private var mehr: Set<String> = []
+  @State private var nur = ""
+  @State private var kategorie = ""
+  @State private var sucht = false
   var body: some View {
     @Bindable var ansicht = ansicht
-    let k = postfach.konten.contains { $0.art == konto } ? konto : postfach.konten.first?.art ?? "", l = postfach.mails(k, ordner, suche: ansicht.suche)
+    let k = postfach.konten.contains { $0.art == konto } ? konto : postfach.konten.first?.art ?? "", l = postfach.liste(k, ordner, suche: ansicht.suche, kategorie: kategorie, nur: nur), offen = postfach.ordner(k).first { $0.pfad == ordner }
     Group {
       if postfach.konten.isEmpty {
         ContentUnavailableView { Label("Noch kein Postfach eingerichtet", systemImage: "envelope") } description: { Text("Mails bleiben auf diesem Mac. Das Passwort liegt nur im Schlüsselbund.") } actions: { Button("Postfach einrichten …") { ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: "SCHADEN")) } } }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -20,17 +24,23 @@ struct PostfachAnsicht: View {
           VStack(spacing: 0) {
             HStack {
               if postfach.konten.count > 1 { Picker("Postfach", selection: Binding(get: { k }, set: { konto = $0; ordner = "INBOX"; ansicht.satz = nil })) { ForEach(postfach.konten) { Text($0.adresse).tag($0.art) } }.labelsHidden() }
-              Picker("Ordner", selection: $ordner) { ForEach(postfach.ordner(k)) { o in Text(name(o) + (postfach.ungelesen(k, o.pfad) > 0 ? " (\(postfach.ungelesen(k, o.pfad)))" : "")).tag(o.pfad) } }.labelsHidden()
+              Picker("Ordner", selection: $ordner) { ForEach(postfach.ordner(k)) { o in Text(o.titel + (postfach.ungelesen(k, o.pfad) > 0 ? " (\(postfach.ungelesen(k, o.pfad)))" : "")).tag(o.pfad) } }.labelsHidden()
+              Menu {
+                Picker("Zeigen", selection: $nur) { Text("Alle").tag(""); Text("Ungelesen").tag("ungelesen"); Text("Markiert").tag("markiert"); Text("Mit Anhang").tag("anhang"); Text("Zurückgestellt").tag("zurueck") }.pickerStyle(.inline)
+                Picker("Kategorie", selection: $kategorie) { Text("Jede Kategorie").tag(""); ForEach(postfach.kategorien) { Text($0.name).tag($0.id) } }.pickerStyle(.inline)
+              } label: { Label("Filter", systemImage: nur.isEmpty && kategorie.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }.labelStyle(.iconOnly).fixedSize()
             }.padding(10)
+            if mehr.count > 1 { auswahl(k) }
+            if !ansicht.suche.isEmpty { Button(sucht ? "Sucht …" : "Auch auf dem Server suchen") { sucht = true; let s = ansicht.suche; Task { let n = await postfach.sucheServer(k, ordner, s); sucht = false; ansicht.meldung = !postfach.fehler.isEmpty && n == 0 ? postfach.fehler : n == 0 ? "Auf dem Server nichts Weiteres gefunden." : "\(n) weitere Mails geladen." } }.disabled(sucht).padding(.bottom, 8) }
             if !postfach.fehler.isEmpty { Text(postfach.fehler).font(.caption).foregroundStyle(Farbe.rot.farbe).padding(.horizontal, 10) }
-            List(selection: $ansicht.satz) {
+            List(selection: mehrfach($ansicht.satz, $mehr)) {
               ForEach(l) { m in
                 let z = postfach.zuordnung(m), wo = stand.satz("faelle", z.fallId).map { "Fall " + $0.text("fallnummer") } ?? stand.firma(z.firmaId)?.text("name") ?? ""
                 HStack(alignment: .top, spacing: 6) {
                   Circle().fill(m.gelesen ? .clear : Color.accentColor).frame(width: 8, height: 8).padding(.top, 6).accessibilityLabel(m.gelesen ? "gelesen" : "ungelesen")
                   VStack(alignment: .leading, spacing: 2) {
-                    HStack { Text(m.eingehend ? (m.vonName.isEmpty ? m.von : m.vonName) : "An: " + m.an).fontWeight(m.gelesen ? .regular : .semibold).lineLimit(1); Spacer(); if m.markiert { Image(systemName: "star.fill").foregroundStyle(Farbe.gelb.farbe).accessibilityLabel("markiert") }; Text(zeitText(m.zeitpunkt)).font(.caption).foregroundStyle(.secondary) }
-                    Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).lineLimit(1); if !wo.isEmpty { Text(wo).font(.caption).modifier(Ampel(farbe: .blau)) }
+                    HStack { Text(m.eingehend ? (m.vonName.isEmpty ? m.von : m.vonName) : "An: " + m.an).fontWeight(m.gelesen ? .regular : .semibold).lineLimit(1); Spacer(); if postfach.istAngeheftet(m) { Image(systemName: "pin.fill").foregroundStyle(.secondary).accessibilityLabel("angeheftet") }; if !m.anhaenge.isEmpty { Image(systemName: "paperclip").foregroundStyle(.secondary).accessibilityLabel("mit Anhang") }; if m.markiert { Image(systemName: "star.fill").foregroundStyle(Farbe.gelb.farbe).accessibilityLabel("markiert") }; Text(zeitText(m.zeitpunkt)).font(.caption).foregroundStyle(.secondary) }
+                    Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).lineLimit(1); HStack { if !wo.isEmpty { Text(wo).font(.caption).modifier(Ampel(farbe: .blau)) }; ForEach(postfach.kategorien(m)) { Marke(marke: ($0.name, $0.ton)) } }
                   }
                 }.padding(.vertical, 2).tag(m.id)
               }
@@ -41,17 +51,45 @@ struct PostfachAnsicht: View {
       }
     }
     .navigationTitle("Postfach")
-    .onChange(of: ordner) { ansicht.satz = nil; Task { await postfach.rufeAb(auch: (k, ordner)) } }
+    .onChange(of: ordner) { ansicht.satz = nil; mehr = []; Task { await postfach.rufeAb(auch: (k, ordner)) } }
     .toolbar {
       Menu {
         ForEach(postfach.konten) { k in Button("\(k.adresse) bearbeiten …") { ansicht.oeffneBogen { KontoBogen(k: k) } }; Button("\(k.adresse) entfernen …", role: .destructive) { ansicht.frage("Postfach von diesem Mac entfernen?", "Die Mails bleiben beim Anbieter, nur die Kopie auf diesem Mac wird gelöscht.", "Entfernen") { postfach.entferne(k); Schluesselbund.merke("", "postfach-" + k.art); ansicht.satz = nil } } }
         ForEach(["SCHADEN", "ALLGEMEIN"].filter { a in !postfach.konten.contains { $0.art == a } }, id: \.self) { a in Button(a == "SCHADEN" ? "Schadens-Postfach einrichten …" : "Allgemeines Postfach einrichten …") { ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: a)) } } }
+        Button("Weiteres Postfach einrichten …") { let art = "WEITERES" + kennung().prefix(8); ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: art)) } }
+        Divider(); Button("Regeln, Vorlagen und Abwesenheit …") { ansicht.oeffneBogen { MailEinstellungen() } }
       } label: { Label("Postfächer", systemImage: "gearshape") }
+      if !postfach.konten.isEmpty {
+        Menu {
+          Button("Neuer Ordner …") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Ordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n) { ansicht.meldung = postfach.fehler } } } } }
+          if let o = offen, o.spezial.isEmpty {
+            Button("Unterordner in „\(o.name)“ …") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Unterordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n, in: o.pfad) { ansicht.meldung = postfach.fehler } } } } }
+            Button("„\(o.name)“ umbenennen …") { ansicht.oeffneBogen { FreitextBogen(titel: "Ordner umbenennen", hilfe: "Name", text: o.name) { n in Task { if await postfach.benenneOrdner(k, o, n) { ordner = "INBOX" } else { ansicht.meldung = postfach.fehler } } } } }
+            Button("„\(o.name)“ löschen …", role: .destructive) { ansicht.frage("Ordner „\(o.name)“ löschen?", "Der Ordner und alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Löschen") { Task { if await postfach.loescheOrdner(k, o) { ordner = "INBOX" } else { ansicht.meldung = postfach.fehler } } } }
+          }
+          if let o = offen, ["TRASH", "JUNK"].contains(o.spezial) { Button("\(o.titel) leeren …", role: .destructive) { ansicht.frage("\(o.titel) leeren?", "Alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Leeren") { Task { if await !postfach.leereOrdner(k, o) { ansicht.meldung = postfach.fehler } } } } }
+          Button("Alle hier als gelesen markieren") { Task { for m in l where !m.gelesen { await postfach.setze(m, gelesen: true) } } }
+        } label: { Label("Ordner", systemImage: "folder") }
+        if !postfach.geplant.isEmpty { Button("Ausgang (\(postfach.geplant.count))", systemImage: "clock.arrow.circlepath") { ansicht.oeffneBogen { AusgangBogen() } } }
+      }
       Button("Abrufen", systemImage: "arrow.clockwise") { Task { await postfach.rufeAb(auch: (k, ordner)) } }.disabled(postfach.laeuft || postfach.konten.isEmpty)
       Button("Neue E-Mail", systemImage: "square.and.pencil") { var e = MailEntwurf(); e.text = "\n\n" + postfach.signatur(k); ansicht.oeffneBogen { MailBogen(e: e, konto: k) } }.disabled(postfach.konten.isEmpty)
     }
   }
-  private func name(_ o: MailOrdner) -> String { ["INBOX": "Posteingang", "SENT": "Gesendet", "DRAFTS": "Entwürfe", "TRASH": "Papierkorb", "JUNK": "Spam", "ARCHIVE": "Archiv"][o.spezial] ?? o.name }
+  /// Aktionen für mehrere gewählte Mails.
+  private func auswahl(_ k: String) -> some View {
+    HStack {
+      Text("\(mehr.count) ausgewählt").bold(); Button("Gelesen") { alle { await postfach.setze($0, gelesen: true) } }
+      Menu("Mehr") {
+        Button("Ungelesen") { alle { await postfach.setze($0, gelesen: false) } }; Button("Markieren") { alle { await postfach.setze($0, markiert: true) } }
+        Menu("Kategorie") { ForEach(postfach.kategorien) { c in Button(c.name) { alle { postfach.setzeKategorie($0, c.id, true) } } } }
+        Menu("Verschieben") { ForEach(postfach.ordner(k).filter { $0.pfad != ordner }) { o in Button(o.titel) { alle(true) { await postfach.verschiebe($0, nach: o.pfad) } } } }
+        if !postfach.schritte.isEmpty { Menu("QuickSteps") { ForEach(postfach.schritte) { q in Button(q.name) { alle { await postfach.fuehreAus(q.tut, $0) } } } } }
+      }.fixedSize()
+      Button("Papierkorb", systemImage: "trash") { alle(true) { await postfach.loesche($0) } }.labelStyle(.iconOnly).help("In den Papierkorb")
+    }.padding(.horizontal, 10).padding(.bottom, 8)
+  }
+  private func alle(_ weg: Bool = false, _ los: @escaping (Mail) async -> Void) { let l = mehr.compactMap(postfach.mail); if weg { mehr = []; ansicht.satz = nil }; Task { for m in l { await los(m) } } }
 }
 
 private struct MailDetail: View {
@@ -61,16 +99,20 @@ private struct MailDetail: View {
   @Environment(Postfach.self) private var postfach
   @State private var inhalt: MailInhalt?
   @State private var formatiert = true
+  @State private var kurz = ""
+  @State private var sendet = false
   var body: some View {
     let z = postfach.zuordnung(m)
     VStack(alignment: .leading, spacing: 8) {
-      Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).font(.title3.weight(.semibold)).textSelection(.enabled)
+      HStack { Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).font(.title3.weight(.semibold)).textSelection(.enabled); if inhalt?.wichtig == true { Marke(marke: ("wichtig", .rot)) }; ForEach(postfach.kategorien(m)) { Marke(marke: ($0.name, $0.ton)) } }
       Text("Von: \(m.vonName.isEmpty ? m.von : "\(m.vonName) <\(m.von)>")\nAn: \(m.an)" + (m.cc.isEmpty ? "" : "\nCc: \(m.cc)") + "\n\(zeitText(m.zeitpunkt))").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
       HStack {
         if let f = stand.satz("faelle", z.fallId) { Button("Fall \(f.text("fallnummer")) · \(stand.anzeigeName(f))") { ansicht.zeige(.faelle, f.id) }.buttonStyle(.link) } else if let f = stand.firma(z.firmaId) { Button(stand.voll(f)) { ansicht.zeige(.firmen, f.id) }.buttonStyle(.link) } else { Text("Nicht zugeordnet").foregroundStyle(.secondary) }
         Button("Zuordnen …") { ansicht.oeffneBogen { Zuordnen(m: m) } }
-        if m.eingehend, z.fallId.isEmpty { Button("Neuer Schadensfall …") { neuerFall() } }
+        if m.eingehend, z.fallId.isEmpty { Button("Neuer Schadensfall …") { neuerFall() } }; Button("Person …") { ansicht.oeffneBogen { PersonBogen(m: m) } }
       }
+      if let e = inhalt.flatMap({ Einladung($0.einladung) }) { EinladungZeile(e: e, m: m) }
+      if let an = inhalt?.lesebestaetigung, !an.isEmpty, m.eingehend, !postfach.bestaetigt(m) { HStack { Text("Der Absender möchte eine Lesebestätigung.").font(.callout).foregroundStyle(.secondary); Button("Senden") { Task { await postfach.bestaetige(m, an) } } } }
       if let a = inhalt?.anhaenge.filter({ !$0.inline }), !a.isEmpty { ScrollView(.horizontal) { HStack { ForEach(a.indices, id: \.self) { i in Menu(a[i].name) { Button("Öffnen") { ansicht.oeffne(a[i].name, a[i].daten) }; Button("Sichern unter …") { ansicht.sichere(a[i].name, UTType(filenameExtension: (a[i].name as NSString).pathExtension) ?? .data) { a[i].daten } } }.fixedSize() } } } }
       if inhalt?.html.isEmpty == false { Picker("Darstellung", selection: $formatiert) { Text("Formatiert").tag(true); Text("Nur Text").tag(false) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
       Divider()
@@ -78,18 +120,52 @@ private struct MailDetail: View {
     }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .task { inhalt = postfach.inhalt(m); if !m.gelesen { await postfach.setze(m, gelesen: true) } }
     .safeAreaInset(edge: .bottom) {
+      VStack(spacing: 10) {
+      if m.eingehend {
+        HStack { Menu("Vorlage") { ForEach(postfach.bausteine) { b in Button(b.titel) { kurz = b.text } } }.fixedSize(); TextField("Schnell antworten …", text: $kurz, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder); Button(sendet ? "Sendet …" : "Senden") { antworteKurz() }.disabled(sendet || kurz.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+      }
       HStack {
         Button("Papierkorb", systemImage: "trash") { Task { await postfach.loesche(m); if postfach.mail(m.id) == nil { ansicht.satz = nil } } }
-        Menu("Verschieben") { ForEach(postfach.ordner(m.konto).filter { $0.pfad != m.ordner }) { o in Button(o.name) { Task { await postfach.verschiebe(m, nach: o.pfad); if postfach.mail(m.id) == nil { ansicht.satz = nil } } } } }.fixedSize()
-        Button(m.markiert ? "Markierung entfernen" : "Markieren") { Task { await postfach.setze(m, markiert: !m.markiert) } }; Button("Ungelesen") { Task { await postfach.setze(m, gelesen: false); ansicht.satz = nil } }
-        Spacer(); Button("Weiterleiten …") { weiter() }; Button("Allen antworten …") { antworte(true) }; Button("Antworten …") { antworte(false) }.buttonStyle(.borderedProminent)
+        Menu("Verschieben") { ForEach(postfach.ordner(m.konto).filter { $0.pfad != m.ordner }) { o in Button(o.titel) { Task { await postfach.verschiebe(m, nach: o.pfad); if postfach.mail(m.id) == nil { ansicht.satz = nil } } } } }.fixedSize()
+        mehrMenue
+        Spacer(); if postfach.spezial(m.konto, "DRAFTS") == m.ordner { Button("Weiterschreiben …") { ansicht.oeffneBogen { MailBogen(e: postfach.entwurf(aus: m), konto: m.konto, zu: postfach.zuordnung(m), alt: m) } } }; Button("Weiterleiten …") { weiter() }; Button("Allen antworten …") { antworte(true) }; Button("Antworten …") { antworte(false) }.buttonStyle(.borderedProminent)
+      }
       }.padding(12).background(.bar)
     }
   }
+  private var mehrMenue: some View {
+    Menu("Mehr") {
+      Button(m.markiert ? "Markierung entfernen" : "Markieren") { Task { await postfach.setze(m, markiert: !m.markiert) } }; Button("Als ungelesen markieren") { Task { await postfach.setze(m, gelesen: false); ansicht.satz = nil } }
+      Button(postfach.istAngeheftet(m) ? "Nicht mehr anheften" : "Anheften") { postfach.hefte(m, !postfach.istAngeheftet(m)) }
+      Menu("Kategorie") { let da = postfach.kategorien(m).map(\.id); ForEach(postfach.kategorien) { c in Toggle(c.name, isOn: Binding(get: { da.contains(c.id) }, set: { postfach.setzeKategorie(m, c.id, $0) })) } }
+      Menu("Zurückstellen") { let h = heute(); Button("Bis morgen") { stelle(plusTage(h, 1)) }; Button("Bis nächsten Montag") { stelle(plusTage(montag(h), 7)) }; Button("Bis zu einem Tag …") { ansicht.oeffneBogen { TagBogen(titel: "Zurückstellen", knopf: "Zurückstellen", tag: plusTage(h, 2)) { stelle($0) } } }; if !postfach.zurueckBis(m).isEmpty { Button("Wieder anzeigen") { stelle("") } } }
+      if !postfach.schritte.isEmpty { Menu("QuickSteps") { ForEach(postfach.schritte) { q in Button(q.name) { Task { await postfach.fuehreAus(q.tut, m); if postfach.mail(m.id) == nil { ansicht.satz = nil } } } } } }
+      Divider()
+      if m.eingehend {
+        if let p = postfach.spezial(m.konto, "JUNK"), p != m.ordner { Button("Spam") { ab(p) } }; Button("Aufräumen …") { ansicht.oeffneBogen { AufraeumenBogen(m: m) } }
+        Button("Regel daraus machen …") { var r = MailRegel(); r.von = m.von; let neu = r; ansicht.oeffneBogen { RegelBogen(r: neu) } }
+        if let a = inhalt?.abmelden, !a.isEmpty { Button("Newsletter abbestellen …") { bestelleAb(a) } }
+      }
+      Button("Aufgabe daraus …") { var a = stand.neueAufgabe(m.betreff); a.setze("text", String(m.text.prefix(2000))); let neu = a; ansicht.oeffneBogen { AufgabeBogen(a: neu) } }
+      Divider()
+      Button("Als PDF sichern …") { ansicht.sicherePdf("E-Mail", postfach.druckHtml(m), .hoch) }
+      Button("Als .eml sichern …") { ansicht.sichere("E-Mail.eml", .emailMessage) { postfach.quelle(m) ?? Data() } }
+      Button("Quelltext ansehen …") { let t = String(decoding: (postfach.quelle(m) ?? Data()).prefix(60000), as: UTF8.self); ansicht.oeffneBogen { Einblick(titel: "Quelltext", breite: 720) { Text(t).font(.caption.monospaced()).textSelection(.enabled) } } }
+    }.fixedSize()
+  }
+  private func stelle(_ t: String) { postfach.stelleZurueck(m, bis: t); ansicht.satz = nil }
+  private func ab(_ p: String) { Task { await postfach.verschiebe(m, nach: p); if postfach.mail(m.id) == nil { ansicht.satz = nil } } }
+  private func bestelleAb(_ a: String) {
+    if a.hasPrefix("https://") { ansicht.frage("Abmeldeseite im Browser öffnen?", a, "Öffnen") { if let u = URL(string: a) { NSWorkspace.shared.open(u) } }; return }
+    guard let u = URLComponents(string: a) else { return }; var e = MailEntwurf(); e.an = u.path; e.betreff = u.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "Abmelden"; e.text = "Bitte abmelden."; let neu = e; ansicht.oeffneBogen { MailBogen(e: neu, konto: m.konto) }
+  }
+  private func antworteKurz() {
+    var e = postfach.antwort(auf: m); let name = m.vonName; e.text = "Guten Tag\(name.isEmpty ? "" : " " + name),\n\n\(kurz)" + e.text; sendet = true; let neu = e
+    Task { do { try await postfach.sende(neu, konto: m.konto, zu: postfach.zuordnung(m)); kurz = ""; ansicht.meldung = "Antwort gesendet." } catch { ansicht.meldung = error.localizedDescription }; sendet = false }
+  }
   private func antworte(_ alle: Bool) { ansicht.oeffneBogen { MailBogen(e: postfach.antwort(auf: m, alle: alle), konto: m.konto, zu: postfach.zuordnung(m)) } }
   private func weiter() {
-    var e = MailEntwurf(); e.betreff = "Fwd: " + m.betreff; e.text = "\n\n\(postfach.signatur(m.konto))\n\n---------- Weitergeleitet ----------\nVon: \(m.von)\nAm: \(zeitText(m.zeitpunkt))\nBetreff: \(m.betreff)\n\n\(m.text)"; e.anhaenge = inhalt?.anhaenge.filter { !$0.inline } ?? []
-    ansicht.oeffneBogen { MailBogen(e: e, konto: m.konto) }
+    let e = postfach.weiterleitung(m); ansicht.oeffneBogen { MailBogen(e: e, konto: m.konto) }
   }
   private func neuerFall() {
     // Mail erst zuordnen, wenn der Fall wirklich angelegt ist
@@ -137,30 +213,53 @@ struct MailBogen: View {
   @State var e: MailEntwurf
   let konto: String
   var zu = Zuordnung()
+  /// Entwurf auf dem Server, aus dem diese Mail stammt
+  var alt: Mail?
+  @Environment(Stand.self) private var stand
   @Environment(Postfach.self) private var postfach
   @Environment(Ansicht.self) private var ansicht
   @Environment(\.dismiss) private var schliesse
   @State private var laeuft = false
   @State private var fehler = ""
   @State private var mehr = false
+  @State private var nachfassen = ""
+  @State private var am: Date?
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack { Text("E-Mail").font(.headline); Spacer(); Text("von \(postfach.konten.first { $0.art == konto }?.adresse ?? "")").foregroundStyle(.secondary) }
       TextField("An", text: $e.an); if mehr || !e.cc.isEmpty { TextField("Cc", text: $e.cc); TextField("Bcc", text: $e.bcc) }
       TextField("Betreff", text: $e.betreff); TextEditor(text: $e.text).font(.body).frame(minHeight: 280).overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary)).accessibilityLabel("Text der E-Mail")
       ForEach(e.anhaenge.indices, id: \.self) { i in HStack { Label(e.anhaenge[i].name, systemImage: "paperclip"); Button("Entfernen") { e.anhaenge.remove(at: i) }.buttonStyle(.link) } }
+      if let am { HStack { DatePicker("Senden am", selection: Binding(get: { am }, set: { self.am = $0 }), in: Date()...); Button("Sofort senden") { self.am = nil } } }
+      if !nachfassen.isEmpty { HStack { TagWahl(titel: "Nachfassen ohne Antwort am", tag: $nachfassen); Button("Nicht nachfassen") { nachfassen = "" } } }
       if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       HStack {
+        Menu("Vorlage") {
+          ForEach(postfach.bausteine) { b in Button(b.titel) { e.text = b.text + e.text } }
+          if let f = stand.firma(zu.firmaId) { Divider(); ForEach(firmenvorlagen) { v in Button(v.titel) { let s = stand.firmenbrief(v, f); e.betreff = s.betreff; e.text = s.text } } }
+        }.fixedSize()
+        Menu("Optionen") {
+          Toggle("Lesebestätigung anfordern", isOn: $e.lesebestaetigung); Toggle("Als wichtig kennzeichnen", isOn: $e.wichtig); Button("Nachfassen, wenn keine Antwort kommt") { nachfassen = plusTage(heute(), 7) }; Divider()
+          Button("In einer Stunde senden") { am = Date().addingTimeInterval(3600) }; Button("Morgen um 8 Uhr senden") { am = acht(plusTage(heute(), 1)) }; Button("Montag um 8 Uhr senden") { am = acht(plusTage(montag(heute()), 7)) }
+        }.fixedSize()
         Button("Datei anhängen …", systemImage: "paperclip") { for u in waehleDateien() { if let d = try? Data(contentsOf: u) { e.anhaenge.append(MailAnhang(name: u.lastPathComponent, typ: UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream", daten: d)) } } }
         if !mehr, e.cc.isEmpty { Button("Cc/Bcc") { mehr = true } }
-        Spacer(); Button("Abbrechen", role: .cancel) { schliesse() }.keyboardShortcut(.cancelAction)
-        Button(laeuft ? "Sendet …" : "Senden") { sende() }.buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(e.an).isEmpty)
+        Spacer(); Button("Abbrechen", role: .cancel) { schliesse() }.keyboardShortcut(.cancelAction); Button("Als Entwurf sichern") { entwurf() }.disabled(laeuft)
+        Button(laeuft ? "Sendet …" : am == nil ? "Senden" : "Planen") { sende() }.buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(e.an).isEmpty)
       }
-    }.textFieldStyle(.roundedBorder).padding(20).frame(width: 720)
+    }.textFieldStyle(.roundedBorder).padding(20).frame(width: 860)
   }
+  private func acht(_ tag: String) -> Date { alsDatum(tag).flatMap { Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: $0) } ?? Date() }
+  private func entwurf() { laeuft = true; fehler = ""; Task { do { try await postfach.legeEntwurf(e, konto: konto, statt: alt); schliesse() } catch { fehler = error.localizedDescription }; laeuft = false } }
   private func sende() {
-    laeuft = true; fehler = ""
-    Task { do { try await postfach.sende(e, konto: konto, zu: zu); schliesse(); if !postfach.fehler.isEmpty { ansicht.meldung = postfach.fehler } } catch { fehler = error.localizedDescription }; laeuft = false }
+    laeuft = true; fehler = ""; let sek = Int(stand.einstellung("mailRueckgaengig", "5")) ?? 5
+    if !nachfassen.isEmpty { postfach.fasseNach(e, am: nachfassen) }
+    if am != nil || sek > 0 {
+      let id = postfach.plane(e, konto: konto, zu: zu, am: am ?? Date().addingTimeInterval(Double(sek))); if let alt { Task { await postfach.loesche(alt) } }; schliesse()
+      if am == nil { ansicht.ausgang = id; Task { try? await Task.sleep(for: .seconds(Double(sek) + 0.2)); if ansicht.ausgang == id { ansicht.ausgang = nil }; await postfach.sendeFaellige(); if !postfach.fehler.isEmpty { ansicht.meldung = postfach.fehler } } }
+      return
+    }
+    Task { do { try await postfach.sende(e, konto: konto, zu: zu); if let alt { await postfach.loesche(alt) }; schliesse(); if !postfach.fehler.isEmpty { ansicht.meldung = postfach.fehler } } catch { fehler = error.localizedDescription }; laeuft = false }
   }
 }
 private struct KontoBogen: View {
@@ -171,7 +270,7 @@ private struct KontoBogen: View {
   @Environment(Postfach.self) private var postfach
   @Environment(\.dismiss) private var zu
   var body: some View {
-    Bogen(titel: k.art == "SCHADEN" ? "Schadens-Postfach" : "Allgemeines Postfach", knopf: laeuft ? "Prüfe …" : "Prüfen und sichern", gesperrt: laeuft || mailAdressen(k.adresse).isEmpty || passwort.isEmpty || k.imapHost.isEmpty || k.smtpHost.isEmpty, breite: 520, ok: los) {
+    Bogen(titel: k.art == "SCHADEN" ? "Schadens-Postfach" : k.art == "ALLGEMEIN" ? "Allgemeines Postfach" : "Weiteres Postfach", knopf: laeuft ? "Prüfe …" : "Prüfen und sichern", gesperrt: laeuft || mailAdressen(k.adresse).isEmpty || passwort.isEmpty || k.imapHost.isEmpty || k.smtpHost.isEmpty, breite: 520, ok: los) {
       Menu("Anbieter übernehmen") { ForEach(mailAnbieter) { a in Button(a.id) { k.imapHost = a.imap; k.imapPort = 993; k.imapSicherheit = .ssl; k.smtpHost = a.smtp; k.smtpPort = a.smtpPort; k.smtpSicherheit = a.sicherheit } } }
       TextField("E-Mail-Adresse", text: $k.adresse); SecureField("Passwort", text: $passwort); TextField("Absendername", text: $k.name); TextField("Benutzername (falls abweichend)", text: $k.benutzer)
       Section("Posteingang (IMAP)") { TextField("Server", text: $k.imapHost); TextField("Port", value: $k.imapPort, format: .number.grouping(.never)); sicherheit($k.imapSicherheit) }

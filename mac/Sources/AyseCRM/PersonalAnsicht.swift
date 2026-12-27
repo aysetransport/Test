@@ -20,20 +20,25 @@ struct PersonalAnsicht: View {
         Button("Fahrerkarten einlesen …") { FahrerkartenBogen.waehle(stand, ansicht) }
         Button("Personal-Datei einlesen …") { PersonalImportBogen.waehle(stand, ansicht) }
         Button("Doppelte suchen …") { ansicht.oeffneBogen { DoppelteBogen() } }
+        Divider()
+        Button("Abwesenheiten aller …") { ansicht.oeffneBogen { AbwesenheitenBogen() } }; Button("Anwesenheitsliste …") { ansicht.oeffneBogen { AnwesenheitBogen() } }
+        Button("Fristen- und Schulungsmatrix …") { ansicht.oeffneBogen { FristenmatrixBogen() } }; Button("Ausgegebene Ausrüstung …") { ansicht.oeffneBogen { AusruestungBogen() } }
+        if stand.istAdmin { Button("Aushilfen abrechnen …") { ansicht.oeffneBogen { AushilfenBogen() } } }
+        Button("Rundnachricht …") { ansicht.oeffneBogen { RundnachrichtBogen() } }
         Divider(); Button("Personal als CSV …") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }
       } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
       Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } }
     }
   }
 }
-private struct MaBogen: View {
+struct MaBogen: View {
   let m: Datensatz
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   var body: some View {
     SatzBogen(m.text("name").isEmpty ? "Neue Person" : m.text("name"), mitarbeiterFelder.filter { stand.istAdmin || $0.titel != "Lohn" }, m) { n in
       if let d = stand.mitarbeiterNamens(n.text("name")), d.id != m.id { ansicht.meldung = "Den Namen „\(d.text("name"))“ gibt es schon. Bitte einen Zusatz ergänzen, sonst verwechselt die Tourenplanung die beiden."; return }
-      stand.speichereMitarbeiter(stand.speichereGeaendertes("mitarbeiter", vorher: m, n)); ansicht.satz = m.id
+      stand.speichereMitarbeiter(stand.speichereGeaendertes("mitarbeiter", vorher: m, n)); ansicht.zeige(.personal, m.id)
     }
   }
 }
@@ -45,7 +50,7 @@ private struct MaDetail: View {
   var body: some View {
     let g = zeitraum.grenzen(), a = stand.auswertung(m, g.von, g.bis), u = stand.urlaubskonto(m), s = stand.tagesstatus(m)
     Form {
-      Section { Kopf(titel: m.text("name"), marke: (s.text, s.farbe)); ForEach(stand.fristen(mitarbeiter: m).filter { $0.tage <= fristVorlauf }) { f in Label("\(f.titel): \(f.text)", systemImage: "calendar.badge.exclamationmark").foregroundStyle(f.farbe.farbe) } }
+      Section { Kopf(titel: m.text("name"), marke: (s.text, s.farbe)); ForEach(stand.fristen(mitarbeiter: m).filter { $0.tage <= fristVorlauf }) { f in Label("\(f.titel): \(f.text)", systemImage: "calendar.badge.exclamationmark").foregroundStyle(f.farbe.farbe) }; if !(m.text("telefon") + m.text("email")).isEmpty { KontaktKnoepfe(telefon: m.text("telefon"), email: m.text("email"), text: "Hallo \(stand.vorname(m)), ") } }
       Section("Auswertung") {
         Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }
         Kacheln { Kachel(titel: "Einsatztage", wert: "\(a.tage)"); Kachel(titel: "Touren", wert: "\(a.touren)"); Kachel(titel: "Krank", wert: "\(a.krank)"); Kachel(titel: "Schäden", wert: "\(a.schaeden.count)") }
@@ -53,17 +58,19 @@ private struct MaDetail: View {
         if let k = stand.ueberstundenkonto(m) { LabeledContent("Überstundenkonto", value: stdText(k)) }
         if stand.istAdmin, a.kostenCent > 0 { LabeledContent("Lohnkosten", value: geld(a.kostenCent) + (a.kostenProTag.map { " · \(geld($0)) je Tag" } ?? "")) }
       }
+      Section("Monat") { PersonMonat(m: m) }
       Section("Abwesenheiten") {
         ForEach(stand.abwesenheiten(m.id).prefix(20)) { x in
           eintrag(Zeile(titel: x.text("grund"), rechts: datumText(x.text("von")) + (x.text("bis").isEmpty || x.text("bis") == x.text("von") ? "" : " – " + datumText(x.text("bis"))), unten: x.text("notiz")), { abwesenheit(x) }) { stand.entferne("abwesenheiten", x) }
         }
-        Button("Abwesenheit eintragen …", systemImage: "plus") { abwesenheit(Datensatz(["id": .text(kennung()), "mitarbeiterId": .text(m.id), "grund": .text("Urlaub"), "von": .text(heute()), "bis": .text(heute())])) }
+        Button("Abwesenheit eintragen …", systemImage: "plus") { abwesenheit(neueAbwesenheit(m.id)) }
       }
       FelderAnzeige(abschnitte: mitarbeiterFelder.filter { stand.istAdmin || $0.titel != "Lohn" }, d: m, ohne: ["name"])
       Section("Personalakte") {
         ForEach(stand.personalakte(m.id)) { x in
           let geldText = zeile([x.cent("bruttoCent") > 0 ? "brutto " + geld(x.cent("bruttoCent")) : "", x.cent("nettoCent") > 0 ? "netto " + geld(x.cent("nettoCent")) : ""])
           eintrag(Zeile(titel: personalEintraege.text(x.art), rechts: datumText(x.text("datum")), unten: zeile([geldText, x.text("text")])), { akte(x) }) { stand.entferne("personaleintraege", x) }
+          if x.art == "ABMAHNUNG" { Button("Abmahnung schreiben …") { ansicht.oeffneBogen { BriefBogen(vorlage: "ABMAHNUNG", an: .person(m.id), eintrag: x) } }.buttonStyle(.link) }
         }
         Menu { ForEach(personalEintraege.filter { stand.istAdmin || $0.k != "LOHN" }) { a in Button(a.l) { akte(Datensatz(["id": .text(kennung()), "mitarbeiterId": .text(m.id), "art": .text(a.k), "datum": .text(a.k == "LOHN" ? heute().prefix(7) + "-01" : heute())])) } } } label: { Label("Eintrag hinzufügen", systemImage: "plus") }.fixedSize()
       }
@@ -75,6 +82,10 @@ private struct MaDetail: View {
     .safeAreaInset(edge: .bottom) {
       HStack {
         Menu("Mehr") {
+          Button("Brief schreiben …") { ansicht.oeffneBogen { BriefBogen(vorlage: "FREI", an: .person(m.id)) } }
+          Button("Aufgabe anlegen …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("mitarbeiter", m.id))) } }
+          Button("Einarbeitung anlegen") { let n = stand.legeEinarbeitungAn(m); ansicht.meldung = n == 0 ? "Die Einarbeitung für \(m.text("name")) ist schon angelegt." : "\(n) Aufgaben zur Einarbeitung angelegt." }
+          DruckMenue(titel: "Ausrüstungsprotokoll", name: "Ausruestung_\(m.text("name"))") { stand.ausruestungHtml(m) }
           Button("Zusammenführen …") { ansicht.oeffneBogen { ZusammenBogen(a: m) } }
           Divider()
           Button("Löschen …", role: .destructive) { ansicht.frage("„\(m.text("name"))“ löschen?", "Personalakte, Zeiten und Abwesenheiten werden auf allen Geräten gelöscht. Wer nur ausscheidet, bekommt besser ein Austrittsdatum.", "Löschen") { ansicht.satz = nil; stand.loescheMitarbeiter(m) } }
@@ -87,14 +98,7 @@ private struct MaDetail: View {
     HStack { Button(action: auf) { z }.buttonStyle(.plain); Button { ansicht.frage("Eintrag löschen?", z.titel + " " + z.rechts, "Löschen", weg) } label: { Label("Löschen", systemImage: "trash").labelStyle(.iconOnly) }.buttonStyle(.borderless) }
   }
   private func akte(_ x: Datensatz) { ansicht.oeffneBogen { SatzBogen(personalEintraege.text(x.art), [Abschnitt(m.text("name"), x.art == "LOHN" ? lohnFelder : personalEintragFelder)], x) { stand.speicherePersonalEintrag(stand.speichereGeaendertes("personaleintraege", vorher: x, $0)) } } }
-  private func abwesenheit(_ x: Datensatz) {
-    ansicht.oeffneBogen {
-      SatzBogen("Abwesenheit: " + m.text("name"), [Abschnitt("", abwesenheitFelder)], x) { stand.speichereAbwesenheit(stand.speichereGeaendertes("abwesenheiten", vorher: x, $0)) } zusatz: { $d in
-        Picker("Grund", selection: Binding(get: { d.text("grund") }, set: { d.setze("grund", $0) })) { ForEach(abwesenheitGruende + (abwesenheitGruende.contains(d.text("grund")) ? [] : [d.text("grund")]), id: \.self) { Text($0).tag($0) } }
-        Hinweise(l: stand.abwesenheitHinweise(m.id, d.text("von"), d.text("bis").isEmpty ? d.text("von") : d.text("bis")))
-      }
-    }
-  }
+  private func abwesenheit(_ x: Datensatz) { ansicht.oeffneBogen { AbwesenheitBogen(x: x) } }
 }
 
 struct ZeitenAnsicht: View {
@@ -119,7 +123,12 @@ struct ZeitenAnsicht: View {
     .toolbar {
       DruckMenue(titel: "Stundenzettel", name: "Stundenzettel_\(monat)") { stand.stundenzettelHtml(ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l, monat) }
       Button("Excel", systemImage: "tablecells.badge.ellipsis") { let p = ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l; ansicht.sichere("Zeiten_\(monat).xlsx", .xlsx) { stand.zeitenXlsx(p, monat) } }.help("Arbeitszeiten als Excel-Mappe")
-      Button("Lohnbüro-CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)) }
+      Button("Lohnbüro-CSV", systemImage: "tablecells") {
+        guard stand.istAdmin, stand.name == "Admin" else { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); return }
+        Task { // Vorschüsse gibt die Cloud nur dem Hauptadmin
+          do { let v = try await stand.vorschuesse(); ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat, vorschuesse: v)) } catch { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); ansicht.meldung = "Die Liste ist ohne Vorschüsse gespeichert: \(error.localizedDescription)" }
+        }
+      }
     }
   }
   private func detail(_ m: Datensatz) -> some View {

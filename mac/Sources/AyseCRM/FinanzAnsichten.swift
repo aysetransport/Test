@@ -25,6 +25,9 @@ struct EingangAnsicht: View {
     .searchable(text: $ansicht.suche, prompt: "Lieferant, Nummer").navigationTitle("Eingangsrechnungen")
     .toolbar {
       Button("E-Rechnung einlesen …", systemImage: "square.and.arrow.down") { liesEin() }.help("XRechnung (XML) oder ZUGFeRD-PDF")
+      let n = stand.eingereichteBelege().count
+      if n > 0 { Button("Belege der Fahrer (\(n))", systemImage: "camera") { ansicht.oeffneBogen { EingereichteBogen() } }.help("Von Fahrern eingereichte Belege prüfen") }
+      Button("Scans einlesen …", systemImage: "doc.viewfinder") { let u = waehleDateien([.pdf, .image]); if !u.isEmpty { ansicht.oeffneBogen { EingangStapel(urls: u) } } }.help("Mehrere gescannte Rechnungen auf einmal erfassen")
       Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { EingangBogen(neu()) } }
     }
     .dropDestination(for: URL.self) { l, _ in l.forEach(lies); return !l.isEmpty }

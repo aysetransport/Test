@@ -99,6 +99,30 @@ import XCTest
     XCTAssertFalse(d.split(separator: 10).contains { $0.count > 900 }, "Zeilen zu lang")
   }
 
+  func testPostfachWerkzeuge() async throws {
+    let server = try MailProbe(); defer { server.ende() }
+    let brief = { (von: String, betreff: String, id: String, mehr: String) in Data("From: \(von)\r\nTo: schaden@example.de\r\nSubject: \(betreff)\r\nMessage-ID: <\(id)>\r\nDate: \(server.datum)\r\n\(mehr)\r\nText\r\n".utf8) }
+    let s = leer(), p = Postfach(s) { _ in "geh\"eim ü" }; var k = MailKonto(art: "SCHADEN"); k.adresse = "schaden@example.de"; k.imapHost = "127.0.0.1"; k.smtpHost = "127.0.0.1"; k.imapPort = server.imap; k.smtpPort = server.smtp; k.imapSicherheit = .keine; k.smtpSicherheit = .keine
+    server.lege("INBOX", brief("alt@x.de", "Alt", "a0", "")); try await p.speichere(k, passwort: "geh\"eim ü"); _ = await p.rufeAb()
+    // Ordner mit Umlaut, umbenennen, löschen
+    let da = await p.legeOrdnerAn("SCHADEN", "Prüfen"); XCTAssertTrue(da, p.fehler); let o = try XCTUnwrap(p.ordner("SCHADEN").first { $0.name == "Prüfen" }); XCTAssertEqual(o.pfad, "Pr&APw-fen")
+    let um = await p.benenneOrdner("SCHADEN", o, "Ablage"); XCTAssertTrue(um, p.fehler); let ablage = try XCTUnwrap(p.ordner("SCHADEN").first { $0.name == "Ablage" })
+    // Regel, Abwesenheit und Nachfassen greifen nur bei neuen Mails; Newsletter bekommen keine Antwort
+    var r = MailRegel(); XCTAssertFalse(r.passt(p.mails("SCHADEN", "INBOX")[0], wichtig: true), "ohne Bedingung passt keine Regel"); r.name = "R"; r.von = "foo, werbung@"; r.dann.ordner = ablage.pfad; r.dann.kategorie = "Kunde"; p.regeln = [r]
+    var ab = Abwesenheitsantwort(); ab.an = true; ab.text = "Bin weg"; p.abwesend = ab; var warte = MailEntwurf(); warte.an = "kunde@y.de"; warte.betreff = "Frage"; p.fasseNach(warte, am: plusTage(heute(), 3))
+    server.lege("INBOX", brief("werbung@x.de", "Angebot", "a1", "List-Unsubscribe: <https://x.de/ab>\r\n")); server.lege("INBOX", brief("kunde@y.de", "Re: Frage", "a2", "")); server.lege("INBOX", brief("kunde@y.de", "Noch was", "a3", ""))
+    let neu = await p.rufeAb(); XCTAssertEqual(p.fehler, ""); XCTAssertEqual(neu, 3); XCTAssertEqual(server.anzahl(ablage.pfad), 1); XCTAssertEqual(server.anzahl("INBOX"), 3)
+    XCTAssertEqual(server.gesendet.map { mailLesen($0).an }, ["kunde@y.de"], "jede Adresse nur einmal, nie an Newsletter"); XCTAssertTrue(mailLesen(server.gesendet[0]).automatisch); XCTAssertTrue(s.aufgaben(erledigt: false).isEmpty)
+    // Zurückstellen, Anheften, später senden und zurückholen
+    let m = try XCTUnwrap(p.mails("SCHADEN", "INBOX").first { $0.messageId == "a2" }), alt = try XCTUnwrap(p.mails("SCHADEN", "INBOX").first { $0.messageId == "a0" }); p.stelleZurueck(m, bis: plusTage(heute(), 2)); XCTAssertFalse(p.liste("SCHADEN", "INBOX").contains(m)); p.hefte(alt, true); XCTAssertEqual(p.liste("SCHADEN", "INBOX").first?.messageId, "a0")
+    var e = MailEntwurf(); e.an = "z@y.de"; e.betreff = "Später"; let g = p.plane(e, konto: "SCHADEN", zu: Zuordnung(), am: Date().addingTimeInterval(60)); await p.sendeFaellige(); XCTAssertEqual(server.gesendet.count, 1); XCTAssertEqual(p.holeZurueck(g)?.e.betreff, "Später"); XCTAssertNil(p.holeZurueck(g))
+    _ = p.plane(e, konto: "SCHADEN", zu: Zuordnung(), am: Date()); await p.sendeFaellige(); XCTAssertEqual(server.gesendet.count, 2); XCTAssertTrue(p.geplant.isEmpty)
+    try await p.legeEntwurf(e, konto: "SCHADEN"); XCTAssertEqual(server.anzahl("Entw&APw-rfe"), 1)
+    await p.loesche(alt); let korb = try XCTUnwrap(p.ordner("SCHADEN").first { $0.spezial == "TRASH" }); let geleert = await p.leereOrdner("SCHADEN", korb); XCTAssertTrue(geleert, p.fehler); XCTAssertEqual(server.anzahl("Papierkorb"), 0)
+    let eingang = p.ordner("SCHADEN")[0], nein = await p.leereOrdner("SCHADEN", eingang); XCTAssertFalse(nein, "nur Papierkorb und Spam lassen sich leeren"); XCTAssertEqual(server.anzahl("INBOX"), 2)
+    let weg = await p.loescheOrdner("SCHADEN", ablage); XCTAssertTrue(weg, p.fehler); XCTAssertEqual(Postfach(s) { _ in "" }.regeln.count, 1)
+  }
+
   func testPostfachHoltOrdnetZuUndSendet() async throws {
     let server = try MailProbe(); defer { server.ende() }
     let heutige = { (von: String, betreff: String, id: String, mehr: String) in Data("From: \(von)\r\nTo: schaden@example.de\r\nSubject: \(betreff)\r\nMessage-ID: <\(id)>\r\nDate: \(server.datum)\r\n\(mehr)\r\nHallo {5}\r\nText \(id)\r\n".utf8) }
@@ -168,13 +192,19 @@ final class MailProbe: @unchecked Sendable {
       let marke = String(z.split(separator: " ")[0]), b = String(z.dropFirst(marke.count + 1)), ok = marke + " OK fertig\r\n", name = treffer(b, "\"([^\"]*)\"")?[1] ?? "", u = treffer(b, "^UID \\w+ (\\d+)").flatMap { Int($0[1]) } ?? 0
       if b.hasPrefix("LOGIN") { return (lit == Data("geh\"eim ü".utf8) ? ok : marke + " NO [AUTHENTICATIONFAILED] nein\r\n", false) }
       if b == "CAPABILITY" { return ("* CAPABILITY IMAP4rev1 UIDPLUS\r\n" + ok, false) }
-      if b.hasPrefix("LIST") { return ("* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\Sent) \"/\" Gesendet\r\n* LIST () \"/\" \"Entw&APw-rfe\"\r\n* LIST () \"/\" \"Papierkorb\"\r\n* LIST (\\Noselect) \"/\" \"Leer\"\r\n" + ok, false) }
+      if b == "LIST \"\" \"\"" { return ("* LIST (\\Noselect) \"/\" \"\"\r\n" + ok, false) }
+      if b.hasPrefix("CREATE") { ordner[name] = []; return (ok, false) }
+      if b.hasPrefix("RENAME"), let n = treffer(b, "\" \"([^\"]*)\"")?[1] { ordner[n] = ordner.removeValue(forKey: name); return (ok, false) }
+      if b.hasPrefix("DELETE") { ordner[name] = nil; return (ok, false) }
+      if b.hasPrefix("LIST") { return ("* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\Sent) \"/\" Gesendet\r\n* LIST () \"/\" \"Entw&APw-rfe\"\r\n* LIST () \"/\" \"Papierkorb\"\r\n* LIST (\\Noselect) \"/\" \"Leer\"\r\n" + ordner.keys.filter { !["INBOX", "Gesendet", "Papierkorb", "Entw&APw-rfe"].contains($0) }.map { "* LIST () \"/\" \"\($0)\"\r\n" }.joined() + ok, false) }
       if b.hasPrefix("SELECT") { o = name; return ("* \(ordner[o]!.count) EXISTS\r\n* OK [UIDVALIDITY 7] x\r\n" + ok, false) }
       if b.hasPrefix("UID SEARCH") { return ("* SEARCH" + ordner[o]!.map { " \($0.uid)" }.joined() + "\r\n" + ok, false) }
       if b.contains("BODY.PEEK") { guard let m = ordner[o]!.first(where: { $0.uid == u }) else { return (ok, false) }; return ("* 1 FETCH (UID \(u) BODY[] {\(m.d.count)}\r\n" + String(decoding: m.d, as: UTF8.self) + ")\r\n" + ok, false) }
       if b.hasPrefix("UID FETCH") { return (ordner[o]!.map { "* 1 FETCH (UID \($0.uid) FLAGS (\($0.f.joined(separator: " "))))\r\n" }.joined() + ok, false) }
       if b.hasPrefix("UID STORE"), let i = ordner[o]!.firstIndex(where: { $0.uid == u }), let f = treffer(b, "([+-])FLAGS.SILENT \\(([^)]*)\\)") { if f[1] == "+" { ordner[o]![i].f.insert(f[2]) } else { ordner[o]![i].f.remove(f[2]) }; return (ok, false) }
       if b.hasPrefix("UID COPY"), let m = ordner[o]!.first(where: { $0.uid == u }) { uid += 1; ordner[name]!.append(M(uid: uid, f: m.f, d: m.d)); return (ok, false) }
+      if b.hasPrefix("UID STORE 1:*") { for i in ordner[o]!.indices { ordner[o]![i].f.insert("\\Deleted") }; return (ok, false) }
+      if b == "EXPUNGE" { ordner[o]!.removeAll { $0.f.contains("\\Deleted") }; return (ok, false) }
       if b.hasPrefix("UID EXPUNGE") { ordner[o]!.removeAll { $0.uid == u && $0.f.contains("\\Deleted") }; return (ok, false) }
       if b.hasPrefix("APPEND") { uid += 1; ordner[name]!.append(M(uid: uid, f: ["\\Seen"], d: lit)); return (ok, false) }
       return b == "LOGOUT" ? ("* BYE\r\n" + ok, true) : (marke + " BAD unbekannt: \(b)\r\n", false)

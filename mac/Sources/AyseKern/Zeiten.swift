@@ -109,12 +109,12 @@ public func zeitZaehlt(_ z: Datensatz) -> Bool { z.text("quelle") != "PLAN" || z
   }
   func zeitPersonal(_ monat: String) -> [Datensatz] { personal.filter { aktiv($0) || !zeiten($0.id, monat + "-01", monat + "-31").isEmpty } }
 
-  func lohnbueroCsv(_ monat: String) -> String {
+  func lohnbueroCsv(_ monat: String, vorschuesse v: [Datensatz]? = nil) -> String {
     let std = { (n: Int?) in n.map { dezimal(Double($0) / 60, 2) } ?? "" }
-    return csv([["Personalnummer", "Name", "Monat", "Arbeitstage", "Stunden", "Sollstunden", "Saldo", "Sonntagsstunden", "Feiertagsstunden", "Nachtstunden", "Urlaubstage", "Krankheitstage", "offene Entwürfe", "Überstundenkonto bis Vormonat", "Tage Verpflegungspauschale", "Verpflegungspauschale EUR"]]
+    return csv([["Personalnummer", "Name", "Monat", "Arbeitstage", "Stunden", "Sollstunden", "Saldo", "Sonntagsstunden", "Feiertagsstunden", "Nachtstunden", "Urlaubstage", "Krankheitstage", "offene Entwürfe", "Überstundenkonto bis Vormonat", "Tage Verpflegungspauschale", "Verpflegungspauschale EUR"] + (v == nil ? [] : ["Vorschuss im Monat EUR", "Rückzahlung im Monat EUR", "Vorschuss offen am Monatsende EUR"])]
       + zeitPersonal(monat).map { m in
         let z = zeitMonat(m, monat), a = auswertung(m, monat + "-01", monatsEnde(monat))
-        return [m.text("personalnummer"), m.text("name"), monat, String(z.arbeitstage), std(z.summe), std(z.soll), std(z.ueber), std(z.sonntag), std(z.feiertag), std(z.nacht), String(a.urlaub), String(a.krank), String(z.entwuerfe), std(ueberstundenkonto(m)), String(z.vmaTage), geldOhneSymbol(z.vmaTage * vmaCent)]
+        return [m.text("personalnummer"), m.text("name"), monat, String(z.arbeitstage), std(z.summe), std(z.soll), std(z.ueber), std(z.sonntag), std(z.feiertag), std(z.nacht), String(a.urlaub), String(a.krank), String(z.entwuerfe), std(ueberstundenkonto(m)), String(z.vmaTage), geldOhneSymbol(z.vmaTage * vmaCent)] + (v.map { vorschussSpalten($0, m.id, monat) } ?? [])
       })
   }
   func stundenzettelHtml(_ liste: [Datensatz], _ monat: String) -> String {

@@ -66,6 +66,13 @@ func ausUtf7(_ s: String) -> String {
   return r + rest
 }
 
+/// Gegenstück zu `ausUtf7`: „Entwürfe“ → „Entw&APw-rfe“.
+func nachUtf7(_ s: String) -> String {
+  var r = "", offen = ""; func leere() { if !offen.isEmpty { r += "&" + offen.data(using: .utf16BigEndian)!.base64EncodedString().replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "/", with: ",") + "-"; offen = "" } }
+  for c in s.unicodeScalars { if c.value >= 32, c.value < 127 { leere(); r += c == "&" ? "&-" : String(c) } else { offen.unicodeScalars.append(c) } }
+  leere(); return r
+}
+
 final class Imap: @unchecked Sendable {
   struct Antwort { var text: String, literale: [Data] }
   private let l: Leitung; private var nr = 0, kann = ""
@@ -140,9 +147,18 @@ final class Imap: @unchecked Sendable {
     try await befehl("UID COPY \(uid) ", [nach]); try await flagge(uid, "\\Deleted", true)
     if kann.contains("UIDPLUS") { try await befehl("UID EXPUNGE \(uid)") } // ohne UIDPLUS bliebe nur EXPUNGE – das löschte auch fremd Markiertes
   }
-  func lege(_ d: Data, in pfad: String) async throws {
+  func legeOrdnerAn(_ pfad: String) async throws { try await befehl("CREATE ", [pfad]); _ = try? await befehl("SUBSCRIBE ", [pfad]) }
+  func benenneOrdner(_ alt: String, _ neu: String) async throws { try await befehl("RENAME ", [alt, neu]); _ = try? await befehl("SUBSCRIBE ", [neu]) }
+  func loescheOrdner(_ pfad: String) async throws { try await befehl("DELETE ", [pfad]) }
+  /// Trennzeichen zwischen Ordner und Unterordner.
+  func trenner() async throws -> String { try await befehl("LIST \"\" \"\"").compactMap { treffer($0.text, "^\\* LIST \\([^)]*\\) \"(.)\"")?[1] }.first ?? "/" }
+  /// Alles im geöffneten Ordner endgültig löschen (nur Papierkorb und Spam, nach Rückfrage).
+  func leere() async throws { if try await befehl("UID SEARCH ALL").contains(where: { treffer($0.text, "^\\* SEARCH \\d") != nil }) { try await befehl("UID STORE 1:* +FLAGS.SILENT (\\Deleted)"); try await befehl("EXPUNGE") } }
+  func suche(_ s: String) async throws -> [Int] { try await befehl("UID SEARCH CHARSET UTF-8 TEXT ", [s]).filter { $0.text.uppercased().hasPrefix("* SEARCH") }.flatMap { $0.text.split(separator: " ").compactMap { Int($0) } } }
+  func flaggen(_ uid: Int) async throws -> Set<String> { try await befehl("UID FETCH \(uid) (UID FLAGS)").compactMap { treffer($0.text, "FLAGS \\(([^)]*)\\)").map { Set($0[1].lowercased().split(separator: " ").map(String.init)) } }.first ?? [] }
+  func lege(_ d: Data, in pfad: String, entwurf: Bool = false) async throws {
     guard let q = gequotet(pfad) else { throw MailFehler("Ordnername nicht möglich") }
-    try await befehl("APPEND \(q) (\\Seen)", literal: d)
+    try await befehl("APPEND \(q) (\\Seen\(entwurf ? " \\Draft" : ""))", literal: d)
   }
 }
 

@@ -120,8 +120,11 @@ struct ZahlText: View {
 }
 /// Tagesauswahl als „JJJJ-MM-TT“.
 struct TagWahl: View {
-  let titel: String; @Binding var tag: String
-  var body: some View { DatePicker(titel, selection: Binding(get: { alsDatum(tag) ?? Date() }, set: { tag = isoTag($0) }), displayedComponents: .date) }
+  let titel: String; @Binding var tag: String; var leer = false
+  var body: some View {
+    if leer, tag.isEmpty { LabeledContent(titel) { Button("Datum wählen") { tag = heute() } } } else { HStack { wahl; if leer { Button("Leeren") { tag = "" } } } }
+  }
+  private var wahl: some View { DatePicker(titel, selection: Binding(get: { alsDatum(tag) ?? Date() }, set: { tag = isoTag($0) }), displayedComponents: .date) }
 }
 struct MonatWahl: View {
   @Binding var monat: String // „JJJJ-MM“
@@ -281,7 +284,15 @@ struct SchreibenBogen: View {
   /// Anschrift für den Brief; nil = kein Brief
   var anschrift: [String]?
   var anhaenge: [MailAnhang] = []
+  /// Name für die Empfangsbestätigung unter dem Brief
+  var empfang = ""
+  /// Zweite Seite des Briefs, fertiges HTML
+  var beilage = ""
+  /// Kündigungen brauchen die Schriftform: nur drucken
+  var nurBrief = false
   /// Wird aufgerufen, wenn die Nachricht verschickt ist und das nicht schon das Postfach vermerkt hat.
+  /// Einmal nach dem Senden oder Drucken
+  var nachher: (() -> Void)?
   var vermerke: ((Schreiben, String) -> Void)?
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
@@ -290,6 +301,7 @@ struct SchreibenBogen: View {
   @State private var laeuft = false
   @State private var fehler = ""
   @State private var offen = false
+  @State private var gedruckt = false
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("Nachricht").font(.headline)
@@ -297,24 +309,27 @@ struct SchreibenBogen: View {
       TextEditor(text: $s.text).font(.body).frame(minHeight: 260).overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary)).accessibilityLabel("Text der Nachricht")
       if !anhaenge.isEmpty { Label(anhaenge.map(\.name).joined(separator: ", "), systemImage: "paperclip").font(.callout).foregroundStyle(.secondary) }
       if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
-      if offen { HStack { Text("Wurde die E-Mail abgeschickt?"); Button("Ja, vermerken") { vermerke?(s, "E-Mail"); schliesse() } } }
+      if offen { HStack { Text("Wurde die E-Mail abgeschickt?"); Button("Ja, vermerken") { vermerke?(s, "E-Mail"); nachher?(); schliesse() } } }
       HStack {
         Button("Text kopieren") { ansicht.kopiere(s.text) }
         if let anschrift {
-          Button("Brief drucken …") { Drucker.drucken(stand.briefHtml(an: anschrift, betreff: s.betreff, text: s.text), .brief) }
-          Button("Brief als PDF …") { ansicht.sicherePdf(s.betreff, stand.briefHtml(an: anschrift, betreff: s.betreff, text: s.text), .brief) }
+          Button("Brief drucken …") { Drucker.drucken(brief(anschrift), .brief); alsBrief() }
+          Button("Brief als PDF …") { ansicht.sicherePdf(s.betreff, brief(anschrift), .brief); alsBrief() }
+          Button("Als Vorlage merken") { _ = stand.merkeVorlage(betreff: s.betreff, text: s.text); ansicht.meldung = "Vorlage „\(s.betreff)“ gemerkt" }.help("Steht danach unter „Brief schreiben“ zur Wahl")
         }
         Spacer()
         Button("Schließen", role: .cancel) { schliesse() }.keyboardShortcut(.cancelAction)
-        Button("Im Mailprogramm") { mailprogramm() }
-        if !postfach.konten.isEmpty { Button(laeuft ? "Sendet …" : "Senden") { sende() }.buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(s.an).isEmpty) }
+        if !nurBrief { Button("Im Mailprogramm") { mailprogramm() } }
+        if !nurBrief, !postfach.konten.isEmpty { Button(laeuft ? "Sendet …" : "Senden") { sende() }.buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(s.an).isEmpty) }
       }
     }.textFieldStyle(.roundedBorder).padding(20).frame(width: 720)
   }
+  private func brief(_ an: [String]) -> String { stand.briefHtml(an: an, betreff: s.betreff, text: s.text, empfang: empfang).replacingOccurrences(of: "</body>", with: beilage + "</body>") }
+  private func alsBrief() { if !gedruckt { gedruckt = true; vermerke?(s, "Brief"); nachher?() } }
   private func sende() {
     laeuft = true; fehler = ""; var e = MailEntwurf(); e.an = s.an; e.betreff = s.betreff; e.text = s.text; e.anhaenge = anhaenge
     Task {
-      do { try await postfach.sende(e, konto: zu.fallId.isEmpty ? "ALLGEMEIN" : "SCHADEN", zu: zu); if zu == Zuordnung() { vermerke?(s, "E-Mail") }; schliesse(); if !postfach.fehler.isEmpty { ansicht.meldung = postfach.fehler } }
+      do { try await postfach.sende(e, konto: zu.fallId.isEmpty ? "ALLGEMEIN" : "SCHADEN", zu: zu); if zu == Zuordnung() { vermerke?(s, "E-Mail") }; if !gedruckt { nachher?() }; schliesse(); if !postfach.fehler.isEmpty { ansicht.meldung = postfach.fehler } }
       catch { fehler = error.localizedDescription }
       laeuft = false
     }

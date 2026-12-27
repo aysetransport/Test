@@ -6,6 +6,8 @@ struct Bogen<Inhalt: View>: View {
   let titel: String, knopf: String
   var gesperrt = false
   var breite = 460.0
+  /// Nur zum Ansehen: ohne „Abbrechen“
+  var nurFertig = false
   let ok: () -> Void
   @ViewBuilder let inhalt: Inhalt
   @Environment(\.dismiss) private var zu
@@ -13,9 +15,17 @@ struct Bogen<Inhalt: View>: View {
     VStack(alignment: .leading, spacing: 0) {
       Text(titel).font(.headline).padding([.horizontal, .top], 20)
       Form { inhalt }.formStyle(.grouped)
-      HStack { Spacer(); Button("Abbrechen", role: .cancel) { zu() }.keyboardShortcut(.cancelAction); Button(knopf, action: ok).keyboardShortcut(.defaultAction).disabled(gesperrt) }.padding([.horizontal, .bottom], 20)
+      HStack { Spacer(); if !nurFertig { Button("Abbrechen", role: .cancel) { zu() }.keyboardShortcut(.cancelAction) }; Button(knopf, action: ok).keyboardShortcut(.defaultAction).disabled(gesperrt) }.padding([.horizontal, .bottom], 20)
     }.frame(width: breite)
   }
+}
+
+/// Blatt zum Ansehen mit „Fertig“.
+struct Einblick<Inhalt: View>: View {
+  let titel: String; var breite = 640.0
+  @ViewBuilder let inhalt: Inhalt
+  @Environment(\.dismiss) private var zu
+  var body: some View { Bogen(titel: titel, knopf: "Fertig", breite: breite, nurFertig: true, ok: { zu() }) { inhalt }.frame(maxHeight: 700) }
 }
 
 struct Anmeldung: View {
@@ -175,7 +185,7 @@ struct EinstellungenAnsicht: View {
       }.formStyle(.grouped).tabItem { Label("Firmendaten", systemImage: "building.2") }
       Form {
         felder([("zahlungsziel", "Zahlungsziel (Tage)", "14"), ("mwst", "MwSt.-Satz (%)", "19"), ("startRechnung", "Startnummer Rechnungen", "1"), ("startAngebot", "Startnummer Angebote", "1"), ("startGutschrift", "Startnummer Gutschriften", "1"),
-          ("finanzAb", "Umsatz zählt ab (JJJJ-MM-TT)", "alles"), ("fuss", "Zusatz in der Fußzeile", "")])
+          ("finanzAb", "Umsatz zählt ab (JJJJ-MM-TT)", "alles"), ("fuss", "Zusatz in der Fußzeile", ""), ("basiszins", "Basiszinssatz (%)", "1,27"), ("szrKurs", "Kurs Sonderziehungsrecht (€)", "Standard"), ("funktion", "Funktion unter Briefen", "z. B. Disposition"), ("gfAbBetrag", "Geschäftsführung unterschreibt ab (€)", "nie"), ("wiedervorlageTage", "Wiedervorlage neuer Fälle nach (Tagen)", "7")])
       }.formStyle(.grouped).tabItem { Label("Rechnungen", systemImage: "doc.text") }
       Form {
         Section("Planung und Zeiten") {
@@ -184,8 +194,11 @@ struct EinstellungenAnsicht: View {
           felder([("tagesbeginn", "Üblicher Beginn", "07:00"), ("tagesdauer", "Übliche Arbeitszeit in Stunden", "8,5"), ("mindestlohn", "Mindestlohn (€)", "gesetzlich")])
         }
         Section("Kostenannahmen für die Statistik") { felder([("kostenPersonalTag", "Person je Tag (€)", "200"), ("kostenFahrzeugTag", "Fahrzeug je Tag (€)", "90"), ("kostenZuschlag", "Arbeitgeberanteil (%)", "30"), ("kostenGemein", "Gemeinkosten vom Umsatz (%)", "0"), ("kostenSelbstbeteiligung", "Selbstbeteiligung je Schaden (€)", "keine")]) }
+        Section("Übersicht, Notfall und Vertrieb") { felder([("umsatzZiel", "Umsatzziel je Monat (€)", "keins"), ("dispoTelefon", "Telefon Disposition", ""), ("pannenhilfe", "Telefon Pannenhilfe", ""), ("leistungen", "Leistungen für Anschreiben", "z. B. Möbeltransport und Montage"), ("leitfaden", "Gesprächsleitfaden", "Standard")]) }
         Section("Lager") { felder([("lagerPlaetze", "Stellplätze", "z. B. A1-A20, B1-B10"), ("lagerKapazitaet", "Kapazität in m³", "")]) }
       }.formStyle(.grouped).tabItem { Label("Betrieb", systemImage: "truck.box") }
+      DatenEinstellungen().tabItem { Label("Daten", systemImage: "externaldrive") }
+      DarstellungEinstellungen().tabItem { Label("Darstellung", systemImage: "sidebar.left") }
       Form {
         if stand.token.isEmpty { Text("Nicht angemeldet"); felder([("apiUrl", "Cloud-Adresse", "Standard")]) }
         else {
@@ -196,7 +209,7 @@ struct EinstellungenAnsicht: View {
       }.formStyle(.grouped).tabItem { Label("Cloud", systemImage: "icloud") }
       if stand.istAdmin, !stand.token.isEmpty { BenutzerVerwaltung().tabItem { Label("Benutzer", systemImage: "person.badge.key") } }
     }
-    .frame(width: 520, height: 520)
+    .frame(width: 640, height: 580)
     .alert("Es gibt Änderungen, die noch nicht in der Cloud sind", isPresented: $warnen) {
       Button("Trotzdem abmelden", role: .destructive) { Task { if await stand.abmelden(trotzdem: true) { vergissMails() } } }
       Button("Abbrechen", role: .cancel) {}

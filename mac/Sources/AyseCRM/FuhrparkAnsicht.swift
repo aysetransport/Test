@@ -25,11 +25,16 @@ struct FuhrparkAnsicht: View {
       Menu {
         Button("Bußgeld-Anhörung beantworten …") { ansicht.oeffneBogen { BussgeldBogen(kz: ansicht.satz.flatMap { stand.satz("fahrzeuge", $0) }?.text("kennzeichen") ?? "") } }
         Button("Fahrzeuge als CSV …") { ansicht.sichereCsv("Fahrzeuge_\(heute())", stand.fahrzeugeCsv()) }; Button("Fahrzeugakten als CSV …") { ansicht.sichereCsv("Fahrzeugakten_\(heute())", stand.fahrzeugakteCsv()) }
+        Button("Fuhrpark-Datei (JSON) einlesen …") { importiere() }
         let d = stand.doppelteFahrzeuge()
         if !d.isEmpty { Menu("Mögliche Doppelte (\(d.count))") { ForEach(d.indices, id: \.self) { i in Button("\(d[i].1.text("kennzeichen")) in \(d[i].0.text("kennzeichen")) überführen …") { fuehreZusammen(d[i].1, d[i].0) } } } }
       } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
       Button("Neues Fahrzeug", systemImage: "plus") { ansicht.oeffneBogen { FahrzeugBogen(z: Datensatz(["id": .text(kennung()), "status": .text("AKTIV"), "art": .text("TRANSPORTER")])) } }
     }
+  }
+  private func importiere() {
+    guard let u = waehleDateien([.json], mehrere: false).first else { return }
+    do { let r = try stand.importiereFuhrpark(try Data(contentsOf: u)); ansicht.meldung = "\(r.neu) Fahrzeuge neu, \(r.ergaenzt) ergänzt, \(r.dokumente) Dokumente übernommen." } catch { ansicht.meldung = error.localizedDescription }
   }
   private func fuehreZusammen(_ weg: Datensatz, _ ziel: Datensatz) {
     ansicht.frage("„\(weg.text("kennzeichen"))“ in „\(ziel.text("kennzeichen"))“ überführen?", "Touren, Fahrzeugakte und Dokumente ziehen um, der doppelte Eintrag wird gelöscht. Das lässt sich nicht zurücknehmen.", "Zusammenführen") {
@@ -40,14 +45,14 @@ struct FuhrparkAnsicht: View {
     }
   }
 }
-private struct FahrzeugBogen: View {
+struct FahrzeugBogen: View {
   let z: Datensatz
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   var body: some View {
     SatzBogen(z.text("kennzeichen").isEmpty ? "Neues Fahrzeug" : z.text("kennzeichen"), fahrzeugFelder, z) { n in
       if let d = stand.fahrzeug(kz: n.text("kennzeichen")), d.id != z.id { ansicht.meldung = "Das Kennzeichen \(d.text("kennzeichen")) gibt es schon."; return }
-      stand.speichereFahrzeug(stand.speichereGeaendertes("fahrzeuge", vorher: z, n)); ansicht.satz = z.id
+      stand.speichereFahrzeug(stand.speichereGeaendertes("fahrzeuge", vorher: z, n)); ansicht.zeige(.fuhrpark, z.id)
     }
   }
 }
@@ -87,7 +92,10 @@ private struct FahrzeugDetail: View {
     .safeAreaInset(edge: .bottom) {
       HStack {
         Button("Löschen …", role: .destructive) { ansicht.frage("„\(z.text("kennzeichen"))“ löschen?", "Die Fahrzeugakte und alle Dokumente werden auf allen Geräten gelöscht. Verkaufte Fahrzeuge besser auf „Abgemeldet / verkauft“ setzen.", "Löschen") { ansicht.satz = nil; stand.loescheFahrzeug(z) } }
-        Spacer(); Button("Bußgeld …") { ansicht.oeffneBogen { BussgeldBogen(kz: z.text("kennzeichen")) } }; Button("Aufgabe …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("fahrzeug", z.id))) } }; Button("Bearbeiten …") { ansicht.oeffneBogen { FahrzeugBogen(z: z) } }.buttonStyle(.borderedProminent)
+        DruckMenue(titel: "QR-Aufkleber", name: "QR_\(z.text("kennzeichen"))") { stand.fahrzeugQrHtml(z) }.fixedSize().help("Ins Fahrzeug kleben: Fahrer scannen ihn mit dem Handy zum Tanken, für Schäden und den km-Stand")
+        Spacer()
+        Menu("Eintragen") { Button("Abfahrtskontrolle …") { ansicht.oeffneBogen { KontrolleBogen(z: z) } }; Divider(); ForEach(["TANKEN", "KM", "SCHADEN"], id: \.self) { a in Button(fahrzeugEintraege.text(a) + " …") { bearbeite(Datensatz(["id": .text(kennung()), "fahrzeugId": .text(z.id), "art": .text(a), "datum": .text(heute())])) } } }.fixedSize()
+        Button("Bußgeld …") { ansicht.oeffneBogen { BussgeldBogen(kz: z.text("kennzeichen")) } }; Button("Aufgabe …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("fahrzeug", z.id))) } }; Button("Bearbeiten …") { ansicht.oeffneBogen { FahrzeugBogen(z: z) } }.buttonStyle(.borderedProminent)
       }.padding(12).background(.bar)
     }
   }

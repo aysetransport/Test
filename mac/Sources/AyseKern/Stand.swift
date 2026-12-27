@@ -22,6 +22,10 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   /// Sitzungs-Token der Cloud; leer = nicht angemeldet.
   public private(set) var token: String
 
+  /// Meldung aus dem Hintergrund, die Oberfläche zeigt sie einmal
+  public var hinweis = ""
+  /// Die letzten 300 Änderungen auf diesem Mac
+  @ObservationIgnored public private(set) var protokoll: [Protokollzeile] = []
   @ObservationIgnored private var seit = 0.0
   @ObservationIgnored private var kennung = ""
   @ObservationIgnored private var sichtRolle = ""
@@ -55,7 +59,10 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
 
   /// Datensatz ändern oder anlegen; geht nach kurzer Pause auf die Platte und in die Cloud.
   public func merke(_ tabelle: String, _ d: Datensatz) {
-    var d = d
+    var d = d; let alt = tabellen[tabelle]?[d.id]
+    let n = ["name", "titel", "nummer", "fallnummer", "kennzeichen", "artikel", "anzeigename", "lieferant", "text", "datum"].lazy.map { d.geloescht ? alt?.text($0) ?? "" : d.text($0) }.first { !$0.isEmpty } ?? ""
+    if let v = protokoll.first, v.satz == d.id, v.was == "geändert", !d.geloescht, let z = alsZeitpunkt(v.zeit), Date().timeIntervalSince(z) < 60 { protokoll.removeFirst() } // Tippen im Formular nicht zwanzigmal zählen
+    protokoll.insert(Protokollzeile(zeit: jetztIso(), tabelle: tabelle, was: d.geloescht ? "gelöscht" : alt == nil ? "angelegt" : "geändert", name: String(n.prefix(80)), satz: d.id), at: 0); if protokoll.count > 300 { protokoll.removeLast() }
     d.setze("geaendertAm", jetztIso())
     d.geaendert = true; d.zaehler = (tabellen[tabelle]?[d.id]?.zaehler ?? 0) + 1
     lege(tabelle, d.id, d); planeSpeichern(); planeAbgleich()
@@ -64,12 +71,24 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   public func entferne(_ tabelle: String, _ d: Datensatz) {
     var weg = Datensatz(["id": .text(d.id), "firmaId": .text(d.text("firmaId")), "geloescht": .bool(true)])
     for k in ["fallId", "tourId", "fahrzeugId"] where !d.text(k).isEmpty { weg.setze(k, d.text(k)) } // daran prüft die Cloud, wozu der Eintrag gehört
+    if tabelle != "anlagen" { halte(tabelle, d) }
     merke(tabelle, weg)
   }
+  /// Zuletzt Gelöschtes; alles aus einem Klick gehört zusammen.
+  public private(set) var geloescht: [(tabelle: String, d: Datensatz)] = []
+  @ObservationIgnored private var geloeschtUm = Date.distantPast
+  /// Solange „Rückgängig“ angeboten wird, geht der Löschvermerk noch nicht in die Cloud – dort bliebe Gelöschtes gelöscht.
+  var haelt: Bool { !geloescht.isEmpty && Date().timeIntervalSince(geloeschtUm) < 8 }
+  private func halte(_ tabelle: String, _ d: Datensatz) {
+    if Date().timeIntervalSince(geloeschtUm) > 0.5 { geloescht = [] }
+    geloescht.append((tabelle, d)); geloeschtUm = Date(); let um = geloeschtUm
+    Task { [weak self] in try? await Task.sleep(for: .seconds(8)); if self?.geloeschtUm == um { self?.geloescht = []; self?.planeAbgleich(.zero) } }
+  }
+  public func holeZurueck() { let l = geloescht; geloescht = []; for (t, d) in l { merke(t, d) } }
   /// Vermerk der Cloud übernehmen, ohne ihn als eigene Änderung hochzuladen.
   func uebernimmStill(_ tabelle: String, _ d: Datensatz) { lege(tabelle, d.id, d); planeSpeichern() }
   /// Nur hier entfernen – die Cloud löscht den Eintrag selbst mit (Verlauf eines Falls, Einträge einer Firma).
-  func vergiss(_ tabelle: String, _ id: String) { lege(tabelle, id, nil); planeSpeichern() }
+  func vergiss(_ tabelle: String, _ id: String) { if tabelle != "anlagen", let d = satz(tabelle, id) { halte(tabelle, d) }; lege(tabelle, id, nil); planeSpeichern() }
 
   /// Ergebnis merken, bis sich Daten, Einstellungen oder der Tag ändern.
   func gepuffert<T>(_ k: String, _ rechne: () -> T) -> T {
@@ -106,6 +125,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
     }
     einstellungen = j["einstellungen"] as? [String: String] ?? [:]
     seit = j["seit"] as? Double ?? 0; kennung = j["kennung"] as? String ?? ""; sichtRolle = j["sichtRolle"] as? String ?? ""
+    protokoll = (j["protokoll"] as? String).flatMap { try? JSONDecoder().decode([Protokollzeile].self, from: Data($0.utf8)) } ?? []
     rolle = j["rolle"] as? String ?? ""; name = j["name"] as? String ?? ""
   }
   // shortcut: schreibt immer den ganzen Stand auf dem Haupt-Thread, ab einigen zehntausend Datensätzen auf SQLite umstellen
@@ -115,7 +135,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
       var f = d.felder.mapValues(\.any); if d.geaendert { f["_geaendert"] = true }; return f
     } }
     do {
-      let daten = try JSONSerialization.data(withJSONObject: ["tabellen": t, "einstellungen": einstellungen, "seit": seit, "kennung": kennung, "sichtRolle": sichtRolle, "rolle": rolle, "name": name])
+      let daten = try JSONSerialization.data(withJSONObject: ["tabellen": t, "einstellungen": einstellungen, "seit": seit, "kennung": kennung, "sichtRolle": sichtRolle, "rolle": rolle, "name": name,
+        "protokoll": String(decoding: try JSONEncoder().encode(protokoll), as: UTF8.self)])
       try daten.write(to: datei, options: .atomic)
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: datei.path)
     } catch { fehler = "Speichern auf diesem Mac fehlgeschlagen: \(error.localizedDescription)" }
@@ -141,11 +162,11 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   }
   /// Abmelden entfernt auch die Firmendaten von diesem Mac. @return false, wenn noch Änderungen auf den Abgleich warten
   public func abmelden(trotzdem: Bool = false) async -> Bool {
-    if !trotzdem { await abgleichen(); if wartend > 0 || !anlagenOhneCloud.isEmpty { return false } }
+    if !trotzdem { await abgleichen(sofort: true); if wartend > 0 || !anlagenOhneCloud.isEmpty { return false } }
     abgleichAufgabe?.cancel()
     _ = try? await cloudAufruf(adresse, "abmelden", [token])
-    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; puffer = [:]; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""; tourSchritte = []
-    for k in ["Anlagen", "Postfach"] { try? FileManager.default.removeItem(at: ordner.appendingPathComponent(k)) }
+    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; puffer = [:]; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""; tourSchritte = []; protokoll = []
+    for k in ["Anlagen", "Postfach", "Sicherungen"] { try? FileManager.default.removeItem(at: ordner.appendingPathComponent(k)) }
     speichere(); return true
   }
 
@@ -166,9 +187,10 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   }
 
   /// Änderungen hochladen und Neues übernehmen – gleiche Regeln wie abgleich() in web/index.html.
-  public func abgleichen() async {
+  public func abgleichen(sofort: Bool = false) async {
     guard !token.isEmpty else { return }
     if laeuft { nochmal = true; return }
+    if haelt, !sofort { return } // der Abgleich kommt nach Ablauf von „Rückgängig“ von selbst
     laeuft = true; nochmal = false
     defer { laeuft = false; if nochmal { planeAbgleich(.milliseconds(300)) } }
     do {

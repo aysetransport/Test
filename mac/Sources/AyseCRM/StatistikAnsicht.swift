@@ -3,7 +3,7 @@ import Charts
 import SwiftUI
 
 struct StatistikAnsicht: View {
-  enum Seite: String, CaseIterable { case guv = "Ergebnis", vergleich = "Vergleich", besten = "Bestenlisten", baukasten = "Baukasten" }
+  enum Seite: String, CaseIterable { case guv = "Ergebnis", vergleich = "Vergleich", besten = "Bestenlisten", geld = "Geld", baukasten = "Baukasten" }
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @State private var seite = Seite.guv
@@ -17,7 +17,7 @@ struct StatistikAnsicht: View {
         Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }
         Text("\(datumText(g.von)) – \(datumText(g.bis))" + (stand.einstellung("finanzAb") > g.von ? " · Finanzzahlen ab \(datumText(stand.einstellung("finanzAb")))" : "")).font(.caption).foregroundStyle(.secondary)
       }
-      switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis); case .baukasten: BaukastenAnsicht(von: g.von, bis: g.bis) }
+      switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis); quoten(g.von, g.bis); case .geld: GeldUebersicht(jahr: String(g.bis.prefix(4))); case .baukasten: BaukastenAnsicht(von: g.von, bis: g.bis) }
     }.formStyle(.grouped).navigationTitle("Statistik")
   }
   @ViewBuilder private func ergebnis(_ von: String, _ bis: String) -> some View {
@@ -53,6 +53,14 @@ struct StatistikAnsicht: View {
     ForEach(stand.bestenlisten(von, bis)) { b in
       Section(b.titel) { if b.eintraege.isEmpty { Text(b.leer).foregroundStyle(.secondary) }; ForEach(Array(b.eintraege.enumerated()), id: \.element.id) { i, r in LabeledContent("\(i + 1). \(r.name)") { Text(r.wert).monospacedDigit() } } }
     }
+  }
+  @ViewBuilder private func quoten(_ von: String, _ bis: String) -> some View {
+    ForEach(stand.schadenquote(von, bis), id: \.titel) { g in
+      Section("Schadenquote je \(g.titel)") { ForEach(g.l, id: \.name) { x in LabeledContent(x.name) { Text((x.umsatz > 0 ? dezimal(Double(x.schaden) / Double(x.umsatz) * 100) + " % · " : "") + "\(geld(x.schaden)) Schaden, \(geld(x.umsatz)) Erlös").monospacedDigit() } } }
+    }
+    let b = stand.bewertungen(von, bis), c = stand.co2(von, bis)
+    Section("Fahrer nach Kundenbewertung") { if b.isEmpty { Text("Keine Bewertungen im Zeitraum.").foregroundStyle(.secondary) }; ForEach(b, id: \.name) { LabeledContent($0.name, value: "Ø \(dezimal($0.schnitt)) ★ aus \($0.anzahl)") } }
+    Section("CO₂ aus Tankbelegen (Diesel, 2,65 kg je Liter)") { if c.isEmpty { Text("Keine Tankbelege mit Litern im Zeitraum.").foregroundStyle(.secondary) } else { LabeledContent("Gesamt") { Text(mitEinheit(c.reduce(0) { $0 + $1.kg }, "kg")).bold() }; ForEach(c, id: \.name) { LabeledContent($0.name, value: mitEinheit($0.kg, "kg")) } } }
   }
   private func ausgabe(_ titel: String, _ t: Tabelle) -> some View { HStack { Button("CSV sichern …") { ansicht.sichereCsv(titel, csv([t.kopf] + t.zeilen.map(\.werte))) }; DruckMenue(titel: "Drucken", name: titel, blatt: .quer) { stand.auswertungHtml(titel, t) }.fixedSize() } }
   private func kurz(_ m: String) -> String { "\(m.suffix(2))/\(m.dropFirst(2).prefix(2))" }

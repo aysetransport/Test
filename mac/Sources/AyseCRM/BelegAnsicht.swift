@@ -101,7 +101,7 @@ struct BelegAnsicht: View {
     if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (ZUGFeRD-PDF) sichern …") { sichereZugferd(b) }; Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
     if stand.istUeberfaellig(b), !b.wahr("extern") { Button("\(mahnstufen[min(b.cent("mahnstufe"), 3)]) per E-Mail …") { Task { await sendeMail(b, mahnung: true) } } }
     if stand.istUeberfaellig(b) {
-      if !b.wahr("extern") { Button("Mahnung als Brief …") { let an = BriefAn.firma(firmaId), s = stand.brief("MAHNUNG", an: an, werte: stand.mahnWerte(b)); ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), vermerke: { s, _ in stand.vermerkeBrief(s, an: an) }) } } }
+      if !b.wahr("extern") { Button("Mahnung als Brief …") { let an = BriefAn.firma(firmaId), s = stand.brief("MAHNUNG", an: an, werte: stand.mahnWerte(b)); ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), vermerke: { s, _ in stand.vermerkeBrief(s, an: an); if var x = stand.beleg(b.id), x.cent("mahnstufe") == b.cent("mahnstufe"), b.cent("mahnstufe") < 4 { x.setze("mahnstufe", b.cent("mahnstufe") + 1); stand.speichereBeleg(x) } }) } } }
       Button("Verzugszinsen …") { ansicht.oeffneBogen { ZinsenBogen(b: b) } }
     }
     if b.wahr("gutschriftverfahren") { Button("Gegen Touren prüfen …") { ansicht.oeffneBogen { GutschriftPruefen(b: b) } } }

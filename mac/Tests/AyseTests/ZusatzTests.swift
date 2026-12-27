@@ -136,4 +136,35 @@ let null = { (n: Int) -> Data in Data(repeating: 0, count: n) }; var akt: Data =
     XCTAssertEqual(s.satz("touren", id)?.text("tourNr"), "12")
     let k = s.kopiereTour(s.satz("touren", id)!, auf: plusTage(heute(), 1)); XCTAssertNotEqual(k, id); XCTAssertEqual(s.satz("touren", k)?.text("datum"), plusTage(heute(), 1))
   }
+
+  func testSicherungHoltNurFehlendesUndNeueres() throws {
+    let s = leer(), f = { (id: String, n: String) in Datensatz(["id": .text(id), "name": .text(n)]) }; s.merke("auftraggeber", f("aaaaaaa1", "Alt")); s.merke("auftraggeber", f("aaaaaaa2", "Weg")); let d = try s.sicherung()
+    s.merke("auftraggeber", f("aaaaaaa1", "Neuer hier")); s.entferne("auftraggeber", s.satz("auftraggeber", "aaaaaaa2")!)
+    XCTAssertEqual(try s.spieleEin(d), 0); XCTAssertEqual(s.firma("aaaaaaa1")?.text("name"), "Neuer hier"); XCTAssertNil(s.firma("aaaaaaa2"))
+    XCTAssertEqual(try s.spieleEin(d, auchGeloeschtes: true), 1); XCTAssertEqual(s.firma("aaaaaaa2")?.text("name"), "Weg"); let andere = leer(); XCTAssertEqual(try andere.spieleEin(d), 2); XCTAssertThrowsError(try s.spieleEin(Data("{}".utf8)))
+    XCTAssertEqual(s.protokoll.first?.was, "geändert")
+  }
+  func testRueckgaengigHoltGeloeschtesZurueck() {
+    let s = leer(); s.merke("lager", Datensatz(["id": .text("l1"), "artikel": .text("Sofa")])); s.entferne("lager", s.satz("lager", "l1")!); XCTAssertNil(s.satz("lager", "l1")); XCTAssertTrue(s.haelt); s.holeZurueck(); XCTAssertEqual(s.satz("lager", "l1")?.text("artikel"), "Sofa"); XCTAssertFalse(s.haelt)
+  }
+  func testFahrerStempeltUndMeldet() throws {
+    let s = leer(); s.merke("mitarbeiter", Datensatz(["id": .text("m1"), "name": .text("Ali Demir"), "aktiv": .bool(true)])); let id = s.neueTour(heute()); var t = s.satz("touren", id)!; t.setze("fahrerId", "m1"); s.speichereTour(t)
+    XCTAssertEqual(s.meineTouren("m1", von: heute(), bis: heute()).count, 1); XCTAssertTrue(s.meineTouren("m2", von: heute(), bis: heute()).isEmpty)
+    var u = Stempel(id: "m1", datum: heute(), beginn: "07:00"); u.pause = 30; u.pauseAb = "12:00"; XCTAssertEqual(u.pausen(bis: "12:15"), 45); u.pauseAb = ""; s.stempel = u
+    XCTAssertFalse(s.stempleAus(um: "19:30").isEmpty, "mehr als 10 Stunden"); let z = try XCTUnwrap(s.zeiten("m1", heute(), heute()).first); XCTAssertEqual(zeitDauer(z), 720); XCTAssertNil(s.stempel)
+    s.meldeProblem(s.satz("touren", id)!, "Panne"); XCTAssertEqual(s.satz("touren", id)?.status, "PROBLEM"); XCTAssertTrue(s.meldeKrank("m1")); XCTAssertFalse(s.meldeKrank("m1")); XCTAssertEqual(s.aufgaben(erledigt: false).filter { $0.text("prioritaet") == "HOCH" }.count, 2)
+  }
+  func testRechnerImporteUndEinladung() throws {
+    XCTAssertEqual(rechne("(2+3)*4,5"), 22.5); XCTAssertNil(rechne("2+")); XCTAssertNil(rechne("1/0"))
+    let s = leer(); let r = try s.importiereFuhrpark(Data(#"{"fahrzeuge":[{"kennzeichen":"RS-AT 1","marke":"MAN"},{"marke":"ohne"}]}"#.utf8)); XCTAssertEqual(r.neu, 1); XCTAssertEqual(try s.importiereFuhrpark(Data(#"{"fahrzeuge":[{"kennzeichen":"RS AT 1","marke":"VW","modell":"TGL"}]}"#.utf8)).ergaenzt, 1)
+    XCTAssertEqual(s.fahrzeuge[0].text("marke"), "MAN"); XCTAssertEqual(s.fahrzeuge[0].text("modell"), "TGL"); XCTAssertTrue(s.fahrzeugQrHtml(s.fahrzeuge[0]).contains("data:image/png"))
+    let e = try XCTUnwrap(Einladung("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:Besprechung\\, Teil\r\n  2\r\nDTSTART;TZID=Europe/Berlin:20250305T090000\r\nDTEND:20250305T100000\r\nORGANIZER;CN=X:mailto:chef@x.de\r\nEND:VEVENT\r\nEND:VCALENDAR"))
+    XCTAssertEqual(e.titel, "Besprechung, Teil 2"); XCTAssertEqual(e.tag, "2025-03-05"); XCTAssertTrue(e.wann.hasSuffix("09:00–10:00")); XCTAssertEqual(e.organisator, "chef@x.de"); XCTAssertNil(Einladung("")); XCTAssertEqual(ausUtf7(nachUtf7("Fälle & Mehr")), "Fälle & Mehr")
+    XCTAssertTrue(s.termineIcs().hasPrefix("BEGIN:VCALENDAR")); XCTAssertEqual(Karte.lies("-Aufgaben,Monatsziel").prefix(2).map(\.an), [false, true]); XCTAssertEqual(Karte.lies("").count, Karte.allCases.count)
+  }
+  func testVorschlaegeUndSuche() throws {
+    let (s, _) = try betrieb(); for v in s.vorschlaege() { XCTAssertFalse(v.titel.isEmpty); XCTAssertFalse(s.aufgabe(aus: v).text("titel").isEmpty) }
+    let f = s.firmen[0]; XCTAssertTrue(s.sucheUeberall(f.text("name")).contains { if case .firma(f.id) = $0.ziel { true } else { false } }); XCTAssertFalse(s.tagesbriefing().isEmpty)
+    XCTAssertEqual(s.lohnbueroCsv("2025-03", vorschuesse: [Datensatz(["id": .text("v"), "mitarbeiterId": .text(s.personal[0].id), "art": .text("VORSCHUSS"), "datum": .text("2025-03-10"), "betragCent": .zahl(20000)])]).components(separatedBy: "200,00").count, 3)
+  }
 }

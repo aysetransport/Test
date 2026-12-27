@@ -114,10 +114,11 @@ struct BriefBogen: View {
   @State var vorlage = "FREI"
   @State var an = BriefAn.frei
   var abwesenheit: Datensatz?
+  var eintrag: Datensatz?
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   var body: some View {
-    Bogen(titel: "Brief", knopf: "Weiter …", breite: 520, ok: { let an = an, s = stand.brief(vorlage, an: an, abwesenheit: abwesenheit); ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), vermerke: { s, _ in stand.vermerkeBrief(s, an: an) }) } }) {
+    Bogen(titel: "Brief", knopf: "Weiter …", breite: 520, ok: { let an = an, s = stand.brief(vorlage, an: an, abwesenheit: abwesenheit, eintrag: eintrag), nur = vorlage == "KUENDIGUNG", empfang = ["KUENDIGUNG", "ABMAHNUNG"].contains(vorlage) ? stand.anschrift(an).first ?? "" : ""; ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), empfang: empfang, nurBrief: nur, vermerke: { s, _ in stand.vermerkeBrief(s, an: an) }) } }) {
       Picker("Vorlage", selection: $vorlage) { ForEach(stand.briefVorlagen) { Text($0.titel).tag($0.id) } }
       Picker("An", selection: $an) { Text("frei eintragen").tag(BriefAn.frei); Section("Firmen") { ForEach(stand.firmen) { Text(stand.firmaName($0.id)).tag(BriefAn.firma($0.id)) } }; Section("Personal") { ForEach(stand.personal) { Text($0.text("name")).tag(BriefAn.person($0.id)) } } }
       if let h = briefHinweise[vorlage] { Label(h, systemImage: "exclamationmark.triangle").foregroundStyle(Farbe.gelb.farbe).font(.callout) }

@@ -89,7 +89,7 @@ import XCTest
     XCTAssertEqual(b.beleg(r)?.positionen, x.positionen); XCTAssertEqual(b.firmaName(f), "Möbel Krause")
     b.versendet(b.beleg(r)!, wie: "Post"); await b.abgleichen(); await a.pruefeStand(); XCTAssertEqual(a.beleg(r)?.status, "OFFEN")
     let e = a.neuerBeleg("RECHNUNG", firma: f); await a.abgleichen(); await b.abgleichen(); XCTAssertNotNil(b.beleg(e))
-    a.loesche(a.beleg(e)!); await a.abgleichen(); await b.abgleichen(); XCTAssertNil(b.beleg(e))
+    a.loesche(a.beleg(e)!); await a.abgleichen(sofort: true); await b.abgleichen(); XCTAssertNil(b.beleg(e))
     let ab = await a.abmelden(); XCTAssertTrue(ab); XCTAssertTrue(a.alle("belege").isEmpty)
   }
   func testFremdeAdresseBekommtNichts() async {

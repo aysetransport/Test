@@ -28,18 +28,34 @@ struct Hauptfenster: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @Environment(Postfach.self) private var postfach
+  @AppStorage("thema") private var thema = ""
+  @AppStorage("bereicheAus") private var aus = ""
+  private func leiste(_ t: String, _ zurueck: @escaping () -> Void) -> some View { HStack { Text(t); Button("Rückgängig", action: zurueck) }.padding(10).frame(maxWidth: .infinity).background(.bar) }
+  private func sichtbar(_ l: [Bereich]) -> [Bereich] { let weg = aus.split(separator: ",").map(String.init); return l.filter { !weg.contains($0.titel) } }
 
   var body: some View {
     @Bindable var ansicht = ansicht
     NavigationSplitView {
       List(selection: $ansicht.bereich) {
-        Section("Alltag") { ForEach([Bereich.uebersicht, .kalender, .aufgaben, .postfach], id: \.self, content: punkt) }
-        Section("Betrieb") { ForEach([Bereich.touren, .faelle, .firmen, .personal, .zeiten, .fuhrpark, .lager], id: \.self, content: punkt) }
-        Section("Finanzen") { ForEach(BelegFilter.allCases) { punkt(.belege($0)) }; ForEach([Bereich.eingang, .abrechnung, .tanken, .statistik], id: \.self, content: punkt) }
+        Section("Alltag") { ForEach(sichtbar([.uebersicht, .kalender, .aufgaben, .postfach, .fahrer]), id: \.self, content: punkt) }
+        Section("Betrieb") { ForEach(sichtbar([.touren, .faelle, .firmen, .personal, .zeiten, .fuhrpark, .lager]), id: \.self, content: punkt) }
+        Section("Finanzen") { ForEach(BelegFilter.allCases) { punkt(.belege($0)) }; ForEach(sichtbar([.eingang, .abrechnung, .tanken, .statistik]), id: \.self, content: punkt) }
       }
       .navigationSplitViewColumnWidth(min: 190, ideal: 215)
       .safeAreaInset(edge: .bottom) { AbgleichZeile().padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
     } detail: { inhalt.id(gruppe) }
+    .toolbar {
+      ToolbarItemGroup(placement: .navigation) {
+        Button("Suchen", systemImage: "magnifyingglass") { ansicht.oeffneBogen { SucheBogen() } }.help("Überall suchen (⌘K)").disabled(stand.token.isEmpty)
+        NeuMenue().disabled(stand.token.isEmpty); FavoritKnopf()
+      }
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if let id = ansicht.ausgang { leiste("Die E-Mail wird gesendet …") { ansicht.holeZurueck(id, postfach) } }
+      else if let g = stand.geloescht.last { leiste(stand.geloescht.count == 1 ? "\(tabellenTitel[g.tabelle] ?? "Eintrag") gelöscht" : "\(stand.geloescht.count) Einträge gelöscht") { stand.holeZurueck() } }
+    }
+    .onChange(of: stand.hinweis) { if !stand.hinweis.isEmpty { ansicht.meldung = stand.hinweis; stand.hinweis = "" } }
+    .preferredColorScheme(thema == "hell" ? .light : thema == "dunkel" ? .dark : nil)
     .onChange(of: stand.token.isEmpty, initial: true) { if stand.token.isEmpty { ansicht.auswahl = nil; ansicht.satz = nil; ansicht.blatt = .anmeldung } }
     .sheet(item: $ansicht.blatt) { blatt in
       switch blatt {
@@ -77,6 +93,7 @@ struct Hauptfenster: View {
     case .kalender: KalenderAnsicht()
     case .aufgaben: AufgabenAnsicht()
     case .postfach: PostfachAnsicht()
+    case .fahrer: MeineTourenAnsicht()
     case .touren: TourenAnsicht()
     case .faelle: FaelleAnsicht()
     case .lager: LagerAnsicht()

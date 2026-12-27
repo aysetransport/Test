@@ -92,7 +92,7 @@ public struct Schreiben: Sendable {
     return "Wiedervorlage am " + datumText(f.text("wiedervorlageAm")) + (f.text("wartetAuf").isEmpty ? "" : " · wartet auf " + fallPartner.text(f.text("wartetAuf"))) + (s.isEmpty ? "" : " · " + s)
   }
   func neuerFall(_ vorgabe: [String: Wert] = [:]) -> Datensatz {
-    Datensatz(["id": .text(kennung()), "status": .text("NEU"), "schadensart": .text("WARE"), "meldedatum": .text(heute()), "wiedervorlageAm": .text(plusTage(heute(), 7))].merging(vorgabe) { $1 })
+    Datensatz(["id": .text(kennung()), "status": .text("NEU"), "schadensart": .text("WARE"), "meldedatum": .text(heute()), "wiedervorlageAm": .text(plusTage(heute(), max(1, Int(einstellung("wiedervorlageTage", "7")) ?? 7)))].merging(vorgabe) { $1 })
   }
   /// Fall aus einer Tour: Auftraggeber, Fahrzeug und Team sind schon ausgefüllt.
   func neuerFall(tour t: Datensatz) -> Datensatz {
@@ -119,6 +119,9 @@ public struct Schreiben: Sendable {
   func hakeNach(_ f: Datensatz, _ kanal: String, _ ergebnis: String, am: String, wartetAuf: String, schritt: String) {
     var f = f; f.setzeDatum("wiedervorlageAm", am); f.setze("wartetAuf", wartetAuf); f.setze("wiedervorlageNotiz", schritt.trimmingCharacters(in: .whitespaces)); merkeFall(f)
     let e = ergebnis.trimmingCharacters(in: .whitespacesAndNewlines); vermerkeFall(f.id, kanal, (e.isEmpty ? "Nachgehakt" : e) + "\n" + wvText(f))
+  }
+  func setzeWiedervorlage(_ f: Datensatz, am: String, wartetAuf: String? = nil, schritt: String? = nil) {
+    var f = f; f.setzeDatum("wiedervorlageAm", am); if let wartetAuf { f.setze("wartetAuf", wartetAuf) }; if let schritt { f.setze("wiedervorlageNotiz", schritt) }; merkeFall(f); vermerkeFall(f.id, "WIEDERVORLAGE", wvText(f))
   }
   /// Verlauf und Anlagen entfernt die Cloud zusammen mit dem Fall; hier verschwinden sie sofort.
   func loescheFall(_ f: Datensatz) {
@@ -179,7 +182,8 @@ public struct Schreiben: Sendable {
     }
     let titel = v == .ablehnung ? "Ergebnis unserer Prüfung" : v.empfaenger == .dritte ? "" : v.rawValue
     let agZeichen = wenn(v.empfaenger == .auftraggeber ? "Ihr Zeichen " : "Bezug ", t("auftraggeberZeichen"))
-    let gruss = zeile(["Mit freundlichen Grüßen" + wenn("\n\ni.A. ", einstellung("bearbeiter")), einstellung("funktion"), einstellung("name")], "\n")
+    let ab = mengeLesen(einstellung("gfAbBetrag")) ?? 0, betrag = f.zahl("vergleichCent") ?? f.zahl("forderungCent") ?? 0, chef = ab > 0 && betrag >= ab * 100 && !einstellung("geschaeftsfuehrer").isEmpty
+    let gruss = chef ? "Mit freundlichen Grüßen\n\n" + unterschrift(chef: true) : zeile(["Mit freundlichen Grüßen" + wenn("\n\ni.A. ", einstellung("bearbeiter")), einstellung("funktion"), einstellung("name")], "\n")
     return Schreiben(an: an, betreff: zeile([was, titel, agZeichen, zeichen, wenn("unser Vorgang ", t("fallnummer"))], " – "), text: (name.isEmpty ? "Sehr geehrte Damen und Herren," : "Guten Tag \(name),") + "\n\n" + absaetze.joined(separator: "\n\n") + "\n\n" + gruss)
   }
   /// Brief nach DIN 5008 (Anschriftfeld für Fensterumschlag).

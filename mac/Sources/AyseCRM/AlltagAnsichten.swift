@@ -1,7 +1,7 @@
 import AyseKern
 import SwiftUI
 
-// Übersicht, Kalender, Aufgaben und Lager
+// Kalender, Aufgaben und Lager
 
 private extension Ansicht {
   func oeffne(_ t: Termin) { zeige([.fall: .faelle, .firma: .firmen, .fahrzeug: .fuhrpark, .mitarbeiter: .personal, .aufgabe: .aufgaben][t.ziel] ?? .uebersicht, t.satz) }
@@ -11,84 +11,99 @@ struct TerminZeile: View {
   @Environment(Ansicht.self) private var ansicht
   var body: some View { Button { ansicht.oeffne(t) } label: { Zeile(titel: t.titel, rechts: datumMitTag(t.datum), unten: t.zusatz) }.buttonStyle(.plain) }
 }
-struct UebersichtAnsicht: View {
-  @Environment(Stand.self) private var stand
-  @Environment(Ansicht.self) private var ansicht
-  var body: some View {
-    let h = heute(), t = stand.termine(), touren = stand.touren(am: h), offen = stand.alle("belege").filter(stand.istOffen), bis = plusTage(h, 14)
-    Form {
-      Section {
-        LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 3), spacing: 10) {
-          knopf(.touren) { Kachel(titel: "Touren heute", wert: "\(touren.count)") }
-          knopf(.faelle) { Kachel(titel: "Offene Schadensfälle", wert: "\(stand.faelle(.offen).count)") }
-          knopf(.belege(.offen)) { Kachel(titel: "Offene Rechnungen", wert: geld(offen.reduce(0) { $0 + stand.offen($1) })) }
-          knopf(.belege(.ueberfaellig)) { let u = offen.filter(stand.istUeberfaellig); Kachel(titel: "Überfällig (\(u.count))", wert: geld(u.reduce(0) { $0 + stand.offen($1) }), farbe: u.isEmpty ? .primary : Farbe.rot.farbe) }
-          Kachel(titel: "Umsatz Monat (netto)", wert: geld(stand.alle("belege").filter { $0.text("datum").hasPrefix(h.prefix(7)) }.reduce(0) { $0 + stand.umsatz($1) }))
-          knopf(.personal) { Kachel(titel: "Heute abwesend", wert: "\(stand.aktivesPersonal.filter { stand.abwesend($0.id, h) != nil }.count)") }
-        }
-      }
-      let spaet = t.filter { $0.datum < h }, jetzt = t.filter { $0.datum == h }, bald = t.filter { $0.datum > h && $0.datum <= bis }
-      if !spaet.isEmpty { Section("Überfällig (\(spaet.count))") { ForEach(spaet) { TerminZeile(t: $0) } } }
-      Section("Heute, \(datumMitTag(h))") { if jetzt.isEmpty { Text("Nichts fällig.").foregroundStyle(.secondary) }; ForEach(jetzt) { TerminZeile(t: $0) } }
-      if !bald.isEmpty { Section("Nächste 14 Tage") { ForEach(bald) { TerminZeile(t: $0) } } }
-    }.formStyle(.grouped).navigationTitle("Übersicht")
-  }
-  private func knopf(_ b: Bereich, @ViewBuilder _ v: () -> some View) -> some View { Button { ansicht.bereich = b } label: { v() }.buttonStyle(.plain) }
-}
-
+/// Was der Kalender zeigt; Ausgeblendetes merkt sich dieser Mac.
+enum Ebene: String, CaseIterable { case touren = "Touren", abwesend = "Abwesend", termine = "Termine", aufgaben = "Aufgaben", fristen = "Fristen", feiertage = "Feiertage" }
 struct KalenderAnsicht: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @State private var monat = String(heute().prefix(7))
+  @AppStorage("kalenderWoche") private var woche = false
+  @AppStorage("kalenderOhne") private var ohne = ""
+  private func zeigt(_ e: Ebene) -> Bool { !ohne.contains(e.rawValue) }
+  private func ebene(_ t: Termin) -> Ebene { switch t.ziel { case .aufgabe: .aufgaben; case .fahrzeug, .mitarbeiter: .fristen; default: .termine } }
   var body: some View {
-    let start = montag(monat + "-01"), termine = Dictionary(grouping: stand.termine(), by: \.datum), wochen = (tageZwischen(start, monatsEnde(monat)) / 7) + 1
+    let start = montag(woche ? ansicht.tag : monat + "-01"), termine = Dictionary(grouping: stand.termine().filter { zeigt(ebene($0)) }, by: \.datum), wochen = woche ? 1 : (tageZwischen(start, monatsEnde(monat)) / 7) + 1, tag = ansicht.tag
     VStack(spacing: 10) {
-      HStack { MonatWahl(monat: $monat); Button("Heute") { monat = String(heute().prefix(7)); ansicht.tag = heute() }; Spacer() }
+      HStack {
+        if woche { Button("Vorige Woche", systemImage: "chevron.left") { ansicht.tag = plusTage(tag, -7) }.labelStyle(.iconOnly); Text("KW \(kw(tag)) · \(datumText(start)) – \(datumText(plusTage(start, 6)))").monospacedDigit(); Button("Nächste Woche", systemImage: "chevron.right") { ansicht.tag = plusTage(tag, 7) }.labelStyle(.iconOnly) } else { MonatWahl(monat: $monat) }
+        Button("Heute") { monat = String(heute().prefix(7)); ansicht.tag = heute() }; Spacer()
+        Picker("Ansicht", selection: $woche) { Text("Monat").tag(false); Text("Woche").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+      }
       HStack(spacing: 1) { ForEach(0..<7, id: \.self) { Text(wochentag(plusTage(start, $0))).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity) } }
       Grid(horizontalSpacing: 4, verticalSpacing: 4) { ForEach(0..<wochen, id: \.self) { w in GridRow { ForEach(0..<7, id: \.self) { i in feld(plusTage(start, w * 7 + i), termine) } } } }
       Divider()
       List {
-        Section(datumMitTag(ansicht.tag) + (stand.feiertag(ansicht.tag).isEmpty ? "" : " · " + stand.feiertag(ansicht.tag))) {
-          let l = termine[ansicht.tag] ?? [], touren = stand.touren(am: ansicht.tag), weg = stand.aktivesPersonal.compactMap { m in stand.abwesend(m.id, ansicht.tag).map { (m, $0) } }
+        Section {
+          let l = termine[tag] ?? [], touren = zeigt(.touren) ? stand.touren(am: tag) : [], weg = abwesend(tag)
           ForEach(l) { TerminZeile(t: $0) }
           ForEach(touren) { t in Button { ansicht.zeigeTour(t) } label: { Label(stand.tourText(t), systemImage: "map") }.buttonStyle(.plain) }
-          ForEach(weg, id: \.0.id) { m, a in Label("\(m.text("name")): \(a.text("grund"))", systemImage: "person.slash").foregroundStyle(.secondary) }
+          ForEach(weg, id: \.0.id) { m, a in Button { ansicht.oeffneBogen { AbwesenheitBogen(x: a) } } label: { Label("\(m.text("name")): \(a.text("grund"))", systemImage: "person.slash").foregroundStyle(.secondary) }.buttonStyle(.plain) }
           if l.isEmpty && touren.isEmpty && weg.isEmpty { Text("Keine Einträge").foregroundStyle(.secondary) }
+        } header: {
+          HStack {
+            Text(datumMitTag(tag) + (stand.feiertag(tag).isEmpty ? "" : " · " + stand.feiertag(tag))); Spacer()
+            Button("Tourenplan") { ansicht.bereich = .touren }; Button("Aufgabe …") { var a = stand.neueAufgabe(); a.setze("faelligAm", tag); let neu = a; ansicht.oeffneBogen { AufgabeBogen(a: neu) } }; Button("Abwesenheit …") { ansicht.oeffneBogen { AbwesenheitBogen(x: neueAbwesenheit("", tag)) } }
+          }
         }
       }.listStyle(.inset).frame(minHeight: 160)
-    }.padding(16).navigationTitle("Kalender").onAppear { monat = String(ansicht.tag.prefix(7)) }
+    }.padding(16).navigationTitle("Kalender").onAppear { monat = String(ansicht.tag.prefix(7)) }.onChange(of: woche) { monat = String(ansicht.tag.prefix(7)) }
+    .toolbar {
+      Menu { ForEach(Ebene.allCases, id: \.self) { e in Toggle(e.rawValue, isOn: Binding(get: { zeigt(e) }, set: { an in ohne = Ebene.allCases.filter { $0 == e ? !an : !zeigt($0) }.map(\.rawValue).joined(separator: ",") })) } } label: { Label("Einblenden", systemImage: "line.3.horizontal.decrease.circle") }
+      Button("Termine exportieren", systemImage: "square.and.arrow.up") { ansicht.sichere("Termine_\(heute()).ics", .calendarEvent) { Data(stand.termineIcs().utf8) } }.help("Als Kalenderdatei für Apple Kalender oder Outlook")
+      DruckMenue(titel: "Drucken", name: "Kalender_\(monat)", blatt: .quer) { stand.kalenderHtml(monat) }
+    }
   }
+  private func abwesend(_ tag: String) -> [(Datensatz, Datensatz)] { zeigt(.abwesend) ? stand.aktivesPersonal.compactMap { m in stand.abwesend(m.id, tag).map { (m, $0) } } : [] }
   private func feld(_ tag: String, _ termine: [String: [Termin]]) -> some View {
-    let drin = tag.hasPrefix(monat), n = stand.touren(am: tag).count, t = termine[tag] ?? [], frei = stand.feiertag(tag)
+    let drin = woche || tag.hasPrefix(monat), touren = zeigt(.touren) ? stand.touren(am: tag) : [], n = touren.count, t = termine[tag] ?? [], frei = zeigt(.feiertage) ? stand.feiertag(tag) : "", weg = abwesend(tag), farbe = (tag < heute() ? Farbe.rot : .gelb).farbe
     return Button { ansicht.tag = tag } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text("\(Int(tag.suffix(2)) ?? 0)").fontWeight(tag == heute() ? .bold : .regular).padding(.horizontal, tag == heute() ? 6 : 0).background(tag == heute() ? Color.accentColor : .clear, in: Capsule()).foregroundStyle(tag == heute() ? .white : frei.isEmpty && wochentagNr(tag) != 0 ? .primary : Farbe.rot.farbe)
-        if n > 0 { Text("\(n) Tour\(n == 1 ? "" : "en")").font(.caption).foregroundStyle(.secondary) }
-        if !t.isEmpty { Text("\(t.count) Termin\(t.count == 1 ? "" : "e")").font(.caption).foregroundStyle((tag < heute() ? Farbe.rot : .gelb).farbe) }
+        if woche {
+          if !frei.isEmpty { Text(frei).font(.caption).foregroundStyle(Farbe.rot.farbe) }
+          ForEach(touren.prefix(6)) { Text(zeile([$0.text("kennzeichen"), stand.tourText($0)])).font(.caption) }; if n > 6 { Text("+ \(n - 6) Touren").font(.caption) }
+          ForEach(t.prefix(5)) { Text($0.titel).font(.caption).foregroundStyle(farbe) }; ForEach(weg.prefix(4), id: \.0.id) { Text("\(stand.vorname($0.0)): \($0.1.text("grund"))").font(.caption).foregroundStyle(.secondary) }
+        } else {
+          if n > 0 { Text("\(n) Tour\(n == 1 ? "" : "en")").font(.caption).foregroundStyle(.secondary) }
+          if !t.isEmpty { Text("\(t.count) Termin\(t.count == 1 ? "" : "e")").font(.caption).foregroundStyle(farbe) } else if !weg.isEmpty { Text("\(weg.count) abwesend").font(.caption).foregroundStyle(.secondary) }
+        }
         Spacer(minLength: 0)
-      }.lineLimit(1).padding(6).frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading).background(tag == ansicht.tag ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.4)), in: RoundedRectangle(cornerRadius: 6)).opacity(drin ? 1 : 0.45)
-    }.buttonStyle(.plain).help(frei).accessibilityLabel("\(datumMitTag(tag)), \(n) Touren, \(t.count) Termine")
+      }.lineLimit(1).padding(6).frame(maxWidth: .infinity, minHeight: woche ? 230 : 58, alignment: .topLeading).background(tag == ansicht.tag ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.4)), in: RoundedRectangle(cornerRadius: 6)).opacity(drin ? 1 : 0.45)
+    }.buttonStyle(.plain).help(zeile([frei] + weg.map { "\($0.0.text("name")): \($0.1.text("grund"))" }, "\n")).accessibilityLabel("\(datumMitTag(tag)), \(n) Touren, \(t.count) Termine")
   }
 }
 
 struct AufgabenAnsicht: View {
-  enum Filter: String, CaseIterable { case offen = "Offen", ueberfaellig = "Überfällig", heute = "Heute", woche = "Woche", ohne = "Ohne Zuständige", erledigt = "Erledigt" }
+  enum Filter: String, CaseIterable { case offen = "Offen", meine = "Meine", ueberfaellig = "Überfällig", heute = "Heute", woche = "Woche", ohne = "Ohne Zuständige", erledigt = "Erledigt" }
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @State private var filter = Filter.offen
   @State private var schnell = ""
+  @State private var mehr: Set<String> = []
+  @State private var faellig = plusTage(heute(), 1)
+  @State private var ich = UserDefaults.standard.string(forKey: "ichId") ?? ""
   var body: some View {
     @Bindable var ansicht = ansicht
     let h = heute(), l = stand.aufgaben(erledigt: filter == .erledigt).filter { a in
       let d = a.text("faelligAm"); if !ansicht.suche.isEmpty, !(a.text("titel") + a.text("text") + stand.maName(a.text("zustaendigId"))).localizedCaseInsensitiveContains(ansicht.suche) { return false }
-      switch filter { case .offen, .erledigt: return true; case .ueberfaellig: return !d.isEmpty && d < h; case .heute: return d == h; case .woche: return !d.isEmpty && d <= plusTage(montag(h), 6); case .ohne: return a.text("zustaendigId").isEmpty }
+      switch filter { case .offen, .erledigt: return true; case .meine: return !ich.isEmpty && a.text("zustaendigId") == ich; case .ueberfaellig: return !d.isEmpty && d < h; case .heute: return d == h; case .woche: return !d.isEmpty && d <= plusTage(montag(h), 6); case .ohne: return a.text("zustaendigId").isEmpty }
     }
     VStack(spacing: 0) {
       HStack {
         TextField("Neue Aufgabe, z. B. „TÜV RS-AT 100 morgen @Ali“", text: $schnell).textFieldStyle(.roundedBorder).onSubmit { let t = schnell.trimmingCharacters(in: .whitespaces); if !t.isEmpty { stand.schnelleAufgabe(t); schnell = "" } }
         Picker("Anzeigen", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize()
+        if filter == .meine { Picker("Ich bin", selection: $ich) { Text("Ich bin …").tag(""); ForEach(stand.aktivesPersonal) { Text($0.text("name")).tag($0.id) } }.labelsHidden().fixedSize().onChange(of: ich) { UserDefaults.standard.set(ich, forKey: "ichId") } }
+        AnsichtenMenue(art: "aufgaben", werte: [filter.rawValue, ansicht.suche]) { w in filter = Filter(rawValue: w[0]) ?? .offen; ansicht.suche = w[1] }.fixedSize()
       }.padding(12)
-      List(selection: $ansicht.satz) {
+      if mehr.count > 1 {
+        HStack {
+          Text("\(mehr.count) ausgewählt").bold(); Button("Erledigt") { aendere { stand.erledige($0, true) }; mehr = [] }
+          TagWahl(titel: "Fällig", tag: $faellig).fixedSize(); Button("Setzen") { aendere { var a = $0; a.setze("faelligAm", faellig); stand.merke("aufgabenIntern", a) } }
+          Menu("Zuständig") { Button("niemand") { zustaendig("") }; ForEach(stand.aktivesPersonal) { m in Button(m.text("name")) { zustaendig(m.id) } } }.fixedSize(); Spacer()
+        }.padding(.horizontal, 12).padding(.bottom, 10)
+      }
+      List(selection: mehrfach($ansicht.satz, $mehr)) {
+        if filter == .offen, ansicht.suche.isEmpty { Vorschlaege(hoechstens: 6) }
         ForEach(l) { a in
           HStack(alignment: .top) {
             Toggle("Erledigt", isOn: Binding(get: { a.wahr("erledigt") }, set: { stand.erledige(a, $0) })).labelsHidden().toggleStyle(.checkbox).accessibilityLabel("\(a.text("titel")) erledigt")
@@ -98,7 +113,7 @@ struct AufgabenAnsicht: View {
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Aufgaben", bild: "checklist").allowsHitTesting(false) } }
     }
-    .searchable(text: $ansicht.suche, prompt: "Aufgabe, Person").navigationTitle("Aufgaben")
+    .searchable(text: $ansicht.suche, prompt: "Aufgabe, Person").navigationTitle("Aufgaben").onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
     .toolbar {
       let a = ansicht.satz.flatMap { stand.satz("aufgabenIntern", $0) }
       Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Aufgaben_\(h)", stand.aufgabenCsv()) }
@@ -107,6 +122,8 @@ struct AufgabenAnsicht: View {
       Button("Neu", systemImage: "plus") { bearbeite(stand.neueAufgabe()) }
     }
   }
+  private func aendere(_ wie: (Datensatz) -> Void) { for id in mehr { if let a = stand.satz("aufgabenIntern", id) { wie(a) } } }
+  private func zustaendig(_ id: String) { aendere { var a = $0; a.setze("zustaendigId", id); stand.merke("aufgabenIntern", a) } }
   private func loesche(_ a: Datensatz) { ansicht.frage("Aufgabe löschen?", "„\(a.text("titel"))“ verschwindet auf allen Geräten.", "Löschen") { stand.entferne("aufgabenIntern", a); ansicht.satz = nil } }
   private func bearbeite(_ a: Datensatz) { ansicht.oeffneBogen { AufgabeBogen(a: a) } }
 }

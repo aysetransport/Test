@@ -219,18 +219,18 @@ public func literText(_ l: Double) -> String { zahlText((l * 100).rounded() / 10
     return f
   }
   /// Mit Kennzeichen in die Fahrzeugakte, sonst als bezahlte Ausgabe „Kraftstoff“. @return Kennung, an die der Beleg gehängt wird
-  @discardableResult func speichereTankbeleg(_ b: Tankbeleg, mitScan: Bool = false) -> String {
+  @discardableResult func speichereTankbeleg(_ b: Tankbeleg, mitScan: Bool = false, vermerk: String = "") -> String {
     let betrag = geldLesen(b.betrag) ?? 0, liter = mengeLesen(b.liter), ort = b.ort.trimmingCharacters(in: .whitespaces)
     if let z = fahrzeug(kz: b.kennzeichen) {
       var e = Datensatz(["id": .text(kennung()), "fahrzeugId": .text(z.id), "art": .text("TANKEN"), "datum": .text(b.datum), "betragCent": .zahl(Double(betrag)), "werkstatt": .text(ort),
-        "text": .text(zeile([b.nummer.isEmpty ? "" : "Beleg-Nr. \(b.nummer)", mitScan ? "Gescannter Beleg bei den Dokumenten" : ""]))])
+        "text": .text(zeile([b.nummer.isEmpty ? "" : "Beleg-Nr. \(b.nummer)", mitScan ? "Gescannter Beleg bei den Dokumenten" : "", vermerk]))])
       e.felder["kmStand"] = Int(b.km.filter { !". ".contains($0) }).map { .zahl(Double($0)) } ?? .null
       e.felder["menge"] = liter.map { .zahl(($0 * 100).rounded()) } ?? .null
       speichereFahrzeugEintrag(e); return z.id
     }
     var e = Datensatz(["id": .text(kennung()), "art": .text("RECHNUNG"), "lieferant": .text(ort.isEmpty ? "Tankstelle" : ort), "nummer": .text(b.nummer), "datum": .text(b.datum), "faelligAm": .null, "kategorie": .text("KRAFTSTOFF"),
       "status": .text("BEZAHLT"), "bezahltAm": .text(b.datum), "iban": .text(""), "eRechnung": .bool(false)])
-    e.setze("notiz", liter.map { literText($0) + " l" } ?? "")
+    e.setze("notiz", zeile([liter.map { literText($0) + " l" } ?? "", vermerk]))
     speichereEingang(e, brutto: betrag, prozent: 19); return e.id
   }
 }
