@@ -16,8 +16,10 @@ import WebKit
   private func drucke(_ html: String, nach ziel: URL?) async throws -> Bool {
     Self.laufend.insert(self); defer { Self.laufend.remove(self) }
     fenster.isReleasedWhenClosed = false; fenster.contentView = web; web.navigationDelegate = self
-    // WebKit kennt keine @page-Ränder: 10 mm oben und unten kommen vom Druckauftrag, die Abstände der Vorlage rücken entsprechend.
-    let css = "<style>.seite{padding-top:10mm;min-height:232mm}.kopf{top:2mm}.info{top:40mm}</style></head>"
+    // 10 mm oben und unten auf jeder Seite, die Abstände der Vorlage rücken entsprechend. Neueres WebKit nimmt die Ränder aus @page
+    // (und übergeht die des Druckauftrags), älteres nur die des Druckauftrags – deshalb stehen sie an beiden Stellen.
+    // zoom: WebKit druckt CSS-Pixel mit 0,8 statt 0,75 pt; so stimmen die mm der Vorlage (scalingFactor zerschneidet Zeilen am Seitenwechsel).
+    let css = "<style>body{zoom:.9375}@page{margin:10mm 0}@page:first{margin-top:10mm}.seite{padding-top:10mm;min-height:232mm}.kopf{top:2mm}.info{top:40mm}</style></head>"
     try await withCheckedThrowingContinuation { geladen = $0; web.loadHTMLString(html.replacingOccurrences(of: "</head>", with: css), baseURL: nil) }
     let info = NSPrintInfo(dictionary: [:])
     info.paperSize = NSSize(width: 595.28, height: 841.89)

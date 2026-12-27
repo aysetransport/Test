@@ -98,9 +98,16 @@ import XCTest
     let pdf = try XCTUnwrap(PDFDocument(url: ziel)), text = pdf.string ?? ""
     XCTAssertEqual(pdf.pageCount, 1); XCTAssertEqual(pdf.page(at: 0)!.bounds(for: .mediaBox).height, 842, accuracy: 1)
     XCTAssertTrue(text.contains("8.045,00") && text.contains("Jana Krüger"), text)
+    let titel = try XCTUnwrap(pdf.findString("Rechnung R2026-0001", withOptions: []).first)
+    XCTAssertEqual(titel.bounds(for: pdf.page(at: 0)!).minX, 70.87, accuracy: 1, "linker Rand 25 mm")
     var lang = s.beleg("b0000001")!; lang.setzePositionen((1...60).map { Position(bez: "Position \($0)", einzelCent: 100) })
     try await Drucker.pdf(s.belegHtml(lang), nach: ziel.appendingPathExtension("lang.pdf"))
     let viele = try XCTUnwrap(PDFDocument(url: ziel.appendingPathExtension("lang.pdf")))
     XCTAssertGreaterThan(viele.pageCount, 1); XCTAssertTrue(viele.string?.contains("Position 60") == true)
+    XCTAssertEqual(viele.findString("Position ", withOptions: []).count, 60, "Zeile am Seitenwechsel zerschnitten")
+    for i in 0..<viele.pageCount {
+      let seite = viele.page(at: i)!, inhalt = try XCTUnwrap(seite.selection(for: seite.bounds(for: .mediaBox))).bounds(for: seite)
+      XCTAssertLessThan(inhalt.maxY, 842 - 20, "Seite \(i + 1): oben angeschnitten"); XCTAssertGreaterThan(inhalt.minY, 15, "Seite \(i + 1): unten angeschnitten")
+    }
   }
 }
