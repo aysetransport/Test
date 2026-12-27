@@ -24,6 +24,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
 
   /// Meldung aus dem Hintergrund, die Oberfläche zeigt sie einmal
   public var hinweis = ""
+  /// Neuere Fassung dieser App, falls eine bereitliegt
+  public var neueApp: (version: String, adresse: URL)?
   /// Die letzten 300 Änderungen auf diesem Mac
   @ObservationIgnored public private(set) var protokoll: [Protokollzeile] = []
   @ObservationIgnored private var seit = 0.0

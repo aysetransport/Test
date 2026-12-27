@@ -10,7 +10,7 @@ public struct MailInhalt: Sendable {
   public var lesebestaetigung = "", abmelden = "", automatisch = false, wichtig = false, einladung = ""
 }
 public struct MailEntwurf: Sendable {
-  public var an = "", cc = "", bcc = "", betreff = "", text = "", antwortAuf = "", bezug: [String] = [], anhaenge: [MailAnhang] = []
+  public var an = "", cc = "", bcc = "", betreff = "", text = "", html = "", antwortAuf = "", bezug: [String] = [], anhaenge: [MailAnhang] = []
   /// Lesebestätigung anfordern; automatische Antwort kennzeichnen, damit keine Antwortschleife entsteht
   public var lesebestaetigung = false, automatisch = false, wichtig = false
   public init() {}
@@ -148,8 +148,9 @@ func mailBauen(_ e: MailEntwurf, von: String, name: String, messageId: String, d
   if !bezug.isEmpty { var schon: Set<String> = []; k.append("References: " + bezug.filter { schon.insert($0).inserted }.map { "<\($0)>" }.joined(separator: "\r\n ")) }
   if e.lesebestaetigung { k.append("Disposition-Notification-To: <\(von)>") }; if e.wichtig { k += ["Importance: high", "X-Priority: 1"] }; if e.automatisch { k += ["Auto-Submitted: auto-replied", "X-Auto-Response-Suppress: All", "Precedence: auto_reply"] }
   let text = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + b64(Data(e.text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n").utf8)) + "\r\n"
-  if e.anhaenge.isEmpty { return Data((k.joined(separator: "\r\n") + "\r\n" + text).utf8) }
-  var r = k.joined(separator: "\r\n") + "\r\nContent-Type: multipart/mixed; boundary=\"\(grenze)\"\r\n\r\n--\(grenze)\r\n" + text
+  let teil = grenze + "a", koerper = e.html.isEmpty ? text : "Content-Type: multipart/alternative; boundary=\"\(teil)\"\r\n\r\n--\(teil)\r\n" + text + "--\(teil)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + b64(Data(e.html.utf8)) + "\r\n--\(teil)--\r\n"
+  if e.anhaenge.isEmpty { return Data((k.joined(separator: "\r\n") + "\r\n" + koerper).utf8) }
+  var r = k.joined(separator: "\r\n") + "\r\nContent-Type: multipart/mixed; boundary=\"\(grenze)\"\r\n\r\n--\(grenze)\r\n" + koerper
   for a in e.anhaenge {
     let n = einzeilig(a.name).addingPercentEncoding(withAllowedCharacters: .alphanumerics.intersection(CharacterSet(charactersIn: Unicode.Scalar(0)..<Unicode.Scalar(128))).union(CharacterSet(charactersIn: ".-_"))) ?? "Anhang"
     r += "--\(grenze)\r\nContent-Type: \(einzeilig(a.typ))\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename*=utf-8''\(n)\r\n\r\n" + b64(a.daten) + "\r\n"

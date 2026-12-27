@@ -82,7 +82,7 @@ struct FreitextBogen: View {
   var body: some View {
     let t = text.trimmingCharacters(in: .whitespaces), l = personen && stand.mitarbeiterNamens(t) == nil ? stand.aehnlichePersonen(t) : []
     Bogen(titel: titel, knopf: "Übernehmen", gesperrt: t.isEmpty && !leerErlaubt, ok: { zu(); los(t) }) {
-      TextField(titel, text: $text); Text(hilfe).font(.caption).foregroundStyle(.secondary)
+      TextField(ui(titel), text: $text); Text(ui(hilfe)).font(.caption).foregroundStyle(.secondary)
       if !l.isEmpty { Section("Meintest du …?") { ForEach(l) { m in Button(m.text("name")) { zu(); los(m.text("name")) }.buttonStyle(.link) } } }
     }
   }

@@ -9,6 +9,8 @@ import Observation
 public struct Mail: Codable, Identifiable, Equatable, Sendable {
   public let konto: String, ordner: String, uid: Int
   public var messageId: String, von: String, vonName: String, an: String, cc: String, antwortAn: String, betreff: String, text: String, zeitpunkt: String, eingehend: Bool, gelesen: Bool, markiert: Bool, beantwortet: Bool, anhaenge: [String], bezug: [String]
+  /// Newsletter mit Abmeldelink; nil bei Mails aus älteren Fassungen
+  public var newsletter: Bool?
   public var id: String { "\(konto)|\(ordner)|\(uid)" }
 }
 public struct Zuordnung: Codable, Equatable, Sendable {
@@ -42,6 +44,8 @@ private let freemail: Set = ["gmail.com", "googlemail.com", "gmx.de", "gmx.net",
   /// Vom Server gesuchte ältere Mails bleiben bis zum Beenden der App stehen.
   @ObservationIgnored var gesucht: Set<String> = []
   @ObservationIgnored var sendetGerade: Set<String> = []
+  @ObservationIgnored var faeden: [String: String] = [:]
+  @ObservationIgnored var bekannte: (stand: [Int], adressen: Set<String>) = ([], [])
   @ObservationIgnored let stand: Stand
   @ObservationIgnored let passwort: (MailKonto) -> String
   @ObservationIgnored var ordner: URL { stand.ordner.appendingPathComponent("Postfach") }
@@ -99,7 +103,7 @@ private let freemail: Set = ["gmail.com", "googlemail.com", "gmx.de", "gmx.net",
   public func entferne(_ k: MailKonto) { leere(k.art); a.konten.removeAll { $0.art == k.art }; sichere() }
 
   /// Nach dem Abmelden: Konten und Mails auch aus dem Speicher und von der Platte nehmen.
-  public func vergiss() { a = Ablage(); fehler = ""; zuletzt = nil; try? FileManager.default.removeItem(at: ordner) }
+  public func vergiss() { a = Ablage(); fehler = ""; zuletzt = nil; faeden = [:]; bekannte = ([], []); try? FileManager.default.removeItem(at: ordner) }
 
   // MARK: Abrufen
 
@@ -141,7 +145,7 @@ private let freemail: Set = ["gmail.com", "googlemail.com", "gmx.de", "gmx.net",
   func hole(_ i: Imap, _ k: MailKonto, _ pfad: String, _ uid: Int, _ f: Set<String>, gueltig: Int, typ: String) async throws -> (Mail, MailInhalt) {
     let roh = try await i.lade(uid), x = mailLesen(roh), eigene = a.konten.map { $0.adresse.lowercased() }
     let m = Mail(konto: k.art, ordner: pfad, uid: uid, messageId: x.messageId.isEmpty ? "uid-\(pfad)-\(gueltig)-\(uid)@lokal" : x.messageId, von: x.von, vonName: x.vonName, an: x.an, cc: x.cc, antwortAn: x.antwortAn, betreff: x.betreff, text: String(x.text.prefix(20000)),
-      zeitpunkt: (x.datum ?? Date()).ISO8601Format(.iso8601WithTimeZone(includingFractionalSeconds: true)), eingehend: !eigene.contains(x.von) && !["SENT", "DRAFTS"].contains(typ), gelesen: f.contains("\\seen"), markiert: f.contains("\\flagged"), beantwortet: f.contains("\\answered"), anhaenge: x.anhaenge.filter { !$0.inline }.map(\.name), bezug: x.bezug)
+      zeitpunkt: (x.datum ?? Date()).ISO8601Format(.iso8601WithTimeZone(includingFractionalSeconds: true)), eingehend: !eigene.contains(x.von) && !["SENT", "DRAFTS"].contains(typ), gelesen: f.contains("\\seen"), markiert: f.contains("\\flagged"), beantwortet: f.contains("\\answered"), anhaenge: x.anhaenge.filter { !$0.inline }.map(\.name), bezug: x.bezug, newsletter: !x.abmelden.isEmpty)
     guard a.konten.contains(where: { $0.art == k.art }) else { throw CancellationError() } // inzwischen abgemeldet oder entfernt
     try schreibe(roh, datei(m)); a.mails[m.id] = m; return (m, x)
   }

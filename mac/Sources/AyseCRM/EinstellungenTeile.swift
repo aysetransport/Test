@@ -49,7 +49,10 @@ struct DatenEinstellungen: View {
           } else { Button("Stand prüfen") { cloud {} } }
         }.disabled(laeuft)
       }
-      Section { Button("Änderungsprotokoll …") { protokoll = true }; LabeledContent("App-Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Entwicklung") }
+      Section { Button("Änderungsprotokoll …") { protokoll = true }; LabeledContent("App-Version", value: appVersion ?? "Entwicklung")
+        if let n = stand.neueApp { Button("Update \(n.version) laden") { NSWorkspace.shared.open(n.adresse) }; Text("Das DMG öffnet sich im Browser. App beenden, dann nach „Programme“ ziehen.").font(.caption).foregroundStyle(.secondary) }
+        else if let v = appVersion { Button("Nach Update suchen") { laeuft = true; Task { do { stand.neueApp = try await sucheNeuereApp(installiert: v); if stand.neueApp == nil { meldung = "Diese App ist auf dem neuesten Stand." } } catch { meldung = error.localizedDescription }; laeuft = false } }.disabled(laeuft) }
+      }
     }.formStyle(.grouped)
     .sheet(isPresented: $protokoll) { ProtokollBogen() }
     .alert("Sicherung einspielen?", isPresented: Binding(get: { einspielen != nil }, set: { if !$0 { einspielen = nil } }), presenting: einspielen) { e in
@@ -85,11 +88,12 @@ struct DarstellungEinstellungen: View {
   var body: some View {
     let weg = aus.split(separator: ",").map(String.init)
     Form {
+      SprachWahl(); Text("Übersetzt sind vor allem die Texte für Fahrer. Was fehlt, erscheint deutsch. Mails, Belege und Briefe bleiben immer deutsch.").font(.caption).foregroundStyle(.secondary)
       Picker("Darstellung", selection: $thema) { Text("Wie das System").tag(""); Text("Hell").tag("hell"); Text("Dunkel").tag("dunkel") }
       Section("Bereiche in der Seitenleiste") {
         ForEach(Bereich.alleEinfachen.filter { $0 != .uebersicht && $0 != .belege(.offen) }, id: \.self) { b in
           Toggle(isOn: Binding(get: { !weg.contains(b.titel) }, set: { an in aus = (an ? weg.filter { $0 != b.titel } : weg + [b.titel]).joined(separator: ",") })) {
-            Label(b.titel, systemImage: b.bild); if let t = Self.tabellen[b.titel] { let n = stand.nutzung(t); Text("\(n.anzahl) Einträge, \(n.neu) in 30 Tagen geändert" + (n.zuletzt.isEmpty ? "" : ", zuletzt \(datumText(n.zuletzt))")).font(.caption) }
+            Label(ui(b.titel), systemImage: b.bild); if let t = Self.tabellen[b.titel] { let n = stand.nutzung(t); Text("\(n.anzahl) Einträge, \(n.neu) in 30 Tagen geändert" + (n.zuletzt.isEmpty ? "" : ", zuletzt \(datumText(n.zuletzt))")).font(.caption) }
           }
         }
         Text("Ausgeblendete Bereiche behalten ihre Daten. Die Auswahl gilt nur für diesen Mac.").font(.caption).foregroundStyle(.secondary)

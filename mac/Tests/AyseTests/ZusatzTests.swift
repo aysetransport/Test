@@ -167,4 +167,41 @@ let null = { (n: Int) -> Data in Data(repeating: 0, count: n) }; var akt: Data =
     let f = s.firmen[0]; XCTAssertTrue(s.sucheUeberall(f.text("name")).contains { if case .firma(f.id) = $0.ziel { true } else { false } }); XCTAssertFalse(s.tagesbriefing().isEmpty)
     XCTAssertEqual(s.lohnbueroCsv("2025-03", vorschuesse: [Datensatz(["id": .text("v"), "mitarbeiterId": .text(s.personal[0].id), "art": .text("VORSCHUSS"), "datum": .text("2025-03-10"), "betragCent": .zahl(20000)])]).components(separatedBy: "200,00").count, 3)
   }
+
+  // MARK: Unterhaltungen, Relevant/Sonstige, Signaturen
+
+  func testUnterhaltungenUndFokus() throws {
+    let s = leer(), p = Postfach(s) { _ in "" }; s.merke("mitarbeiter", Datensatz(["id": .text("m0000001"), "name": .text("Ali"), "email": .text("Service@firma.de")]))
+    var k = MailKonto(art: "SCHADEN"); k.adresse = "schaden@example.de"; p.a.konten = [k]
+    func mail(_ i: Int, _ von: String, _ betreff: String, gelesen: Bool = true, newsletter: Bool? = nil) { let m = Mail(konto: "SCHADEN", ordner: "INBOX", uid: i, messageId: "m\(i)", von: von, vonName: "", an: k.adresse, cc: "", antwortAn: "", betreff: betreff, text: "", zeitpunkt: "2025-03-0\(i)T08:00:00.000Z", eingehend: true, gelesen: gelesen, markiert: false, beantwortet: false, anhaenge: [], bezug: [], newsletter: newsletter); p.a.mails[m.id] = m }
+    mail(1, "a@x.de", "Sofa defekt", gelesen: false); mail(2, "b@x.de", "AW: Re[2]: Sofa  defekt [Fall 2025-0001]"); mail(3, "c@x.de", ""); mail(4, "d@x.de", ""); mail(5, "no-reply@shop.de", "Rabatt"); mail(6, "post@laden.de", "Neu", newsletter: true); mail(7, "service@firma.de", "Plan")
+    let l = p.liste("SCHADEN", "INBOX"), u = p.unterhaltungen(l); XCTAssertEqual(u.map(\.m.messageId), ["m7", "m6", "m5", "m4", "m3", "m2"], "ohne Betreff bleibt jede Mail für sich"); XCTAssertEqual(u.last?.anzahl, 2); XCTAssertEqual(u.last?.ungelesen, true)
+    XCTAssertEqual(p.unterhaltung(u.last!.m).map(\.messageId), ["m1"]); XCTAssertEqual(p.liste("SCHADEN", "INBOX", fokus: "SONSTIGE").map(\.messageId), ["m6", "m5"], "Personal zählt trotz „service@“ als bekannt")
+    p.setzeFokus(p.mail("SCHADEN|INBOX|5")!, "RELEVANT"); XCTAssertEqual(p.liste("SCHADEN", "INBOX", fokus: "SONSTIGE").map(\.messageId), ["m6"])
+    var sig = MailSignatur(); sig.name = "Kurz"; sig.text = "Gruß"; p.signaturen = [sig]; XCTAssertEqual(Postfach(s) { _ in "" }.signaturen, [sig])
+  }
+  @MainActor func testFormatierteMail() throws {
+    let a = NSMutableAttributedString(string: "Hallo Jörg\nfett", attributes: Schreibfeld.grund); XCTAssertEqual(Schreibfeld.html(a), "", "ohne Formatierung kein HTML")
+    a.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 13), range: NSRange(location: 11, length: 4)); let h = Schreibfeld.html(a); XCTAssertTrue(h.contains("Cocoa HTML Writer")); XCTAssertFalse(h.contains("AppleSystemUIFont"))
+    let z = try XCTUnwrap(Schreibfeld.text(h)); XCTAssertEqual(z.string, a.string); XCTAssertTrue((z.attribute(.font, at: 12, effectiveRange: nil) as! NSFont).fontDescriptor.symbolicTraits.contains(.bold)); XCTAssertFalse((z.attribute(.font, at: 0, effectiveRange: nil) as! NSFont).fontDescriptor.symbolicTraits.contains(.bold))
+    for anhang in [[], [MailAnhang(name: "a.pdf", typ: "application/pdf", daten: Data([1]))]] {
+      var e = MailEntwurf(); e.an = "a@b.de"; e.text = a.string; e.html = h; e.anhaenge = anhang; let q = mailLesen(mailBauen(e, von: "x@y.de", name: "", messageId: "1@y.de"))
+      XCTAssertEqual(q.text, a.string); XCTAssertEqual(q.html.contains("Hallo Jörg"), true); XCTAssertEqual(q.anhaenge.count, anhang.count)
+    }
+  }
+
+  // MARK: Vorschüsse und Update
+
+  func testVorschuss() async throws {
+    let e = Datensatz(["id": .text(kennung()), "mitarbeiterId": .text(kennung()), "art": .text("VORSCHUSS"), "weg": .text("BAR"), "datum": .text("2025-03-04"), "betragCent": .zahl(50000), "notiz": .text("<b>Kaution</b>")]); var r = e; r.setze("art", "RUECKZAHLUNG"); r.setze("betragCent", 12000)
+    XCTAssertEqual(vorschussSaldo([e, r]), 38000); let s = leer(), q = s.vorschussQuittung(e); XCTAssertTrue(q.contains("auf meinen Lohn erhalten")); XCTAssertTrue(q.contains("&lt;b&gt;Kaution")); XCTAssertTrue(s.vorschussQuittung(r).contains("entgegengenommen"))
+    guard let url = ProcessInfo.processInfo.environment["CLOUD_TEST"] else { return }
+    _ = try? await cloudAufruf(url, "pinFestlegen", ["geheim-2026"]); s.einstellungen["apiUrl"] = url; try await s.anmelden(login: "", passwort: "geheim-2026")
+    let da = try await s.speichereVorschuss(e); XCTAssertEqual(da.first { $0.id == e.id }?.cent("betragCent"), 50000); let gelesen = try await s.vorschuesse(); XCTAssertEqual(gelesen.first { $0.id == e.id }?.text("notiz"), e.text("notiz"))
+    var weg = e; weg.felder["geloescht"] = .bool(true); let danach = try await s.speichereVorschuss(weg); XCTAssertFalse(danach.contains { $0.id == e.id })
+  }
+  func testUpdateHinweis() {
+    let a = { (n: String, u: String) in "{\"name\":\"\(n)\",\"browser_download_url\":\"\(u)\"}" }, gut = "https://github.com/aysetransport/schaden/releases/download/mac-app/Ayse-CRM-0.1.10.dmg", d = Data("{\"assets\":[\(a("Ayse-CRM-0.1.9.dmg", gut)),\(a("Ayse-CRM-0.1.10.dmg", gut)),\(a("Ayse-CRM-9.0.dmg", "https://example.com/x.dmg"))]}".utf8)
+    XCTAssertEqual(neuereApp(d, installiert: "0.1.9")?.version, "0.1.10", "als Zahl verglichen, fremde Adressen zählen nicht"); XCTAssertNil(neuereApp(d, installiert: "0.1.10")); XCTAssertNil(neuereApp(Data("{}".utf8), installiert: "0"))
+  }
 }

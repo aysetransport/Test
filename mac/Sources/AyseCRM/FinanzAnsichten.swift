@@ -28,6 +28,7 @@ struct EingangAnsicht: View {
       let n = stand.eingereichteBelege().count
       if n > 0 { Button("Belege der Fahrer (\(n))", systemImage: "camera") { ansicht.oeffneBogen { EingereichteBogen() } }.help("Von Fahrern eingereichte Belege prüfen") }
       Button("Scans einlesen …", systemImage: "doc.viewfinder") { let u = waehleDateien([.pdf, .image]); if !u.isEmpty { ansicht.oeffneBogen { EingangStapel(urls: u) } } }.help("Mehrere gescannte Rechnungen auf einmal erfassen")
+      Button("Scannen …", systemImage: "scanner") { ansicht.oeffneBogen { ScannerBogen { u in ansicht.oeffneBogen { EingangStapel(urls: u) } } } }.help("Rechnungen mit dem Scanner erfassen")
       Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { EingangBogen(neu()) } }
     }
     .dropDestination(for: URL.self) { l, _ in l.forEach(lies); return !l.isEmpty }
@@ -271,6 +272,7 @@ struct TankAnsicht: View {
       HStack {
         Button("Zeile hinzufügen", systemImage: "plus") { l.append(Eintrag(b: Tankbeleg(datum: l.last?.b.datum ?? heute()))) }
         Button("Belege einlesen …", systemImage: "doc.viewfinder") { lies(waehleDateien([.image, .pdf])) }
+        Button("Scannen …", systemImage: "scanner") { ansicht.oeffneBogen { ScannerBogen(fertig: lies) } }
         if liest > 0 { ProgressView().controlSize(.small); Text("Lese \(liest) Beleg\(liest == 1 ? "" : "e") …").foregroundStyle(.secondary) }
         Spacer(); Text("\(voll.count) Belege · \(geld(summe))").monospacedDigit(); Button("Alle sichern") { sichere() }.buttonStyle(.borderedProminent).disabled(voll.isEmpty || liest > 0)
       }

@@ -4,7 +4,7 @@ import Foundation
 
 public struct MailKategorie: Codable, Identifiable, Equatable, Sendable { public var id = UUID().uuidString, name: String, farbe: String; public init(name: String, farbe: String) { self.name = name; self.farbe = farbe } }
 /// Was eine Regel oder ein QuickStep mit einer Mail macht. `ordner` ist ein Pfad oder „@ARCHIVE“, „@JUNK“.
-public struct MailAktion: Codable, Equatable, Sendable { public var ordner = "", kategorie = "", firmaId = "", weiterleiten = "", markieren = false, gelesen = false, anheften = false, loeschen = false; public init() {} }
+public struct MailAktion: Codable, Equatable, Sendable { public var ordner = "", kategorie = "", firmaId = "", weiterleiten = "", markieren = false, gelesen = false, anheften = false, loeschen = false, fokus: String?; public init() {} }
 public struct MailRegel: Codable, Identifiable, Equatable, Sendable {
   public var id = UUID().uuidString, name = "", an = true, von = "", empfaenger = "", betreff = "", text = "", anhang = false, wichtig = false, dann = MailAktion(), stopp = true
   public init() {}
@@ -17,15 +17,17 @@ public struct MailRegel: Codable, Identifiable, Equatable, Sendable {
 }
 public struct QuickStep: Codable, Identifiable, Equatable, Sendable { public var id = UUID().uuidString, name = "", tut = MailAktion(); public init() {} }
 public struct Baustein: Codable, Identifiable, Equatable, Sendable { public var id = UUID().uuidString, titel: String, text: String; public init(titel: String = "", text: String = "") { self.titel = titel; self.text = text } }
+/// Weitere Signatur; `html` nur, wenn sie formatiert ist.
+public struct MailSignatur: Codable, Identifiable, Equatable, Sendable { public var id = UUID().uuidString, name = "", text = "", html = ""; public init() {} }
 public struct Abwesenheitsantwort: Codable, Equatable, Sendable { public var an = false, von = "", bis = "", text = "", nurKontakte = false; var gesendet: [String: String] = [:]; public init() {} }
-struct Merkmal: Codable, Equatable { var kategorien: [String] = [], angeheftet = false, zurueckBis = "", bestaetigt = false, einladung = "" }
+struct Merkmal: Codable, Equatable { var kategorien: [String] = [], angeheftet = false, zurueckBis = "", bestaetigt = false, einladung = "", fokus: String? }
 /// Geplante Mail; `daten` sind Anhänge als Base64 über Codable.
 public struct Geplant: Codable, Identifiable, Sendable {
   struct Datei: Codable { let name: String, typ: String, daten: Data }
   public let id: String, konto: String, an: String, betreff: String; public internal(set) var am: Date, fehler = ""
-  let cc: String, bcc: String, text: String, antwortAuf: String, bezug: [String], dateien: [Datei], zu: Zuordnung, lesebestaetigung: Bool, wichtig: Bool
+  let cc: String, bcc: String, text: String, antwortAuf: String, bezug: [String], dateien: [Datei], zu: Zuordnung, lesebestaetigung: Bool, wichtig: Bool; var html: String?
 }
-struct Extra: Codable { var regeln: [MailRegel] = [], schritte: [QuickStep] = [], kategorien: [MailKategorie] = [], bausteine: [Baustein] = [], abwesend = Abwesenheitsantwort(), merkmale: [String: Merkmal] = [:], geplant: [Geplant] = [] }
+struct Extra: Codable { var regeln: [MailRegel] = [], schritte: [QuickStep] = [], kategorien: [MailKategorie] = [], bausteine: [Baustein] = [], abwesend = Abwesenheitsantwort(), merkmale: [String: Merkmal] = [:], geplant: [Geplant] = []; var signaturen: [MailSignatur]?, fokusAbsender: [String: String]? }
 
 public struct Einladung: Equatable, Sendable {
   public let methode: String, titel: String, ort: String, beschreibung: String, organisator: String, uid: String, wann: String, tag: String; let start: String
@@ -55,6 +57,7 @@ public struct Einladung: Equatable, Sendable {
     get { let b = extra.bausteine; return b.isEmpty ? [("Danke, erhalten", "vielen Dank, ist bei uns angekommen. Wir kümmern uns darum."), ("Rückmeldung folgt", "vielen Dank für Ihre Nachricht. Wir prüfen das und melden uns in Kürze."), ("Termin passt", "der Termin passt, vielen Dank."), ("Unterlagen fehlen", "bitte senden Sie uns noch die fehlenden Unterlagen zu."), ("Erledigt", "das ist erledigt.")].map { t, x in var b = Baustein(titel: t, text: x); b.id = t; return b } : b }
     set { extra.bausteine = newValue }
   }
+  var signaturen: [MailSignatur] { get { extra.signaturen ?? [] } set { extra.signaturen = newValue } }
   var abwesend: Abwesenheitsantwort { get { extra.abwesend } set { extra.abwesend = newValue } }
   var geplant: [Geplant] { extra.geplant.sorted { $0.am < $1.am } }
 
@@ -71,14 +74,47 @@ public struct Einladung: Equatable, Sendable {
   func bestaetigt(_ m: Mail) -> Bool { extra.merkmale[m.messageId]?.bestaetigt ?? false }
   func einladungsantwort(_ m: Mail) -> String { extra.merkmale[m.messageId]?.einladung ?? "" }
   /// Angeheftete zuerst, Zurückgestellte weg.
-  func liste(_ konto: String, _ pfad: String, suche: String = "", kategorie: String = "", nur: String = "") -> [Mail] {
-    let x = extra.merkmale, z = heute()
+  func liste(_ konto: String, _ pfad: String, suche: String = "", kategorie: String = "", nur: String = "", fokus: String = "") -> [Mail] {
+    let x = extra.merkmale, z = heute(), b = fokus.isEmpty ? [] : bekannteAdressen()
     let l = mails(konto, pfad, suche: suche).filter { m in
       let k = x[m.messageId]; if nur == "zurueck" { return (k?.zurueckBis ?? "") > z }; if suche.isEmpty, (k?.zurueckBis ?? "") > z { return false }
+      if !fokus.isEmpty, self.fokus(m, b) != fokus { return false }
       return (kategorie.isEmpty || k?.kategorien.contains(kategorie) == true) && (nur != "ungelesen" || !m.gelesen) && (nur != "markiert" || m.markiert) && (nur != "anhang" || !m.anhaenge.isEmpty)
     }
     return l.filter { x[$0.messageId]?.angeheftet == true } + l.filter { x[$0.messageId]?.angeheftet != true }
   }
+
+  // MARK: Unterhaltungen, Relevant und Sonstige
+
+  /// Thema einer Unterhaltung: Betreff ohne Re:/AW:/WG: und ohne Fallnummer.
+  func thema(_ m: Mail) -> String {
+    if let f = faeden[m.betreff] { return f }
+    let f = normal(m.betreff.replacingOccurrences(of: "\\[Fall \\d{4}-\\d+\\]", with: "", options: .regularExpression).replacingOccurrences(of: "^\\s*((re|aw|wg|fw|fwd|antw|wtr)\\s*(\\[\\d+\\])?\\s*:\\s*)+", with: "", options: [.regularExpression, .caseInsensitive])); faeden[m.betreff] = f; return f
+  }
+  private var ohnePapierkorb: [Mail] { let weg = Set(a.konten.compactMap { k in spezial(k.art, "TRASH").map { k.art + "|" + $0 } }); return a.mails.values.filter { !weg.contains($0.konto + "|" + $0.ordner) } }
+  /// Je Unterhaltung nur die oberste Mail der Liste; ohne Betreff bleibt jede Mail für sich.
+  func unterhaltungen(_ l: [Mail]) -> [(m: Mail, anzahl: Int, ungelesen: Bool)] {
+    var alle: [String: Int] = [:], wo: [String: Int] = [:], r: [(m: Mail, anzahl: Int, ungelesen: Bool)] = []; for m in ohnePapierkorb { alle[thema(m), default: 0] += 1 }
+    for m in l { let f = thema(m); if !f.isEmpty, let i = wo[f] { if !m.gelesen { r[i].ungelesen = true }; continue }; if !f.isEmpty { wo[f] = r.count }; r.append((m, f.isEmpty ? 1 : max(1, alle[f] ?? 1), !m.gelesen)) }
+    return r
+  }
+  /// Die übrigen Mails der Unterhaltung aus allen Ordnern, neueste zuerst.
+  func unterhaltung(_ m: Mail) -> [Mail] { let f = thema(m); return f.isEmpty ? [] : ohnePapierkorb.filter { $0.id != m.id && $0.messageId != m.messageId && thema($0) == f }.sorted { $0.zeitpunkt > $1.zeitpunkt } }
+  /// Kontakte, Firmen, Personal und alle, denen schon geschrieben wurde.
+  internal func bekannteAdressen() -> Set<String> {
+    // shortcut: neu gerechnet nur, wenn sich eine Anzahl ändert; eine geänderte Adresse zählt erst danach
+    let s = [a.mails.count] + ["ansprechpartner", "auftraggeber", "mitarbeiter"].map { stand.alle($0).count }; if s == bekannte.stand { return bekannte.adressen }
+    bekannte = (s, Set(["ansprechpartner", "auftraggeber", "mitarbeiter"].flatMap { stand.alle($0) }.map { $0.text("email").trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } + a.mails.values.filter { !$0.eingehend }.flatMap { mailAdressen($0.an) })); return bekannte.adressen
+  }
+  /// „RELEVANT“ oder „SONSTIGE“: eigene Wahl zuerst, dann bekannte Absender, dann Newsletter und Automaten.
+  func fokus(_ m: Mail) -> String { fokus(m, bekannteAdressen()) }
+  internal func fokus(_ m: Mail, _ bekannt: Set<String>) -> String {
+    if let f = a.extra?.merkmale[m.messageId]?.fokus ?? a.extra?.fokusAbsender?[m.von] { return f }
+    let z = zuordnung(m); if !z.fallId.isEmpty || !z.firmaId.isEmpty || bekannt.contains(m.von) { return "RELEVANT" }
+    return m.newsletter == true || treffer(m.von, "^(no-?reply|donotreply|newsletter|news|info|marketing|mailer-daemon|notification|benachrichtigung|service)@") != nil ? "SONSTIGE" : "RELEVANT"
+  }
+  /// Alle Mails dieses Absenders künftig hier zeigen.
+  func setzeFokus(_ m: Mail, _ f: String) { var x = extra; x.fokusAbsender = (x.fokusAbsender ?? [:]).merging([m.von: f]) { $1 }; for y in a.mails.values where y.von == m.von { x.merkmale[y.messageId]?.fokus = nil }; extra = x }
   func spezial(_ konto: String, _ art: String) -> String? { ordner(konto).first { $0.spezial == art }?.pfad }
 
   // MARK: Ordner auf dem Server
@@ -120,7 +156,7 @@ public struct Einladung: Equatable, Sendable {
   // MARK: Regeln, QuickSteps, Abwesenheit
 
   func fuehreAus(_ t: MailAktion, _ m: Mail) async {
-    if !t.kategorie.isEmpty { setzeKategorie(m, t.kategorie, true) }; if t.anheften { hefte(m, true) }
+    if !t.kategorie.isEmpty { setzeKategorie(m, t.kategorie, true) }; if t.anheften { hefte(m, true) }; if let f = t.fokus { merkmal(m) { $0.fokus = f } }
     if stand.firma(t.firmaId) != nil, zuordnung(m).fallId.isEmpty { ordneZu(m, firma: t.firmaId) }
     if t.markieren || t.gelesen { await setze(m, gelesen: t.gelesen ? true : nil, markiert: t.markieren ? true : nil) }
     if !mailAdressen(t.weiterleiten).isEmpty { do { try await sende(weiterleitung(m, an: t.weiterleiten), konto: m.konto) } catch { fehler = error.localizedDescription } }
@@ -150,7 +186,7 @@ public struct Einladung: Equatable, Sendable {
   // MARK: Später senden, Entwürfe
 
   func plane(_ e: MailEntwurf, konto: String, zu z: Zuordnung, am: Date) -> String {
-    let g = Geplant(id: UUID().uuidString, konto: konto, an: e.an, betreff: e.betreff, am: am, cc: e.cc, bcc: e.bcc, text: e.text, antwortAuf: e.antwortAuf, bezug: e.bezug, dateien: e.anhaenge.map { .init(name: $0.name, typ: $0.typ, daten: $0.daten) }, zu: z, lesebestaetigung: e.lesebestaetigung, wichtig: e.wichtig)
+    let g = Geplant(id: UUID().uuidString, konto: konto, an: e.an, betreff: e.betreff, am: am, cc: e.cc, bcc: e.bcc, text: e.text, antwortAuf: e.antwortAuf, bezug: e.bezug, dateien: e.anhaenge.map { .init(name: $0.name, typ: $0.typ, daten: $0.daten) }, zu: z, lesebestaetigung: e.lesebestaetigung, wichtig: e.wichtig, html: e.html)
     extra.geplant.append(g); return g.id
   }
   /// Aus dem Ausgang nehmen und als Entwurf zurückgeben; nil, wenn sie gerade gesendet wird oder schon weg ist.
@@ -158,7 +194,7 @@ public struct Einladung: Equatable, Sendable {
     guard !sendetGerade.contains(id), let g = extra.geplant.first(where: { $0.id == id }) else { return nil }; extra.geplant.removeAll { $0.id == id }; return (entwurf(g), g.konto, g.zu)
   }
   private func entwurf(_ g: Geplant) -> MailEntwurf {
-    var e = MailEntwurf(); (e.an, e.cc, e.bcc, e.betreff, e.text, e.antwortAuf, e.bezug) = (g.an, g.cc, g.bcc, g.betreff, g.text, g.antwortAuf, g.bezug); e.anhaenge = g.dateien.map { MailAnhang(name: $0.name, typ: $0.typ, daten: $0.daten) }; e.lesebestaetigung = g.lesebestaetigung; e.wichtig = g.wichtig; return e
+    var e = MailEntwurf(); (e.an, e.cc, e.bcc, e.betreff, e.text, e.antwortAuf, e.bezug) = (g.an, g.cc, g.bcc, g.betreff, g.text, g.antwortAuf, g.bezug); e.anhaenge = g.dateien.map { MailAnhang(name: $0.name, typ: $0.typ, daten: $0.daten) }; e.lesebestaetigung = g.lesebestaetigung; e.wichtig = g.wichtig; e.html = g.html ?? ""; return e
   }
   /// Fällige Mails verschicken; bei einem Fehler bleibt die Mail im Ausgang und kommt in 15 Minuten wieder dran.
   func sendeFaellige() async {
@@ -177,7 +213,7 @@ public struct Einladung: Equatable, Sendable {
     if let alt { await loesche(alt) }
   }
   func entwurf(aus m: Mail) -> MailEntwurf {
-    let x = inhalt(m); var e = MailEntwurf(); e.an = m.an; e.cc = m.cc; e.betreff = m.betreff; e.text = x?.text ?? m.text; e.bezug = m.bezug; e.anhaenge = x?.anhaenge.filter { !$0.inline } ?? []; return e
+    let x = inhalt(m); var e = MailEntwurf(); e.an = m.an; e.cc = m.cc; e.betreff = m.betreff; e.text = x?.text ?? m.text; if let h = x?.html, h.contains("Cocoa HTML Writer") { e.html = h }; e.bezug = m.bezug; e.anhaenge = x?.anhaenge.filter { !$0.inline } ?? []; return e
   }
 
   // MARK: Rund um eine Mail

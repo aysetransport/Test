@@ -219,7 +219,7 @@ struct TourSenden: View {
             SendeKnoepfe(telefon: m.text("telefon"), text: stand.tourNachricht(t, an: m.id)) { an.insert(m.id) }
           }
         }
-        HStack { if leute.count > 1 { Button("WhatsApp an alle \(leute.count)") { if whatsapp("", text) { an = Set(leute.map(\.id)) } }.help("WhatsApp fragt nach den Empfängern: dort alle auswählen") }; Button("Text kopieren") { ansicht.kopiere(text) } }
+        HStack { if leute.count > 1 { Button("WhatsApp an alle \(leute.count)") { if whatsapp("", text) { an = Set(leute.map(\.id)) } }.help("WhatsApp fragt nach den Empfängern: dort alle auswählen"); Button("Nachricht an alle") { if nachricht(leute.map { $0.text("telefon") }, text) { an = Set(leute.map(\.id)) } else { ansicht.kopiere(text); ansicht.meldung = "Die App „Nachrichten“ nimmt den Text nicht an. Er liegt jetzt in der Zwischenablage." } }.help("Eine gemeinsame Nachricht in der App „Nachrichten“") }; Button("Text kopieren") { ansicht.kopiere(text) } }
       }
       if stand.kannBestaetigen { Text("Der Link in der Nachricht zeigt dir hier, wer die Tour gelesen hat. WhatsApp und Nachrichten enthalten je Person ihren eigenen Link.").font(.caption).foregroundStyle(.secondary) }
       Text("Häkchen = verschickt. Ändert sich die Tour danach, weist die App darauf hin.").font(.caption).foregroundStyle(.secondary)

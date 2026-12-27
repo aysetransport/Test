@@ -15,6 +15,15 @@ import XCTest
       XCTAssertGreaterThanOrEqual((l[1] + 0.05) / (l[0] + 0.05), 4.5, "\(f) auf \(String(g, radix: 16))")
     } } }
   }
+  /// ImageKit meldet Geräte noch nach dem Schließen; das Feld darf dann nicht weg sein.
+  func testScannerSchliessenWaehrendDerSuche() async throws {
+    _ = NSApplication.shared
+    for i in 0..<12 {
+      let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 580), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+      w.contentView = NSHostingView(rootView: ScannerBogen { _ in }); w.contentView!.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(i * 25)); w.contentView = nil; w.close()
+    }
+    try await Task.sleep(for: .seconds(1))
+  }
   func testAlleBereicheLassenSichZeigen() async throws {
     _ = NSApplication.shared; let u = ProcessInfo.processInfo.environment
     NSApp.appearance = NSAppearance(named: u["DUNKEL"] == nil ? .aqua : .darkAqua)
@@ -54,7 +63,7 @@ import XCTest
     let betrieb: [(String, AnyView)] = [("Notfall", einer), ("Unfall", AnyView(UnfallBogen(t: tour))), ("Kontrolle", AnyView(KontrolleBogen(z: kontrolle, t: tour))), ("Suche", AnyView(SucheBogen())), ("Karten", AnyView(KartenBogen())), ("Datenqualität", AnyView(DatenqualitaetBogen())), ("Einreichen", AnyView(EinreichenBogen(m: m))), ("Nachweis", AnyView(NachweisBogen(a: s.neueAufgabe("✍ Unterweisung Ladungssicherung")))),
       ("Protokoll", AnyView(ProtokollBogen())), ("Daten", AnyView(DatenEinstellungen().frame(width: 640, height: 580))), ("Darstellung", AnyView(DarstellungEinstellungen().frame(width: 640, height: 580))), ("Regel", AnyView(RegelBogen(r: ablage))), ("QuickStep", AnyView(QuickStepBogen(q: QuickStep()))), ("Regeln", AnyView(MailEinstellungen(seite: "Regeln"))), ("Postvorlagen", AnyView(MailEinstellungen(seite: "Vorlagen"))), ("Abwesend", AnyView(MailEinstellungen(seite: "Abwesenheit"))), ("Ausgang", AnyView(AusgangBogen())),
       ("Eingereicht", AnyView(EingereichteBogen())), ("Stapel", AnyView(EingangStapel(urls: []))), ("Aushilfen", AnyView(AushilfenBogen())), ("Anwesenheit", AnyView(AnwesenheitBogen())), ("Fristenmatrix", AnyView(FristenmatrixBogen())), ("Ausrüstung", AnyView(AusruestungBogen())), ("Abwesenheiten", AnyView(AbwesenheitenBogen())), ("Abwesenheit", AnyView(AbwesenheitBogen(x: neueAbwesenheit("")))),
-      ("Interessent", AnyView(InteressentBogen())), ("Anruf", AnyView(AnrufBogen(f: f))), ("Serienmail", AnyView(SerienmailBogen())), ("Preise", AnyView(PreiseBogen(f: f))), ("Name", AnyView(NameBogen(titel: "Name", name: "x") { _ in })), ("Status", AnyView(StatusBogen(f: fall)))]
+      ("Interessent", AnyView(InteressentBogen())), ("Anruf", AnyView(AnrufBogen(f: f))), ("Serienmail", AnyView(SerienmailBogen())), ("Vorschüsse", AnyView(VorschuesseBogen(l: [Datensatz(["id": .text("v1"), "mitarbeiterId": .text(m.id), "art": .text("VORSCHUSS"), "weg": .text("BAR"), "datum": .text("2025-03-04"), "betragCent": .zahl(50000)])]))), ("Vorschuss", AnyView(VorschussBogen(d: Datensatz(["id": .text("v2"), "art": .text("VORSCHUSS"), "weg": .text("BAR"), "datum": .text("2025-03-04")]), neu: true, l: []))), ("Scanner", AnyView(ScannerBogen { _ in })), ("Signatur", AnyView(SignaturBogen(s: MailSignatur()))), ("Preise", AnyView(PreiseBogen(f: f))), ("Name", AnyView(NameBogen(titel: "Name", name: "x") { _ in })), ("Status", AnyView(StatusBogen(f: fall)))]
     for (n, b) in boegen + neue + plan + betrieb {
       let h = NSHostingView(rootView: b.environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))), g = h.fittingSize, x = NSWindow(contentRect: NSRect(origin: .zero, size: g), styleMask: [.titled], backing: .buffered, defer: false)
       x.isReleasedWhenClosed = false; x.appearance = w.appearance; x.contentView = h; try await Task.sleep(for: .milliseconds(100)); XCTAssertGreaterThan(g.width, 300, n); XCTAssertLessThan(g.height, 800, "\(n) passt nicht auf kleine Bildschirme")

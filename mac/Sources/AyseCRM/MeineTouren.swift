@@ -18,7 +18,7 @@ struct MeineTourenAnsicht: View {
         let n = stand.offeneNachweise(ich); if !n.isEmpty { Section("Zu erledigen") { ForEach(n) { a in Button(stand.nachweisThema(a) + " …") { ansicht.oeffneBogen { NachweisBogen(a: a) } } } } }
         let l = stand.meineTouren(ich, von: h, bis: plusTage(h, 6))
         if l.isEmpty { Section("Meine Touren") { Text("Keine Touren eingeplant.").foregroundStyle(.secondary) } }
-        ForEach(l) { t in Section { tour(t, m) } header: { Text(t.text("datum") == h ? "Heute" : datumMitTag(t.text("datum"))) } }
+        ForEach(l) { t in Section { tour(t, m) } header: { Text(t.text("datum") == h ? ui("Heute") : datumMitTag(t.text("datum"))) } }
         let weg = stand.abwesenheiten(ich).filter { max($0.text("bis"), $0.text("von")) >= h }; if !weg.isEmpty { Section("Abwesend") { ForEach(weg) { a in LabeledContent(a.text("grund"), value: datumText(a.text("von")) + " – " + datumText(max(a.text("bis"), a.text("von")))) } } }
         Section("Ans Büro") {
           HStack {
@@ -36,7 +36,7 @@ struct MeineTourenAnsicht: View {
     let h = heute(), z = stand.zeiten(m.id, h, h).filter(zeitZaehlt), s = stand.stempel.flatMap { $0.id == m.id ? $0 : nil }
     TimelineView(.everyMinute) { _ in
       let jetzt = uhrzeit(), lauf = s.map { $0.datum == h ? max(0, (zeitMin(jetzt) ?? 0) - (zeitMin($0.beginn) ?? 0) - $0.pausen(bis: jetzt)) : 0 } ?? 0
-      LabeledContent(s.map { $0.pauseAb.isEmpty ? "läuft seit \($0.beginn)" : "Pause seit \($0.pauseAb)" } ?? (z.isEmpty ? "noch nichts erfasst" : z.map { "\($0.text("beginn"))–\($0.text("ende"))" }.joined(separator: ", "))) { Text(stdText(z.reduce(0) { $0 + (zeitDauer($1) ?? 0) } + lauf)).font(.title2.monospacedDigit().weight(.semibold)) }
+      LabeledContent(s.map { $0.pauseAb.isEmpty ? ui("läuft seit") + " " + $0.beginn : ui("Pause seit") + " " + $0.pauseAb } ?? (z.isEmpty ? ui("noch nichts erfasst") : z.map { "\($0.text("beginn"))–\($0.text("ende"))" }.joined(separator: ", "))) { Text(stdText(z.reduce(0) { $0 + (zeitDauer($1) ?? 0) } + lauf)).font(.title2.monospacedDigit().weight(.semibold)) }
     }
     if let s, s.datum != h { Text("Die Stempelung vom \(datumText(s.datum)) läuft noch. Bitte die Arbeitszeit unter „Zeiten“ eintragen.").foregroundStyle(Farbe.gelb.farbe); Button("Stempelung verwerfen") { stand.stempel = nil } }
     else if var s {
@@ -49,7 +49,7 @@ struct MeineTourenAnsicht: View {
   }
   @ViewBuilder private func tour(_ t: Datensatz, _ m: Datensatz) -> some View {
     let z = stand.fahrzeug(kz: t.text("kennzeichen")), fertig = t.status == "ERLEDIGT", ziel = stand.stopps(t.id).first { $0.status != "ERLEDIGT" && !$0.text("adresse").isEmpty }?.text("adresse") ?? [t.text("kundeAdresse"), stand.rechnungsAdresse(t.text("auftraggeberId")).map(adresseText) ?? ""].first { !$0.isEmpty } ?? "", warn = stand.warnNotiz(t.text("auftraggeberId"))
-    Button { ansicht.zeigeTour(t) } label: { Zeile(titel: zeile([t.text("uhrzeit").isEmpty ? "" : "ab " + t.text("uhrzeit"), t.text("kennzeichen"), stand.tourText(t)]), unten: zeile([t.text("einsatzart"), ziel, team(t).map(stand.maName).joined(separator: ", ")]), marke: (tourStatus.wort(t.status).l, tourStatus.wort(t.status).farbe)) }.buttonStyle(.plain)
+    Button { ansicht.zeigeTour(t) } label: { Zeile(titel: zeile([t.text("uhrzeit").isEmpty ? "" : ui("ab ") + t.text("uhrzeit"), t.text("kennzeichen"), stand.tourText(t)]), unten: zeile([t.text("einsatzart"), ziel, team(t).map(stand.maName).joined(separator: ", ")]), marke: (tourStatus.wort(t.status).l, tourStatus.wort(t.status).farbe)) }.buttonStyle(.plain)
     if !t.text("notiz").isEmpty { Label(t.text("notiz"), systemImage: "info.circle") }; if !warn.isEmpty { Label(warn, systemImage: "exclamationmark.triangle").foregroundStyle(Farbe.rot.farbe) }
     ForEach(stand.stopps(t.id)) { s in HStack { Zeile(titel: "\(s.cent("reihenfolge")). " + zeile([s.text("kundeName"), s.text("adresse")]), rechts: s.cent("betragCent") > 0 ? geld(s.cent("betragCent")) : s.text("zeitfenster")); if s.status == "ERLEDIGT" { Image(systemName: "checkmark.circle.fill").foregroundStyle(Farbe.gruen.farbe).accessibilityLabel("erledigt") } else if t.text("datum") == heute() { Button("Abliefern …") { ansicht.oeffneBogen { AbliefernBogen(t: t, stopp: s) } } } } }
     if t.text("datum") == heute() {

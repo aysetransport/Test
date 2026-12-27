@@ -141,7 +141,7 @@ struct NotfallBogen: View {
       Button("Unfall-Checkliste …", systemImage: "list.clipboard") { let t = t; ansicht.oeffneBogen { UnfallBogen(t: t) } }
     }
   }
-  private func nummer(_ n: String, _ t: String) -> some View { LabeledContent(n) { Button(t) { rufeAn(t) }.buttonStyle(.link).font(.title3.monospacedDigit()) } }
+  private func nummer(_ n: String, _ t: String) -> some View { LabeledContent(ui(n)) { Button(t) { rufeAn(t) }.buttonStyle(.link).font(.title3.monospacedDigit()) } }
 }
 struct UnfallBogen: View {
   var t: Datensatz?
@@ -155,7 +155,7 @@ struct UnfallBogen: View {
   @Environment(Ansicht.self) private var ansicht
   var body: some View {
     Bogen(titel: "Unfall-Checkliste", knopf: "Schaden melden …", breite: 600, ok: melde) {
-      Section { ForEach(unfallSchritte.indices, id: \.self) { i in Toggle(unfallSchritte[i], isOn: Binding(get: { fertig.contains(i) }, set: { if $0 { fertig.insert(i) } else { fertig.remove(i) } })).toggleStyle(.checkbox) } }
+      Section { ForEach(unfallSchritte.indices, id: \.self) { i in Toggle(ui(unfallSchritte[i]), isOn: Binding(get: { fertig.contains(i) }, set: { if $0 { fertig.insert(i) } else { fertig.remove(i) } })).toggleStyle(.checkbox) } }
       Picker("Tour", selection: $tour) { Text("keine").tag(""); ForEach(stand.touren(am: heute())) { Text(zeile([$0.text("kennzeichen"), stand.tourText($0)])).tag($0.id) } }
       TextField("Wo ist es passiert?", text: $ort); TextField("Unfallgegner: Name, Kennzeichen, Versicherung", text: $gegner, axis: .vertical); TextField("Zeugen (Name, Telefon)", text: $zeugen); TextField("Was ist passiert?", text: $was, axis: .vertical).lineLimit(2...6)
     }.frame(maxHeight: 700).onAppear { tour = t?.id ?? "" }
@@ -180,7 +180,7 @@ struct KontrolleBogen: View {
       stand.speichereKontrolle(z, maengel: p.compactMap { k in maengel[k].map { zeile([k, $0.trimmingCharacters(in: .whitespaces)], ": ") } }, wer: wer); zu()
     }) {
       ForEach(p, id: \.self) { k in
-        Picker(k, selection: Binding(get: { maengel[k] != nil }, set: { maengel[k] = $0 ? "" : nil })) { Text("in Ordnung").tag(false); Text("Mangel").tag(true) }.pickerStyle(.segmented)
+        Picker(ui(k), selection: Binding(get: { maengel[k] != nil }, set: { maengel[k] = $0 ? "" : nil })) { Text("in Ordnung").tag(false); Text("Mangel").tag(true) }.pickerStyle(.segmented)
         if maengel[k] != nil { TextField("Was ist nicht in Ordnung?", text: Binding(get: { maengel[k] ?? "" }, set: { maengel[k] = $0 })) }
       }
       HStack { Button("Fotos vom Mangel …", systemImage: "photo") { fotos += waehleDateien([.image]) }; if !fotos.isEmpty { Text("\(fotos.count) Foto\(fotos.count == 1 ? "" : "s")").foregroundStyle(.secondary); Button("Entfernen") { fotos = [] } } }

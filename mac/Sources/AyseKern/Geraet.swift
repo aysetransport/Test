@@ -11,6 +11,11 @@ public struct Stempel: Codable, Equatable, Sendable {
 public let tabellenTitel = ["faelle": "Schadensfall", "verlauf": "Verlauf", "anlagen": "Anlage", "auftraggeber": "Firma", "adressen": "Adresse", "ansprechpartner": "Ansprechpartner", "preise": "Preis", "aktivitaeten": "Kontakt", "aufgaben": "Wiedervorlage", "dokumente": "Dokument", "chancen": "Verkaufschance", "belege": "Rechnung/Angebot",
   "fahrzeuge": "Fahrzeug", "fahrzeugeintraege": "Fahrzeugakte", "mitarbeiter": "Personal", "personaleintraege": "Personalakte", "abwesenheiten": "Abwesenheit", "einsatzarten": "Einsatzart", "touren": "Tour", "zeiten": "Arbeitszeit", "aufgabenIntern": "Aufgabe", "tachotage": "Fahrerkarte", "stopps": "Stopp", "eingangsrechnungen": "Eingangsrechnung", "lager": "Lager"]
 
+public let vorschussArten: [Option] = [Option("VORSCHUSS", "Vorschuss"), Option("RUECKZAHLUNG", "Rückzahlung")]
+public let vorschussWege: [Option] = [Option("BAR", "Bar"), Option("UEBERWEISUNG", "Überweisung"), Option("LOHN", "Mit Lohn verrechnet")]
+/// Vorschüsse abzüglich Rückzahlungen in Cent.
+public func vorschussSaldo(_ l: [Datensatz]) -> Int { l.reduce(0) { $0 + ($1.art == "RUECKZAHLUNG" ? -1 : 1) * $1.cent("betragCent") } }
+
 @MainActor public extension Stand {
   // MARK: Sicherung
 
@@ -133,7 +138,21 @@ public let tabellenTitel = ["faelle": "Schadensfall", "verlauf": "Verlauf", "anl
     return ("\(i["version"] ?? "")", "\(i["api"] ?? "")", z(v?["stand"]) > z(i["stand"]) ? "API \(v?["api"] ?? "") · \(v?["version"] ?? "")" : nil, i["automatisch"] as? Bool ?? false, "\(i["letzterFehler"] ?? i["fehler"] ?? "")")
   }
   func cloudAktualisieren() async throws -> Bool { (try await cloudAufruf(adresse, "cloudAktualisieren", [token, false]) as? [String: Any])?["neu"] as? Bool ?? false }
-  func vorschuesse() async throws -> [Datensatz] { ((try await cloudAufruf(adresse, "vorschussLaden", [token]) as? [String: Any])?["eintraege"] as? [[String: Any]] ?? []).map { Datensatz($0.mapValues(Wert.init)) }.filter { !$0.geloescht } }
+  private func vorschussCloud(_ fn: String, _ args: [Any]) async throws -> [Datensatz] {
+    guard let l = (try await cloudAufruf(adresse, fn, [token] + args) as? [String: Any])?["eintraege"] as? [[String: Any]] else { throw CloudFehler("Die Vorschüsse kamen nicht vollständig an – bitte erneut versuchen") }
+    return l.map { Datensatz($0.mapValues(Wert.init)) }.filter { !$0.geloescht }
+  }
+  func vorschuesse() async throws -> [Datensatz] { try await vorschussCloud("vorschussLaden", []) }
+  /// Anlegen, ändern oder (mit `geloescht`) löschen. @return neuer Stand aus der Cloud
+  func speichereVorschuss(_ d: Datensatz) async throws -> [Datensatz] {
+    let e: [String: Any] = ["id": d.id, "mitarbeiterId": d.text("mitarbeiterId"), "art": d.art, "weg": d.text("weg"), "datum": d.text("datum"), "betragCent": d.cent("betragCent"), "notiz": d.text("notiz"), "unterschrift": d.text("unterschrift"), "geloescht": d.geloescht, "geaendertAm": jetztIso()]
+    return try await vorschussCloud("vorschussSpeichern", [[e]])
+  }
+  func vorschussQuittung(_ e: Datensatz) -> String {
+    let m = satz("mitarbeiter", e.text("mitarbeiterId")), name = m?.text("name") ?? "", nr = m?.text("personalnummer") ?? "", vor = e.art != "RUECKZAHLUNG", bild = e.text("unterschrift")
+    let zeilen = [("Mitarbeiter", "<b>\(esc(name))</b>" + (nr.isEmpty ? "" : " (Personal-Nr. \(esc(nr)))")), ("Betrag", "<b>\(geld(e.cent("betragCent")))</b>"), ("Datum", datumText(e.text("datum"))), ("Weg", vorschussWege.text(e.text("weg"))), ("Notiz", esc(e.text("notiz")))].filter { !$0.1.isEmpty }
+    return druckseite("Quittung", "<h1>Quittung – \(vor ? "Vorschuss" : "Rückzahlung")</h1><table>\(zeilen.map { "<tr><td>\($0.0)</td><td>\($0.1)</td></tr>" }.joined())</table><p>\(vor ? "Ich habe den Betrag als Vorschuss auf meinen Lohn erhalten. Er wird mit dem Lohn verrechnet, soweit nichts anderes vereinbart ist." : "Die Rückzahlung des Betrags wurde entgegengenommen.")</p><div style=\"margin-top:18mm;width:85mm\"><div style=\"height:28mm\">\(treffer(bild, "^data:image/png;base64,[A-Za-z0-9+/=]+$") == nil ? "" : "<img style=\"height:28mm\" src=\"\(bild)\">")</div><div style=\"border-top:1px solid #000;padding-top:4px;font-size:9pt\">Unterschrift\(vor ? " " + esc(name) : "")</div></div>")
+  }
   /// Im Monat gezahlt, im Monat zurück, offen am Monatsende.
   internal func vorschussSpalten(_ v: [Datensatz], _ id: String, _ monat: String) -> [String] {
     let l = v.filter { $0.text("mitarbeiterId") == id && $0.text("datum") <= monat + "-31" }, im = l.filter { $0.text("datum").hasPrefix(monat) }, s = { (x: [Datensatz], art: String) in x.filter { $0.art == art }.reduce(0) { $0 + $1.cent("betragCent") } }

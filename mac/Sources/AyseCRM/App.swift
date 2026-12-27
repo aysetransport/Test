@@ -58,10 +58,13 @@ enum Blatt: Identifiable, Equatable {
 @main struct AyseApp: App {
   @NSApplicationDelegateAdaptor private var delegat: Delegat
   @State private var ansicht = Ansicht()
+  @AppStorage("sprache") private var sprache = "de"
+  /// Menüleiste und Systemdialoge richten sich danach, wirksam ab dem nächsten Start.
+  init() { UserDefaults.standard.set([aktuelleSprache()], forKey: "AppleLanguages") }
 
   var body: some Scene {
     Window("Ayse CRM", id: "haupt") {
-      Hauptfenster().environment(delegat.stand).environment(delegat.postfach).environment(ansicht).frame(minWidth: 1000, minHeight: 600)
+      Hauptfenster().environment(delegat.stand).environment(delegat.postfach).environment(ansicht).frame(minWidth: 1000, minHeight: 600).id(sprache).modifier(InSprache())
     }
     .defaultSize(width: 1280, height: 820)
     .commands {
@@ -86,7 +89,7 @@ enum Blatt: Identifiable, Equatable {
         Button("Jetzt abgleichen") { Task { await delegat.stand.abgleichen(sofort: true) } }.keyboardShortcut("r").disabled(delegat.stand.token.isEmpty)
       }
     }
-    Settings { EinstellungenAnsicht().environment(delegat.stand).environment(delegat.postfach) }
+    Settings { EinstellungenAnsicht().environment(delegat.stand).environment(delegat.postfach).modifier(InSprache()) }
   }
   private func mitBeleg(_ arbeit: (Datensatz) -> Void) {
     if let b = ansicht.auswahl.flatMap(delegat.stand.beleg), !b.wahr("extern") { arbeit(b) }
@@ -119,6 +122,7 @@ enum Blatt: Identifiable, Equatable {
     guard !stand.token.isEmpty else { return }
     stand.sichereTaeglich(); tagesmitteilung(stand); let o = stand.einstellung("tachoOrdner")
     leseAnlagenTexte()
+    if let v = appVersion, UserDefaults.standard.string(forKey: "updateGeprueft") != heute() { Task { do { stand.neueApp = try await sucheNeuereApp(installiert: v); if stand.neueApp == nil { UserDefaults.standard.set(heute(), forKey: "updateGeprueft") } } catch {} } } // Ohne Netz: beim nächsten Durchlauf wieder
     if !o.isEmpty, let t = stand.leseTachoOrdner(URL(fileURLWithPath: o)) { stand.hinweis = t }
   }
 
@@ -135,6 +139,9 @@ enum Blatt: Identifiable, Equatable {
   func applicationWillTerminate(_ n: Notification) { stand.speichere() }
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 }
+
+/// nil beim Entwickeln ohne App-Paket
+var appVersion: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
 
 /// Sitzungs-Token und Mail-Passwörter im Schlüsselbund von macOS.
 enum Schluesselbund {

@@ -2,7 +2,7 @@
 # Baut „Ayse CRM.app“ (Apple Silicon und Intel) und packt sie als DMG nach mac/dist/. Nur auf einem Mac mit Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=$(cat VERSION)
+VERSION=${VERSION:-$(cat VERSION)}
 swift build -c release --arch arm64 --arch x86_64
 APP="dist/inhalt/Ayse CRM.app"
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist/icon.iconset
@@ -12,6 +12,7 @@ for g in 16 32 128 256 512; do
   if [ $g -lt 512 ]; then sips -z $((g * 2)) $((g * 2)) ../web/icon-rund.png --out "dist/icon.iconset/icon_${g}x${g}@2x.png" >/dev/null; fi
 done
 iconutil -c icns dist/icon.iconset -o "$APP/Contents/Resources/icon.icns"
+python3 sprachen/erzeuge.py "$APP/Contents/Resources"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,7 +25,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleDevelopmentRegion</key><string>de</string>
-  <key>CFBundleLocalizations</key><array><string>de</string></array>
+  <key>CFBundleLocalizations</key><array>$(cd "$APP/Contents/Resources" && for s in *.lproj; do printf '<string>%s</string>' "${s%.lproj}"; done)</array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.business</string>
   <key>NSHighResolutionCapable</key><true/>

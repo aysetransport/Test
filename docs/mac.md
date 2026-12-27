@@ -6,19 +6,28 @@ Sie gleicht über dasselbe Cloud-Skript ab wie alle anderen Apps und arbeitet au
 | Bereich | Inhalt |
 |---|---|
 | Alltag | Übersicht (Karten wählbar, Vorschläge, Monatsziel, Tagesbriefing, Datenqualität, Notfall), Suche und Befehle (⌘K, `>` Befehle, `=` Rechner, Favoriten), Kalender (Monat/Woche, Ebenen, Export, Druck), Aufgaben (Schnelleingabe, Wiederholung, Mehrfachauswahl) |
-| Postfach | IMAP/SMTP, Mails kommen automatisch an Fall oder Firma; Ordner, Regeln, QuickSteps, Kategorien, Vorlagen, Abwesenheitsantwort, später senden und zurückholen, Entwürfe, Zurückstellen, Einladungen, Lesebestätigung, Aufräumen, Suche auf dem Server |
+| Postfach | IMAP/SMTP, Unterhaltungen, Relevant/Sonstige, formatierter Text, mehrere Signaturen, Mails kommen automatisch an Fall oder Firma; Ordner, Regeln, QuickSteps, Kategorien, Vorlagen, Abwesenheitsantwort, später senden und zurückholen, Entwürfe, Zurückstellen, Einladungen, Lesebestätigung, Aufräumen, Suche auf dem Server |
 | Meine Touren | Arbeitstag einer Person: Stempeluhr, eigene Touren, Abfahrtskontrolle, Losfahren, Abliefern, Nachnahme, Problem, Belege, Urlaub, Krankmeldung, Nachweise |
 | Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Rollkarten-PDF einlesen, Nachricht ans Team mit Bestätigungslink, Abliefern mit Unterschrift und Fotos, Ablieferungsnachweis, Begleitschein, Tour-Nr. ändern, kopieren, Tag übernehmen, zurücknehmen (⌥⌘Z) |
 | Schäden | Fälle mit Wiedervorlage, Verlauf, Anlagen, Schreiben, Haftung und Fristen, Beweis- und Vergleichspaket, Excel-Tracker |
 | Firmen | Ansprechpartner, Adressen, Preise, Historie, Anrufliste, Serienmail, Preise anpassen, Kontoauszug, Auftraggeberbericht |
-| Personal, Zeiten | Akte, Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Excel, Export fürs Lohnbüro; Fahrerkarten (.ddd) mit Prüfung der Lenk- und Ruhezeiten, Unterweisungen und Führerscheinkontrolle per Fahrer-App, Wochenplan, Personal-Datei (Lohnabrechnungen) einlesen, Aushilfen, Anwesenheitsliste, Fristenmatrix, Ausrüstung, Fahrerkarten-Ordner, Doppelte zusammenführen |
+| Personal, Zeiten | Akte, Vorschüsse mit Quittung (nur Hauptadmin, Menü im Bereich Personal; liegt nur in der Cloud), Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Excel, Export fürs Lohnbüro; Fahrerkarten (.ddd) mit Prüfung der Lenk- und Ruhezeiten, Unterweisungen und Führerscheinkontrolle per Fahrer-App, Wochenplan, Personal-Datei (Lohnabrechnungen) einlesen, Aushilfen, Anwesenheitsliste, Fristenmatrix, Ausrüstung, Fahrerkarten-Ordner, Doppelte zusammenführen |
 | Fuhrpark, Lager | Fahrzeugakte, Fristen, Verbrauch, QR-Aufkleber, Abfahrtskontrolle, Fuhrpark-Datei einlesen, Antwort auf Bußgeld-Anhörungen; Ein- und Auslagern, Lagergeld, Lagerplan, Etiketten mit QR-Code, Inventurliste |
 | Finanzen | Angebote, Rechnungen, Gutschriften, Zahlungen, Korrekturrechnung, Storno, Mahnung, PDF, XRechnung, ZUGFeRD; Eingangsrechnungen (liest E-Rechnungen), externe Rechnungen, Rechnung aus Touren, Monatsabrechnung, Buchhaltungs-CSV, Tankbelege mit Texterkennung |
 | Statistik | Ergebnis je Monat, Vergleiche, Bestenlisten, Baukasten |
-| Einstellungen | Firmendaten, Rechnungen, Betrieb, Sicherung (täglich automatisch, drei Stände), Änderungsprotokoll, Mitteilungen, Cloud-Skript aktualisieren, Bereiche ausblenden, Benutzer und Logins (nur Admins) |
+| Einstellungen | Firmendaten, Rechnungen, Betrieb, Sicherung (täglich automatisch, drei Stände), Änderungsprotokoll, Mitteilungen, Cloud-Skript aktualisieren, Bereiche ausblenden, Sprache (13), Update-Hinweis, Benutzer und Logins (nur Admins) |
 
-Nicht übernommen: andere Sprachen als Deutsch, Selbst-Update der App (neue Fassung als DMG), SMS-Massenversand (nur Android)
-und der direkte Zugriff auf Scanner (nur Windows; auf dem Mac Dateien aus „Digitale Bilder“ einlesen). Regeln, Abwesenheitsantwort,
+Sprachen: Übersetzt sind Seitenleiste, „Meine Touren“ und die Texte, die auch in `web/sprachen.json` stehen; der Rest erscheint
+deutsch. Was nach außen geht (Mails, Belege, Briefe), bleibt immer deutsch. Die Menüleiste wechselt beim nächsten Start.
+
+Scannen: eigene Scanner und Netzwerkscanner über das Bedienfeld von macOS (Eingangsrechnungen, Tankbelege, Anlagen).
+Nachricht ans ganze Team: über die App „Nachrichten“; SMS gehen nur, wenn dort die SMS-Weiterleitung vom iPhone an ist.
+
+Update: Die App sieht einmal am Tag nach und zeigt „Update … laden“. Das DMG öffnet sich im Browser, danach von Hand nach
+„Programme“ ziehen. Der Workflow *Mac-App* veröffentlicht es auf dem Standard-Branch als Release `mac-app` in
+`aysetransport/schaden` und braucht dafür das Secret `SCHADEN_TOKEN` (wie Windows). Bis dahin meldet die App kein Update.
+
+Nicht übernommen: Bilder im Mailtext und in Signaturen, automatischer Austausch der App. Regeln, Abwesenheitsantwort,
 geplante Mails und der Fahrerkarten-Ordner arbeiten nur, solange die App läuft.
 
 ## Aufbau
@@ -36,7 +45,9 @@ geplante Mails und der Fahrerkarten-Ordner arbeiten nur, solange die App läuft.
 | `Sources/AyseKern/Postfach.swift`, `Mailserver.swift`, `Mime.swift` | Postfach, IMAP/SMTP, Mailformat |
 | `Sources/AyseKern/Postfachwerkzeug.swift` | Regeln, QuickSteps, Ordner, geplante Mails, Einladungen |
 | `Sources/AyseKern/Betriebswerkzeug.swift`, `Geraet.swift` | Werkzeuge der Bereiche; Sicherung, Protokoll, Stempeluhr, Fahrerkarten-Ordner |
+| `Sources/AyseKern/Aktualisierung.swift` | Update-Hinweis |
 | `Sources/AyseCRM/` | Oberfläche |
+| `sprachen/` | `erzeuge.py` baut die Sprachdateien aus `web/sprachen.json` und `fahrer.json` (Ergänzungen für den Mac); `--fehlt <Datei>` zeigt Lücken |
 | `bauen.sh`, `VERSION` | Baut `dist/Ayse-CRM-<Version>.dmg` (braucht einen Mac mit Xcode; sonst Workflow *Mac-App*) |
 
 **Zwei Fassungen der Rechnungslogik:** Wer sie in `web/index.html` ändert (Beträge, Status, Druckvorlage, E-Rechnung),

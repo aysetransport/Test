@@ -44,7 +44,7 @@ extension Ansicht {
 struct DruckMenue: View {
   let titel: String, name: String; var blatt = Druckblatt.hoch; let html: () -> String
   @Environment(Ansicht.self) private var ansicht
-  var body: some View { Menu(titel) { Button("Drucken …") { Drucker.drucken(html(), blatt) }; Button("Als PDF sichern …") { ansicht.sicherePdf(name, html(), blatt) } } }
+  var body: some View { Menu(ui(titel)) { Button("Drucken …") { Drucker.drucken(html(), blatt) }; Button("Als PDF sichern …") { ansicht.sicherePdf(name, html(), blatt) } } }
 }
 
 // MARK: Formulare
@@ -54,7 +54,7 @@ struct FeldEingabe: View {
   let feld: Feld
   @Binding var d: Datensatz
   var body: some View {
-    let titel = feld.titel + (feld.pflicht ? " *" : "")
+    let titel = ui(feld.titel) + (feld.pflicht ? " *" : "")
     Group {
       switch feld.art {
       case .text: TextField(titel, text: text, prompt: feld.hilfe.isEmpty ? nil : Text(feld.hilfe))
@@ -64,7 +64,7 @@ struct FeldEingabe: View {
       case .geld: ZahlText(titel: titel + " (€)", wert: zahl, hilfe: feld.hilfe, lesen: { geldLesen($0).map(Double.init) }, schreiben: { geldOhneSymbol(Int($0)) })
       case .zahl: ZahlText(titel: titel, wert: zahl, hilfe: feld.hilfe, lesen: { mengeLesen($0)?.rounded() }, schreiben: zahlText)
       case .ja(let vorgabe): Toggle(titel, isOn: Binding(get: { d.felder[feld.k].map { $0 == .null ? vorgabe : $0 == .bool(true) } ?? vorgabe }, set: { d.felder[feld.k] = .bool($0) }))
-      case .wahl(let l): Picker(titel, selection: Binding(get: { l.contains { $0.k == d.text(feld.k) } ? d.text(feld.k) : l[0].k }, set: { d.setze(feld.k, $0) })) { ForEach(l) { Text($0.l).tag($0.k) } }
+      case .wahl(let l): Picker(titel, selection: Binding(get: { l.contains { $0.k == d.text(feld.k) } ? d.text(feld.k) : l[0].k }, set: { d.setze(feld.k, $0) })) { ForEach(l) { Text(ui($0.l)).tag($0.k) } }
       }
     }
   }
@@ -93,11 +93,11 @@ struct DirektFeld: View {
 struct DatumFeld: View {
   let titel: String; @Binding var wert: String
   var body: some View {
-    LabeledContent(titel) {
+    LabeledContent(ui(titel)) {
       if wert.isEmpty { Button("Eintragen") { wert = heute() }.accessibilityLabel(titel + " eintragen") }
       else {
         HStack(spacing: 4) {
-          DatePicker(titel, selection: Binding(get: { alsDatum(wert) ?? Date() }, set: { wert = isoTag($0) }), displayedComponents: .date).labelsHidden()
+          DatePicker(ui(titel), selection: Binding(get: { alsDatum(wert) ?? Date() }, set: { wert = isoTag($0) }), displayedComponents: .date).labelsHidden()
           Button { wert = "" } label: { Label(titel + " entfernen", systemImage: "xmark.circle.fill").labelStyle(.iconOnly) }.buttonStyle(.borderless).foregroundStyle(.secondary)
         }
       }
@@ -111,7 +111,7 @@ struct ZahlText: View {
   @FocusState private var aktiv: Bool
   var body: some View {
     let leer = text.trimmingCharacters(in: .whitespaces).isEmpty
-    TextField(titel, text: $text, prompt: hilfe.isEmpty ? nil : Text(hilfe)).focused($aktiv).foregroundStyle(!leer && (lesen(text) ?? -1) < 0 ? Farbe.rot.farbe : .primary)
+    TextField(ui(titel), text: $text, prompt: hilfe.isEmpty ? nil : Text(hilfe)).focused($aktiv).foregroundStyle(!leer && (lesen(text) ?? -1) < 0 ? Farbe.rot.farbe : .primary)
       .onAppear { text = wert.map(schreiben) ?? "" }
       .onChange(of: text) { if leer { wert = nil } else if let w = lesen(text), w >= 0 { wert = w } }
       .onChange(of: wert) { if !aktiv { text = wert.map(schreiben) ?? "" } }
@@ -122,7 +122,7 @@ struct ZahlText: View {
 struct TagWahl: View {
   let titel: String; @Binding var tag: String; var leer = false
   var body: some View {
-    if leer, tag.isEmpty { LabeledContent(titel) { Button("Datum wählen") { tag = heute() } } } else { HStack { wahl; if leer { Button("Leeren") { tag = "" } } } }
+    if leer, tag.isEmpty { LabeledContent(ui(titel)) { Button("Datum wählen") { tag = heute() } } } else { HStack { wahl; if leer { Button("Leeren") { tag = "" } } } }
   }
   private var wahl: some View { DatePicker(titel, selection: Binding(get: { alsDatum(tag) ?? Date() }, set: { tag = isoTag($0) }), displayedComponents: .date) }
 }
@@ -211,7 +211,7 @@ struct Kacheln<Inhalt: View>: View {
 struct Kachel: View {
   let titel: String, wert: String; var farbe = Color.primary
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) { Text(wert).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(farbe).lineLimit(1).minimumScaleFactor(0.6); Text(titel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+    VStack(alignment: .leading, spacing: 2) { Text(wert).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(farbe).lineLimit(1).minimumScaleFactor(0.6); Text(ui(titel)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
       .frame(minWidth: 90, maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
   }
 }
@@ -222,7 +222,7 @@ struct Geteilt<Links: View, Rechts: View>: View {
     HSplitView { links.frame(minWidth: 320, idealWidth: 360, maxWidth: 480, maxHeight: .infinity); rechts.frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity) }
   }
 }
-struct Leer: View { let titel: String; var bild = "tray"; var body: some View { ContentUnavailableView(titel, systemImage: bild).frame(maxWidth: .infinity, maxHeight: .infinity) } }
+struct Leer: View { let titel: String; var bild = "tray"; var body: some View { ContentUnavailableView(ui(titel), systemImage: bild).frame(maxWidth: .infinity, maxHeight: .infinity) } }
 
 /// Tabelle mit fester Kopfzeile aus fertigen Texten.
 struct TextTabelle: View {
@@ -230,7 +230,7 @@ struct TextTabelle: View {
   var body: some View {
     ScrollView(.horizontal) {
       Grid(alignment: .leading, horizontalSpacing: 11, verticalSpacing: 6) {
-        GridRow { ForEach(kopf.indices, id: \.self) { Text(kopf[$0]).font(.caption.weight(.semibold)).foregroundStyle(.secondary).gridColumnAlignment($0 == 0 ? .leading : .trailing) } }
+        GridRow { ForEach(kopf.indices, id: \.self) { Text(ui(kopf[$0])).font(.caption.weight(.semibold)).foregroundStyle(.secondary).gridColumnAlignment($0 == 0 ? .leading : .trailing) } }
         Divider()
         ForEach(zeilen.indices, id: \.self) { i in GridRow { ForEach(zeilen[i].indices, id: \.self) { Text(zeilen[i][$0]).font(.callout).monospacedDigit().lineLimit(2).textSelection(.enabled) } } }
       }.padding(.vertical, 6)
@@ -245,6 +245,7 @@ struct AnlagenTeil: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @State private var laedt = ""
+  @State private var scannt = false
   var body: some View {
     Section("Anlagen") {
       ForEach(stand.anlagen(id)) { a in
@@ -260,8 +261,11 @@ struct AnlagenTeil: View {
           } label: { Label("Mehr zu \(a.text("anzeigename"))", systemImage: "ellipsis").labelStyle(.iconOnly) }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }
       }
+      HStack {
       if arten.isEmpty { Button("Datei hinzufügen …", systemImage: "paperclip") { dazu("") } }
       else { Menu { ForEach(arten, id: \.self) { a in Button(a) { dazu(a + " – ") } } } label: { Label("Dokument hinzufügen", systemImage: "paperclip") }.fixedSize() }
+      Button("Scannen …", systemImage: "scanner") { scannt = true }
+      }.sheet(isPresented: $scannt) { ScannerBogen { lege($0, "") } }
     }
     .dropDestination(for: URL.self) { l, _ in lege(l, ""); return !l.isEmpty }
   }

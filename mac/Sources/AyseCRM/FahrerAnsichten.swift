@@ -233,6 +233,11 @@ struct TextBogen: View {
 @MainActor @discardableResult func whatsapp(_ telefon: String, _ text: String) -> Bool {
   URL(string: "https://wa.me/\(telefon.isEmpty ? "" : intNummer(telefon).filter(\.isNumber))?text=\(urlTeil(text))").map { NSWorkspace.shared.open($0) } ?? false
 }
+/// Nachrichten-App mit fertigem Text an eine oder mehrere Nummern. @return false, wenn das nicht ging
+@MainActor func nachricht(_ telefone: [String], _ text: String) -> Bool {
+  guard let d = NSSharingService(named: .composeMessage) else { return false }
+  d.recipients = telefone.map { intNummer($0).filter(\.isNumber) }.filter { !$0.isEmpty }.map { "+" + $0 }; guard d.canPerform(withItems: [text]) else { return false }; d.perform(withItems: [text]); return true
+}
 /// WhatsApp und Nachrichten-App mit fertigem Text; abgeschickt wird dort von Hand.
 struct SendeKnoepfe: View {
   let telefon: String, text: String, gesendet: () -> Void
@@ -242,7 +247,7 @@ struct SendeKnoepfe: View {
     if nr.isEmpty { Text("keine Telefonnummer").foregroundStyle(.secondary) }
     else {
       Button("WhatsApp") { if whatsapp(telefon, text) { gesendet() } }
-      Button("Nachrichten") { let d = NSSharingService(named: .composeMessage); d?.recipients = ["+" + nr]; if let d, d.canPerform(withItems: [text]) { d.perform(withItems: [text]); gesendet() } else { ansicht.kopiere(text) } }
+      Button("Nachrichten") { if nachricht([telefon], text) { gesendet() } else { ansicht.kopiere(text) } }
     }
   }
 }

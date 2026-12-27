@@ -23,7 +23,7 @@ struct PersonalAnsicht: View {
         Divider()
         Button("Abwesenheiten aller …") { ansicht.oeffneBogen { AbwesenheitenBogen() } }; Button("Anwesenheitsliste …") { ansicht.oeffneBogen { AnwesenheitBogen() } }
         Button("Fristen- und Schulungsmatrix …") { ansicht.oeffneBogen { FristenmatrixBogen() } }; Button("Ausgegebene Ausrüstung …") { ansicht.oeffneBogen { AusruestungBogen() } }
-        if stand.istAdmin { Button("Aushilfen abrechnen …") { ansicht.oeffneBogen { AushilfenBogen() } } }
+        if stand.istAdmin { Button("Vorschüsse …") { ansicht.oeffneBogen { VorschuesseBogen() } }; Button("Aushilfen abrechnen …") { ansicht.oeffneBogen { AushilfenBogen() } } }
         Button("Rundnachricht …") { ansicht.oeffneBogen { RundnachrichtBogen() } }
         Divider(); Button("Personal als CSV …") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }
       } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
@@ -124,9 +124,9 @@ struct ZeitenAnsicht: View {
       DruckMenue(titel: "Stundenzettel", name: "Stundenzettel_\(monat)") { stand.stundenzettelHtml(ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l, monat) }
       Button("Excel", systemImage: "tablecells.badge.ellipsis") { let p = ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l; ansicht.sichere("Zeiten_\(monat).xlsx", .xlsx) { stand.zeitenXlsx(p, monat) } }.help("Arbeitszeiten als Excel-Mappe")
       Button("Lohnbüro-CSV", systemImage: "tablecells") {
-        guard stand.istAdmin, stand.name == "Admin" else { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); return }
+        guard stand.istAdmin else { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); return }
         Task { // Vorschüsse gibt die Cloud nur dem Hauptadmin
-          do { let v = try await stand.vorschuesse(); ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat, vorschuesse: v)) } catch { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); ansicht.meldung = "Die Liste ist ohne Vorschüsse gespeichert: \(error.localizedDescription)" }
+          do { let v = try await stand.vorschuesse(); ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat, vorschuesse: v)) } catch { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)); if !error.localizedDescription.contains("Nur der Hauptadmin") { ansicht.meldung = "Die Liste ist ohne Vorschüsse gespeichert: \(error.localizedDescription)" } }
         }
       }
     }

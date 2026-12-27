@@ -19,7 +19,7 @@ struct Marke: View {
   let marke: (text: String, farbe: Farbe)
   @Environment(\.backgroundProminence) private var grund
   var body: some View {
-    Text(marke.text).font(.caption.weight(.medium)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
+    Text(ui(marke.text)).font(.caption.weight(.medium)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
       .modifier(Ampel(farbe: marke.farbe)).background((grund == .increased ? .white : marke.farbe.farbe).opacity(0.14), in: Capsule())
   }
 }
@@ -42,7 +42,7 @@ struct Hauptfenster: View {
         Section("Finanzen") { ForEach(BelegFilter.allCases) { punkt(.belege($0)) }; ForEach(sichtbar([.eingang, .abrechnung, .tanken, .statistik]), id: \.self, content: punkt) }
       }
       .navigationSplitViewColumnWidth(min: 190, ideal: 215)
-      .safeAreaInset(edge: .bottom) { AbgleichZeile().padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
+      .safeAreaInset(edge: .bottom) { VStack(alignment: .leading, spacing: 8) { if let n = stand.neueApp { Button("Update \(n.version) laden", systemImage: "arrow.down.circle") { NSWorkspace.shared.open(n.adresse) }.help("Lädt das neue DMG im Browser. App beenden, dann nach „Programme“ ziehen.") }; AbgleichZeile() }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
     } detail: { inhalt.id(gruppe) }
     .toolbar {
       ToolbarItemGroup(placement: .navigation) {
@@ -67,15 +67,15 @@ struct Hauptfenster: View {
       case .berichtigen(let id): if let b = stand.beleg(id) { Berichtigen(b: b, stand: stand) }
       }
     }
-    .sheet(item: $ansicht.bogen) { $0.inhalt }
-    .alert(ansicht.rueckfrage?.titel ?? "", isPresented: Binding(get: { ansicht.rueckfrage != nil }, set: { if !$0 { ansicht.rueckfrage = nil } }), presenting: ansicht.rueckfrage) { f in
-      Button(f.knopf, role: .destructive, action: f.los); Button("Abbrechen", role: .cancel) {}
-    } message: { Text($0.text) }
-    .alert(ansicht.meldung ?? "", isPresented: Binding(get: { ansicht.meldung != nil }, set: { if !$0 { ansicht.meldung = nil } })) {}
+    .sheet(item: $ansicht.bogen) { $0.inhalt.modifier(InSprache()) } // Bögen erben die Schreibrichtung nicht
+    .alert(ui(ansicht.rueckfrage?.titel ?? ""), isPresented: Binding(get: { ansicht.rueckfrage != nil }, set: { if !$0 { ansicht.rueckfrage = nil } }), presenting: ansicht.rueckfrage) { f in
+      Button(ui(f.knopf), role: .destructive, action: f.los); Button("Abbrechen", role: .cancel) {}
+    } message: { Text(ui($0.text)) }
+    .alert(ui(ansicht.meldung ?? ""), isPresented: Binding(get: { ansicht.meldung != nil }, set: { if !$0 { ansicht.meldung = nil } })) {}
   }
   /// Alle Beleglisten sind eine Ansicht; sonst verlöre der Wechsel des Filters die Auswahl.
   private var gruppe: String { if case .belege = ansicht.bereich { "belege" } else { ansicht.bereich?.titel ?? "" } }
-  private func punkt(_ b: Bereich) -> some View { Label(b.titel, systemImage: b.bild).badge(anzahl(b)).tag(b) }
+  private func punkt(_ b: Bereich) -> some View { Label(ui(b.titel), systemImage: b.bild).badge(anzahl(b)).tag(b) }
   private func anzahl(_ b: Bereich) -> Int {
     switch b {
     case .belege(let f): [.offen, .ueberfaellig, .entwuerfe].contains(f) ? stand.belege(f).count : 0
@@ -188,7 +188,7 @@ struct Kennzahlen: View {
   private func kachel(_ titel: String, _ cent: Int, _ farbe: Color = .primary) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(geld(cent)).font(.headline).monospacedDigit().foregroundStyle(farbe).lineLimit(1).minimumScaleFactor(0.7)
-      Text(titel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Text(ui(titel)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
     .frame(maxWidth: .infinity, alignment: .leading).padding(9).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
   }
