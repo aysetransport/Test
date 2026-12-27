@@ -10,8 +10,9 @@ public struct Position: Equatable, Sendable {
 }
 public struct Summen: Equatable, Sendable { public let netto, mwst, brutto: Int }
 
-/// Halbe Cent immer weg von der Null.
-public func rundeCent(_ x: Double) -> Int { x.isFinite && abs(x) < 1e15 ? Int(x.rounded(.toNearestOrAwayFromZero)) : 0 }
+/// Halbe Cent immer weg von der Null; der kleine Zuschlag gleicht Rechenungenauigkeit aus (1,15 × 50 ergibt 57,49999…).
+/// shortcut: genau bis etwa 1 Mio. € je Position, darüber mit ganzen Zahlen rechnen. Gleich in web/index.html.
+public func rundeCent(_ x: Double) -> Int { x.isFinite && abs(x) < 1e15 ? Int((x + (x < 0 ? -1e-7 : 1e-7)).rounded(.toNearestOrAwayFromZero)) : 0 }
 
 public let mahnstufen = ["Zahlungserinnerung", "1. Mahnung", "2. Mahnung", "Letzte Mahnung"]
 public let artNamen = ["ANGEBOT": "Angebot", "RECHNUNG": "Rechnung", "GUTSCHRIFT": "Gutschrift"]

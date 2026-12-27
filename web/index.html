@@ -4308,8 +4308,9 @@ const rechnungsDaten = () => Object.assign({ name: '', strasse: '', plzOrt: '', 
 /** Positionen eines Belegs (aus JSON). */
 const positionen = b => { try { const p = JSON.parse(b.positionen || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
 /** Summen eines Belegs: netto, MwSt, brutto aus den Positionen (in Cent, gerundet je Position). */
-/** Cent runden: halbe Cent immer weg von der Null (Math.round rundet −499,5 sonst auf −499, +499,5 auf +500). */
-const rundeCent = x => Math.sign(x) * Math.round(Math.abs(x));
+/** Cent runden: halbe Cent immer weg von der Null (Math.round rundet −499,5 sonst auf −499, +499,5 auf +500). Der kleine Zuschlag gleicht Rechenungenauigkeit aus: 1,15 × 50 ergibt 57,49999…
+ * shortcut: genau bis etwa 1 Mio. € je Position, darüber mit ganzen Zahlen rechnen. Gleich in mac/Sources/AyseKern/Belege.swift. */
+const rundeCent = x => Math.sign(x) * Math.round(Math.abs(x) + 1e-7);
 function belegSummen(b) {
   const netto = positionen(b).reduce((n, p) => n + rundeCent((Number(p.menge) || 0) * (Number(p.einzelCent) || 0)), 0);
   const mwst = rundeCent(netto * (Number(b.mwstProzent ?? 19) || 0) / 100);
@@ -5418,7 +5419,7 @@ function mengeLesen(t) {
   return Number.isFinite(n) ? n : 0;
 }
 console.assert(mengeLesen('1.250') === 1250 && mengeLesen('1.250,5') === 1250.5 && mengeLesen('2,5') === 2.5 && mengeLesen('2 Std.') === 2 && mengeLesen('0.5') === 0.5 && mengeLesen('x') === 0, 'mengeLesen');
-console.assert(rundeCent(-499.5) === -500 && rundeCent(499.5) === 500 && rundeCent(2.4) === 2, 'rundeCent');
+console.assert(rundeCent(-499.5) === -500 && rundeCent(499.5) === 500 && rundeCent(2.4) === 2 && rundeCent(1.15 * 50) === 58, 'rundeCent');
 console.assert(preisLesen('-50,00') === -5000 && preisLesen('− 1.234,50 €') === -123450 && preisLesen('12') === 1200 && preisLesen('x') === 0, 'preisLesen');
 /** Liest das Formular in den Beleg zurück. */
 function belegAusFormular(b) {

@@ -35,6 +35,13 @@ import XCTest
     XCTAssertEqual(geldLesen("-12,50"), -1250)
   }
 
+  func testRundetAufDenCentGenau() {
+    for h in 1...2000 { for c in stride(from: 50, through: 60_000, by: 149) {
+      let soll = (h * c + 50) / 100
+      if Position(menge: Double(h) / 100, einzelCent: c).summe != soll || Position(menge: Double(h) / 100, einzelCent: -c).summe != -soll { return XCTFail("\(h)/100 × \(c)") }
+    } }
+  }
+
   func testKorrekturrechnungErsetztErstBeimVersenden() {
     let s = leer()
     s.merke("auftraggeber", Datensatz(["id": .text("f0000001"), "name": .text("Test")]))

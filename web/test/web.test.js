@@ -3644,6 +3644,7 @@ test('Lager: einlagern mit Platz und Foto, Stellplätze, Suche, Etikett, Auslage
   const ids = await s.evaluate(() => { document.querySelector('#dialog').close(); return lagergeldAbrechnen('2026-10'); });
   assert.equal(ids.length, 1);
   assert.equal(await s.evaluate(i => belegSummen(S.belege[i]).netto, ids[0]), 6200);
+  assert.deepEqual(await s.evaluate(() => [1.15 * 50, -1.15 * 50, 57.49].map(rundeCent)), [58, -58, 57], 'halbe Cent trotz Rechenungenauigkeit');
   assert.equal(await s.evaluate(() => lagergeldAbrechnen('2026-10').length), 0);
   // Auslagern mit Tour
   await s.evaluate(i => lagerDialog(S.lager[i]), x.id);
