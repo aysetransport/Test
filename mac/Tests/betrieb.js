@@ -12,7 +12,13 @@ function betriebsdaten() {
   Object.assign(T[4], { notiz: 'Klingel links', kundeName: 'Frau Öz' });
   const pos = c => JSON.stringify([{ bez: 'Touren', einheit: '', menge: 1, einzelCent: c }]), beleg = (id, art, status, datum, cent, x) => ({ id, firmaId: 'f0000001', art, status, nummer: 'R-' + id.slice(-3), datum, faelligAm: datum, mwstProzent: 19, bezahltCent: 0, mahnstufe: 0, bezug: '', positionen: pos(cent), ...x });
   const zeit = (id, m, datum, beginn, ende, pauseMin, x) => ({ id, firmaId: '', mitarbeiterId: m, datum, beginn, ende, pauseMin, art: 'ARBEIT', quelle: 'ERFASST', ...x });
+  // Zwei Wochen Fahrerkarte: normaler Tag, zu lange gelenkt ohne Pause, kurze Ruhezeit, Tage über 9 und 10 Stunden
+  const karte = (n, datum, w, km) => { const min = { LENKEN: 0, ARBEIT: 0, BEREIT: 0, RUHE: 0 }; w.forEach(([m, a], i) => { min[a] += (i + 1 < w.length ? w[i + 1][0] : 1440) - m; });
+    return { id: 'ta' + String(n).padStart(6, '0'), firmaId: '', mitarbeiterId: 'm0000001', kartenNr: 'DF1', datum, km, fahrMin: min.LENKEN, arbeitMin: min.ARBEIT, bereitMin: min.BEREIT, beginn: '06:00', ende: '16:00', fahrzeuge: n % 2 ? 'RS-AT 100' : 'RS-AT 100,RS-AT 200', aktivitaeten: JSON.stringify(w) }; };
+  const lang = [[0, 'RUHE'], [300, 'LENKEN'], [560, 'RUHE'], [605, 'LENKEN'], [870, 'RUHE'], [920, 'LENKEN'], [960, 'RUHE']];
   return {
+    tachotage: [karte(1, '2025-03-03', [[0, 'RUHE'], [360, 'ARBEIT'], [390, 'LENKEN'], [600, 'RUHE'], [645, 'LENKEN'], [840, 'ARBEIT'], [900, 'RUHE']], 310), karte(2, '2025-03-04', [[0, 'RUHE'], [360, 'LENKEN'], [660, 'RUHE'], [680, 'LENKEN'], [1000, 'ARBEIT'], [1380, 'RUHE']], 520),
+      karte(3, '2025-03-05', [[0, 'RUHE'], [420, 'LENKEN'], [540, 'RUHE'], [556, 'LENKEN'], [680, 'RUHE'], [712, 'LENKEN'], [800, 'RUHE']], 260), karte(4, '2025-03-06', lang, 600), karte(5, '2025-03-07', lang, 610), karte(6, '2025-03-08', lang, 620)],
     auftraggeber: [{ id: 'f0000001', name: 'Möbel Krause', rechtsform: 'GmbH', fahrerHinweis: 'Rampe 3' }, { id: 'f0000002', name: 'Lager AG' }],
     adressen: [{ id: 'ad000001', firmaId: 'f0000001', art: 'HAUPTSITZ', strasse: 'Haupt 1', plz: '47803', ort: 'Krefeld' }],
     preise: [{ id: 'p0000001', firmaId: 'f0000001', bezeichnung: 'Lieferung', betragCent: 45000, einheit: 'pro Tour' }, { id: 'p0000002', firmaId: 'f0000001', bezeichnung: 'Lieferung', betragCent: 48000, einheit: 'pro Tour', gueltigAb: '2025-04-01' },
@@ -50,6 +56,10 @@ function betriebAuswerten(tabellen, bons) {
     zeit: Object.fromEntries(['2025-03', '2025-04'].flatMap(mo => ma.map(m => { const z = zeitMonat(m, mo); return [m.id + '|' + mo, { zahlen: [z.summe, z.soll, z.ueber, z.sonntag, z.feiertag, z.nacht, z.arbeitstage, z.entwuerfe, z.ohneZeit, z.verstoesse, z.vmaTage, z.lohn, z.wochenUeber48.length], hinweise: z.tage.flatMap(x => x.hinweise.map(h => x.datum + ' ' + h[1])) }]; }))),
     feiertage: Object.fromEntries(['NW', 'BY', 'SN', 'BE'].map(l => [l, feiertage(2025, l)])),
     lager: alle('lager').map(x => { const g = lagergeld(x, '2025-03-01', '2025-03-31'); return [x.id, g.tage, g.cent]; }),
+    baukasten: FERTIGE.filter(([, , d]) => d.q !== 'mails').map(([, titel, d]) => { const r = statistikTabelle({ d2: '', v: null, f: null, sort: 'w', top: 0, ...d }, { von, bis }); return [titel, r.anzahl, r.kreuz ? r.spalten : [], r.zeilen.map(z => [z.k, r.kreuz ? z.summe : z.wert, z.b ?? null, z.v ?? null, z.werte ? z.werte.map(w => w ?? null) : []])]; }),
+    lenkzeit: Object.fromEntries(Object.entries(lenkzeitPruefung(tachotageVon('m0000001'))).map(([d, l]) => [d, l.map(h => h[1])])),
+    kennungAus: ['tacho|DF1|2025-03-03', 'Größe'].map(kennungAus), login: ['Jörg Müller-Lüdenscheidt', 'Ali', 'Ben Öztürk', 'Cem Yıldız'].map(n => loginVorschlag(n, [{ login: 'ali' }])),
+    wochenplan: wochenplanText(S.mitarbeiter.m0000001, '2025-03-03'), doppelte: maDoppelte().map(([a, b]) => [a.id, b.id]),
     tanken: bons.map(b => { const r = tankbelegLesen(b); return [r.betragCent, r.liter, r.kz, r.km, r.ort, r.nr, r.unsicher.slice().sort()]; }),
   };
 }

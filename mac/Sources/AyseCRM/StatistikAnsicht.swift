@@ -3,7 +3,7 @@ import Charts
 import SwiftUI
 
 struct StatistikAnsicht: View {
-  enum Seite: String, CaseIterable { case guv = "Ergebnis", vergleich = "Vergleich", besten = "Bestenlisten" }
+  enum Seite: String, CaseIterable { case guv = "Ergebnis", vergleich = "Vergleich", besten = "Bestenlisten", baukasten = "Baukasten" }
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @State private var seite = Seite.guv
@@ -16,7 +16,7 @@ struct StatistikAnsicht: View {
         HStack { Picker("Ansicht", selection: $seite) { ForEach(Seite.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize(); Spacer(); Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }.fixedSize() }
         Text("\(datumText(g.von)) – \(datumText(g.bis))" + (stand.einstellung("finanzAb") > g.von ? " · Finanzzahlen ab \(datumText(stand.einstellung("finanzAb")))" : "")).font(.caption).foregroundStyle(.secondary)
       }
-      switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis) }
+      switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis); case .baukasten: BaukastenAnsicht(von: g.von, bis: g.bis) }
     }.formStyle(.grouped).navigationTitle("Statistik")
   }
   @ViewBuilder private func ergebnis(_ von: String, _ bis: String) -> some View {

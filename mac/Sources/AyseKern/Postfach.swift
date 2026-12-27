@@ -65,6 +65,14 @@ private let freemail: Set = ["gmail.com", "googlemail.com", "gmx.de", "gmx.net",
     a.mails.values.filter { $0.konto == konto && $0.ordner == pfad && (suche.isEmpty || [$0.betreff, $0.von, $0.vonName, $0.an, $0.text].contains { $0.localizedCaseInsensitiveContains(suche) }) }.sorted { ($0.zeitpunkt, $0.uid) > ($1.zeitpunkt, $1.uid) }
   }
   public func mail(_ id: String) -> Mail? { a.mails[id] }
+  /// Mails als Zeilen für den Statistik-Baukasten, ohne Papierkorb.
+  public var statistik: [Datensatz] {
+    let papierkorb = Set(a.konten.flatMap { k in ordner(k.art).filter { $0.spezial == "TRASH" }.map { k.art + "|" + $0.pfad } })
+    return a.mails.values.filter { !papierkorb.contains($0.konto + "|" + $0.ordner) }.map { m in
+      let z = zuordnung(m), f = stand.firma(z.firmaId)?.text("name") ?? (z.fallId.isEmpty ? "(nicht zugeordnet)" : "Schadensfall"), d = (m.eingehend ? m.von : m.an).split(separator: "@").last.map { $0.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }.lowercased() } ?? ""
+      return Datensatz(["id": .text(m.id), "datum": .text(String(m.zeitpunkt.prefix(10))), "richtung": .text(m.eingehend ? "erhalten" : "gesendet"), "konto": .text(m.konto), "firma": .text(f), "domain": .text(d.isEmpty ? "–" : d)])
+    }
+  }
   public func ungelesen(_ konto: String, _ pfad: String) -> Int { a.mails.values.reduce(0) { $0 + ($1.konto == konto && $1.ordner == pfad && !$1.gelesen ? 1 : 0) } }
   public var ungelesen: Int { a.konten.reduce(0) { $0 + ungelesen($1.art, "INBOX") } }
   public func zuordnung(_ m: Mail) -> Zuordnung { a.zuordnung[m.messageId] ?? Zuordnung() }

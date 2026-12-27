@@ -19,6 +19,7 @@ func zwischenablage(_ name: String, _ daten: Data) throws -> URL {
   let o = FileManager.default.temporaryDirectory.appendingPathComponent("AyseCRM-" + UUID().uuidString); try FileManager.default.createDirectory(at: o, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
   let u = o.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-")); try daten.write(to: u); return u
 }
+extension UTType { static let xlsx = UTType(filenameExtension: "xlsx") ?? .data }
 private let sichereTypen: [UTType] = [.pdf, .image, .plainText, .commaSeparatedText, .xml, .emailMessage, .audiovisualContent] + ["docx", "xlsx", "pptx", "doc", "xls"].compactMap { UTType(filenameExtension: $0) }
 
 extension Ansicht {

@@ -261,18 +261,19 @@ public struct Freie: Sendable { public let personal, abwesend, fahrzeuge, werkst
     return "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>Anwesenheit \(monat)</title><style>\(querStil)</style></head><body><h2>Anwesenheit \(monatText(von))</h2><table><tr><th class=\"nm\">Mitarbeiter</th>\(tage.map { "<th class=\"\(istWe($0))\">\(Int($0.suffix(2)) ?? 0)</th>" }.joined())<th class=\"s\">Tage</th><th class=\"s\">Fahrt</th><th class=\"s\">Urlaub</th><th class=\"s\">Krank</th></tr>\(zeilen)</table><p>x = Einsatz, U = Urlaub, K = Krank, sonst erster Buchstabe des Grundes</p></body></html>"
   }
   /// Begleitschein (Liefernachweis), je Tour ein Blatt.
-  func begleitschein(_ touren: [Datensatz]) -> String {
+  func begleitschein(_ touren: [Datensatz], bilder: [String: Data] = [:]) -> String {
     let blaetter = touren.map { t -> String in
       let adr = vonFirma("adressen", t.text("auftraggeberId")).first { $0.art == "LIEFER" } ?? rechnungsAdresse(t.text("auftraggeberId")), km = { (k: String) in t.zahl(k).map { String(Int($0)) } ?? "" }
       var z = [("Datum", datumMitTag(t.text("datum")) + (t.text("uhrzeit").isEmpty ? "" : " · Ladezeit " + t.text("uhrzeit"))), ("Tour", zeile([t.text("tourNr").isEmpty ? "" : "Tour " + t.text("tourNr"), t.text("name")], " – ")),
         ("Auftraggeber", zeile([auftraggeberName(t), adr.map(adresseText) ?? ""], ", ")), ("Einsatzart", t.text("einsatzart")), ("Fahrzeug", t.text("kennzeichen")), ("Team", team(t).map { maName($0) + ($0 == t.text("fahrerId") ? " (Fahrer)" : "") }.joined(separator: ", "))]
       if !t.text("notiz").isEmpty { z.append(("Hinweis", t.text("notiz"))) }
       let st = stopps(t.id).map { s in "<tr><td>\(s.cent("reihenfolge"))</td><td>\(esc(zeile([s.art == "LIEFERUNG" ? "" : stoppArten.text(s.art), s.text("kundeName"), s.text("adresse"), s.text("zeitfenster"), s.text("notiz")])))</td><td class=\"feld\">\(esc(s.text("empfaenger")))</td></tr>" }.joined()
+      let unterschrift = anlagen(t.id).first { $0.text("anzeigename").hasPrefix("Unterschrift") && bilder[$0.id] != nil }.map { "<br><img style=\"max-height:20mm;max-width:60mm\" src=\"\(bildQuelle(bilder[$0.id]!, $0.text("mimeType")))\" alt=\"\">" } ?? ""
       return """
       <div class="blatt"><h1>Tourenbegleitschein / Liefernachweis</h1><p>\(esc(einstellung("name")))\(einstellung("telefon").isEmpty ? "" : " · Tel. " + esc(einstellung("telefon")))</p>
       <table>\(z.map { "<tr><th>\($0.0)</th><td>\(esc($0.1))</td></tr>" }.joined())<tr><th>km Beginn / Ende</th><td class="feld">\(km("kmStart")) / \(km("kmEnde"))</td></tr><tr><th>Beginn / Ende</th><td class="feld">\(esc(t.text("beginn"))) / \(esc(t.text("ende")))</td></tr>
       <tr><th>Bemerkungen / Schäden</th><td style="height:30mm"></td></tr></table>\(st.isEmpty ? "" : "<table><tr><th style=\"width:8mm\">Nr.</th><th>Stopp</th><th>Empfänger, Unterschrift</th></tr>\(st)</table>")
-      <p>Die Ware wurde vollständig und unbeschädigt übernommen, sofern oben nicht anders vermerkt.</p><div class="unterschrift"><div>\(t.text("empfaenger").isEmpty ? "Name, Datum, Uhrzeit" : esc(t.text("empfaenger")))<br>Unterschrift Empfänger</div><div>Unterschrift Fahrer</div></div></div>
+      <p>Die Ware wurde vollständig und unbeschädigt übernommen, sofern oben nicht anders vermerkt.</p><div class="unterschrift"><div>\(t.text("empfaenger").isEmpty ? "Name, Datum, Uhrzeit" : esc(zeile([t.text("empfaenger"), t.text("abgeliefertAm")], ", ")))\(unterschrift)<br>Unterschrift Empfänger</div><div>Unterschrift Fahrer</div></div></div>
       """
     }.joined()
     return "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>Begleitschein</title><style>body{font:10.5pt Arial,sans-serif;margin:0 14mm}.blatt+.blatt{break-before:page}h1{font-size:16pt;margin:0 0 4px}table{border-collapse:collapse;width:calc(100% - 1px);margin:8px 0}td,th{border:1px solid #999;padding:5px 6px;text-align:left;vertical-align:top}th{width:38mm;background:#f2f2f2}.feld{height:12mm}.unterschrift{display:flex;gap:16mm;margin-top:16mm}.unterschrift div{flex:1;border-top:1px solid #000;padding-top:3px;font-size:8.5pt}</style></head><body>\(blaetter)</body></html>"

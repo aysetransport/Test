@@ -147,15 +147,39 @@ struct LagerAnsicht: View {
             }
           }
           AnlagenTeil(id: x.id)
-          HStack { Button("Bearbeiten …") { ansicht.oeffneBogen { LagerBogen(x: x) } }; Spacer(); Button("Löschen …", role: .destructive) { ansicht.frage("Lagereintrag löschen?", "Das gilt auf allen Geräten.", "Löschen") { stand.loescheLager(x); ansicht.satz = nil } } }
+          HStack { DruckMenue(titel: "Etikett", name: "Etikett_\(x.text("artikel"))") { stand.lagerEtiketten([x]) }.fixedSize(); Button("Bearbeiten …") { ansicht.oeffneBogen { LagerBogen(x: x) } }; Spacer(); Button("Löschen …", role: .destructive) { ansicht.frage("Lagereintrag löschen?", "Das gilt auf allen Geräten.", "Löschen") { stand.loescheLager(x); ansicht.satz = nil } } }
         }.formStyle(.grouped)
       } else {
         let da = stand.lager(im: true), v = da.reduce(0) { $0 + $1.cent("volumenL") }, kap = mengeLesen(stand.einstellung("lagerKapazitaet"))
-        VStack { HStack { Kachel(titel: "Einträge", wert: "\(da.count)"); Kachel(titel: "Volumen" + (kap.map { " von \(zahlText($0)) m³" } ?? ""), wert: dezimal(Double(v) / 1000) + " m³"); Kachel(titel: "Lagergeld je Monat", wert: geld(da.reduce(0) { $0 + $1.cent("satzCent") })) }; Spacer() }.padding(20)
+        VStack { HStack { Kachel(titel: "Einträge", wert: "\(da.count)"); Kachel(titel: "Volumen" + (kap.map { " von \(zahlText($0)) m³" } ?? ""), wert: dezimal(Double(v) / 1000) + " m³"); Kachel(titel: "Lagergeld je Monat", wert: geld(da.reduce(0) { $0 + $1.cent("satzCent") })) }; Stellplaetze(da: da) }.padding(20)
       }
     }
     .searchable(text: $ansicht.suche, prompt: "Artikel, Kunde, Platz").navigationTitle("Lager")
-    .toolbar { Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lager_\(heute())", stand.lagerCsv()) }; Button("Einlagern", systemImage: "plus") { ansicht.oeffneBogen { LagerBogen(x: stand.neuesLager()) } } }
+    .toolbar { DruckMenue(titel: "Etiketten", name: "Lageretiketten") { stand.lagerEtiketten(l) }.disabled(l.isEmpty); DruckMenue(titel: "Inventurliste", name: "Inventur_\(heute())", blatt: .quer) { stand.inventurliste() }; Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lager_\(heute())", stand.lagerCsv()) }; Button("Einlagern", systemImage: "plus") { ansicht.oeffneBogen { LagerBogen(x: stand.neuesLager()) } } }
+  }
+}
+/// Lagerplan: belegte und freie Plätze aus den Einstellungen; Klick öffnet die Ware oder lagert auf dem Platz ein.
+struct Stellplaetze: View {
+  let da: [Datensatz]
+  @Environment(Stand.self) private var stand
+  @Environment(Ansicht.self) private var ansicht
+  var body: some View {
+    let p = stand.lagerPlaetze, auf = Dictionary(grouping: da) { $0.text("platz").lowercased() }, belegt = p.filter { auf[$0.lowercased()] != nil }.count, bekannt = Set(p.map { $0.lowercased() })
+    let andere = Set(da.map { $0.text("platz") }.filter { !$0.isEmpty && !bekannt.contains($0.lowercased()) }).sorted(by: deutsch)
+    if p.isEmpty { Text("Für einen Lagerplan die Stellplätze unter Einstellungen → Betrieb eintragen, z. B. „A1-A20, B1-B10“.").foregroundStyle(.secondary); Spacer() } else {
+      Text("\(belegt) von \(p.count) Plätzen belegt" + (andere.isEmpty ? "" : " · außerdem belegt: " + andere.joined(separator: ", "))).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+      ScrollView {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+          ForEach(p, id: \.self) { n in
+            let ware = auf[n.lowercased()] ?? []
+            Button { if let x = ware.first { ansicht.satz = x.id } else { var x = stand.neuesLager(); x.setze("platz", n); ansicht.oeffneBogen { LagerBogen(x: x) } } } label: {
+              VStack(alignment: .leading, spacing: 2) { Text(n).bold(); Text(ware.isEmpty ? "frei" : ware[0].text("artikel") + (ware.count > 1 ? " +\(ware.count - 1)" : "")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(ware.isEmpty ? Color.green.opacity(0.12) : Color.orange.opacity(0.2), in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(ware.isEmpty ? "Hier einlagern" : ware.map { $0.text("artikel") }.joined(separator: ", "))
+          }
+        }
+      }
+    }
   }
 }
 struct LagerBogen: View {

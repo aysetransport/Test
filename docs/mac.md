@@ -6,17 +6,16 @@ Sie gleicht über dasselbe Cloud-Skript ab wie alle anderen Apps und arbeitet au
 | Bereich | Inhalt |
 |---|---|
 | Alltag | Übersicht, Kalender, Aufgaben (mit Schnelleingabe und Wiederholung), Postfach (IMAP/SMTP; Mails kommen automatisch an Fall oder Firma) |
-| Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Nachricht ans Team, Begleitschein, Tag übernehmen, zurücknehmen (⌥⌘Z) |
-| Schäden | Fälle mit Wiedervorlage, Verlauf, Anlagen, Schreiben |
+| Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Rollkarten-PDF einlesen, Nachricht ans Team mit Bestätigungslink, Abliefern mit Unterschrift und Fotos, Ablieferungsnachweis, Begleitschein, Tag übernehmen, zurücknehmen (⌥⌘Z) |
+| Schäden | Fälle mit Wiedervorlage, Verlauf, Anlagen, Schreiben, Excel-Tracker |
 | Firmen | Ansprechpartner, Adressen, Preise, Historie, Kontoauszug, Auftraggeberbericht |
-| Personal, Zeiten | Akte, Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Export fürs Lohnbüro |
-| Fuhrpark, Lager | Fahrzeugakte, Fristen, Verbrauch; Ein- und Auslagern, Lagergeld |
+| Personal, Zeiten | Akte, Abwesenheiten, Urlaub, Arbeitszeit mit Prüfung nach ArbZG, Stundenzettel, Excel, Export fürs Lohnbüro; Fahrerkarten (.ddd) mit Prüfung der Lenk- und Ruhezeiten, Unterweisungen und Führerscheinkontrolle per Fahrer-App, Wochenplan, Personal-Datei (Lohnabrechnungen) einlesen, Doppelte zusammenführen |
+| Fuhrpark, Lager | Fahrzeugakte, Fristen, Verbrauch, Antwort auf Bußgeld-Anhörungen; Ein- und Auslagern, Lagergeld, Lagerplan, Etiketten mit QR-Code, Inventurliste |
 | Finanzen | Angebote, Rechnungen, Gutschriften, Zahlungen, Korrekturrechnung, Storno, Mahnung, PDF, XRechnung, ZUGFeRD; Eingangsrechnungen (liest E-Rechnungen), externe Rechnungen, Rechnung aus Touren, Monatsabrechnung, Buchhaltungs-CSV, Tankbelege mit Texterkennung |
-| Statistik | Ergebnis je Monat, Vergleiche, Bestenlisten |
+| Statistik | Ergebnis je Monat, Vergleiche, Bestenlisten, Baukasten |
+| Einstellungen | Firmendaten, Rechnungen, Betrieb, Benutzer und Logins (nur Admins) |
 
-Nur in der Web-App: Rollkarten-PDF einlesen, Bestätigungslink und Ablieferungsnachweis der Fahrer, Fahrerkarte/Tacho,
-Bußgelder, Statistik-Baukasten, Excel-Tracker, Etiketten und Lagerplan, Lohnabrechnungen einlesen, Personen zusammenführen,
-Benutzerverwaltung.
+Nicht übernommen: Fahrerkarten automatisch aus einem Ordner einlesen (macht die Desktop-App) und die Ansicht „Meine Touren“ der Fahrer.
 
 ## Aufbau
 
@@ -28,6 +27,8 @@ Benutzerverwaltung.
 | `Sources/AyseKern/BelegDokument.swift`, `ERechnung.swift` | Druckfassung, XRechnung, ZUGFeRD schreiben und lesen |
 | `Sources/AyseKern/Felder.swift` | Eingabefelder der Bereiche |
 | `Sources/AyseKern/Touren.swift`, `Zeiten.swift`, `Faelle.swift` … | Regeln je Bereich, `Auswertung.swift` für die Statistik |
+| `Sources/AyseKern/Rollkarte.swift`, `Fahrerkarte.swift`, `Excel.swift`, `Baukasten.swift` | PDF-Rollkarte und Tacho-Dateien lesen, Excel schreiben, Statistik-Baukasten |
+| `Sources/AyseKern/Nachweis.swift`, `Personalabgleich.swift`, `Benutzer.swift` | Bestätigung, Ablieferung, Bußgeld, Lagerdruck; Zusammenführen und Einlesen; Logins |
 | `Sources/AyseKern/Postfach.swift`, `Mailserver.swift`, `Mime.swift` | Postfach, IMAP/SMTP, Mailformat |
 | `Sources/AyseCRM/` | Oberfläche |
 | `bauen.sh`, `VERSION` | Baut `dist/Ayse-CRM-<Version>.dmg` (braucht einen Mac mit Xcode; sonst Workflow *Mac-App*) |

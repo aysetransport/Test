@@ -43,11 +43,12 @@ struct TourenAnsicht: View {
     .navigationTitle("Touren").onChange(of: tag) { if ansicht.satz.flatMap({ stand.satz("touren", $0) })?.text("datum") != tag { ansicht.satz = nil } }
     .toolbar {
       Menu {
+        Button("Rollkarte (PDF) einlesen …") { RollkarteBogen.waehle(ansicht) }
         Button("Aus anderem Tag übernehmen …") { ansicht.oeffneBogen { Uebernehmen(nach: tag) } }
         Button("Freie Plätze automatisch besetzen") { let n = stand.fuelleTeams(tag); ansicht.meldung = n == 0 ? "Es gab nichts zu besetzen – oder niemand Passendes ist frei." : "\(n) Platz\(n == 1 ? "" : "e") besetzt. Bitte prüfen; zurücknehmen mit ⌥⌘Z." }
         Button("Einsatzarten …") { ansicht.oeffneBogen { Einsatzarten() } }
         Divider()
-        Button("Begleitscheine drucken …") { Drucker.drucken(stand.begleitschein(l), .hoch) }.disabled(l.isEmpty)
+        Button("Begleitscheine drucken …") { ansicht.mitBildern(stand, l.flatMap { stand.ablieferBelege($0) }.filter { $0.text("anzeigename").hasPrefix("Unterschrift") }, pdf: nil) { stand.begleitschein(l, bilder: $0) } }.disabled(l.isEmpty)
         Button("Touren des Monats als CSV …") { ansicht.sichereCsv("Touren_\(tag.prefix(7))", stand.tourenCsv(tag.prefix(7) + "-01", monatsEnde(tag))) }
         Button("Auftraggeber-Bericht des Monats als PDF …") { ansicht.sicherePdf("Auftraggeber-Bericht_\(tag.prefix(7))", stand.auftraggeberBericht(tag.prefix(7) + "-01", monatsEnde(tag)), .quer) }
         Button("Anwesenheitsliste des Monats als PDF …") { ansicht.sicherePdf("Anwesenheit_\(tag.prefix(7))", stand.anwesenheitsliste(String(tag.prefix(7))), .quer) }
@@ -114,13 +115,13 @@ private struct TourDetail: View {
           HStack {
             Zeile(titel: "\(s.cent("reihenfolge")). " + (s.text("kundeName").isEmpty ? stoppArten.text(s.text("art")) : s.text("kundeName")), rechts: s.text("zeitfenster"), unten: zeile([s.text("adresse"), s.cent("betragCent") > 0 ? "Nachnahme " + geld(s.cent("betragCent")) : "", s.text("empfaenger").isEmpty ? "" : "angenommen von " + s.text("empfaenger")]), marke: s.status == "ERLEDIGT" ? ("erledigt", .gruen) : nil)
             Menu {
-              Button("Bearbeiten …") { bearbeite(s) }; if s.status != "ERLEDIGT" { Button("Als erledigt markieren") { stand.erledigeStopp(s, empfaenger: s.text("empfaenger")) } }
+              Button("Bearbeiten …") { bearbeite(s) }; if s.status != "ERLEDIGT" { Button("Abliefern …") { ansicht.oeffneBogen { AbliefernBogen(t: t, stopp: s) } }; Button("Als erledigt markieren") { stand.erledigeStopp(s, empfaenger: s.text("empfaenger")) } }
               Button("Nach oben") { stand.verschiebeStopp(s, um: -1) }; Button("Nach unten") { stand.verschiebeStopp(s, um: 1) }; Button("Löschen", role: .destructive) { ansicht.frage("Stopp löschen?", s.text("kundeName"), "Löschen") { stand.loescheStopp(s) } }
             } label: { Label("Stopp \(s.cent("reihenfolge"))", systemImage: "ellipsis").labelStyle(.iconOnly) }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
           }
         }
         if stand.stoppSumme(t.id) > 0 { LabeledContent("Nachnahme gesamt", value: geld(stand.stoppSumme(t.id))) }
-        HStack { Button("Stopp hinzufügen …", systemImage: "plus") { bearbeite(stand.neuerStopp(t)) }; if let u = stand.stoppRoute(t.id) { Button("Route in Google Maps") { NSWorkspace.shared.open(u) }.help("Übergibt die Adressen der offenen Stopps an Google Maps") } }
+        HStack { Button("Stopp hinzufügen …", systemImage: "plus") { bearbeite(stand.neuerStopp(t)) }; Button("Rollkarte …") { RollkarteBogen.waehle(ansicht, tour: t.id) }.help("Stopps aus einem Rollkarten-PDF übernehmen"); if let u = stand.stoppRoute(t.id) { Button("Route in Google Maps") { NSWorkspace.shared.open(u) }.help("Übergibt die Adressen der offenen Stopps an Google Maps") } }
       }
       Section("Ergebnis") {
         LabeledContent("Erlös (netto)") { VStack(alignment: .trailing) { Text(geld(e.erloes)); Text(e.quelle).font(.caption).foregroundStyle(.secondary) } }
@@ -136,16 +137,20 @@ private struct TourDetail: View {
     .safeAreaInset(edge: .bottom) {
       HStack {
         Menu("Mehr") {
-          Button("Nach oben") { stand.verschiebe(t, um: -1) }; Button("Nach unten") { stand.verschiebe(t, um: 1) }; Button("Freie Plätze besetzen") { stand.fuelleTeams(t.text("datum"), [t.id]) }; Button("Begleitschein drucken …") { Drucker.drucken(stand.begleitschein([t]), .hoch) }
+          Button("Nach oben") { stand.verschiebe(t, um: -1) }; Button("Nach unten") { stand.verschiebe(t, um: 1) }; Button("Freie Plätze besetzen") { stand.fuelleTeams(t.text("datum"), [t.id]) }; Button("Begleitschein drucken …") { ansicht.mitBildern(stand, unterschriften([t]), pdf: nil) { stand.begleitschein([t], bilder: $0) } }
+          Divider(); Button("Tour abliefern …") { ansicht.oeffneBogen { AbliefernBogen(t: t) } }
+          Button("Ablieferungsnachweis drucken …") { ansicht.mitBildern(stand, stand.ablieferBelege(t), pdf: nil) { stand.nachweisHtml(t, bilder: $0) } }
+          Button("Ablieferungsnachweis als PDF …") { ansicht.mitBildern(stand, stand.ablieferBelege(t), pdf: "Ablieferungsnachweis_\(t.text("datum"))_\(stand.tourText(t))") { stand.nachweisHtml(t, bilder: $0) } }
           Divider(); Button("Tour löschen …", role: .destructive) { ansicht.frage("Tour löschen?", "Lässt sich mit ⌥⌘Z zurücknehmen; gelöschte Stopps kommen dabei nicht zurück.", "Löschen") { ansicht.satz = nil; stand.loescheTour(t) } }
         }.fixedSize()
         Spacer()
-        if !t.text("gesendetAn").isEmpty { Text("Gesendet an \(t.text("gesendetAn"))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        if !t.text("gesendetAn").isEmpty { let ok = stand.bestaetigungen(t); Text("Gesendet an \(t.text("gesendetAn"))" + (ok.isEmpty ? "" : " · \(ok.filter(\.da).count) von \(ok.count) bestätigt")).help(ok.map { "\($0.name): \($0.text)" }.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         Button("An Team senden …") { ansicht.oeffneBogen { TourSenden(id: t.id) } }
         Button("Angaben bearbeiten …") { ansicht.oeffneBogen { SatzBogen("Tour", felder, t) { stand.speichereTour(stand.speichereGeaendertes("touren", vorher: t, $0)) } } }.buttonStyle(.borderedProminent)
       }.padding(12).background(.bar)
     }
   }
+  private func unterschriften(_ l: [Datensatz]) -> [Datensatz] { l.flatMap { stand.ablieferBelege($0) }.filter { $0.text("anzeigename").hasPrefix("Unterschrift") } }
   private func bearbeite(_ s: Datensatz) { ansicht.oeffneBogen { SatzBogen("Stopp \(s.cent("reihenfolge"))", [Abschnitt("", stoppFelder)], s) { stand.merke("stopps", stand.speichereGeaendertes("stopps", vorher: s, $0)) } } }
   private func aendere(_ los: (inout Datensatz) -> Void) { guard let alt = stand.satz("touren", t.id) else { return }; var n = alt; los(&n); if n != alt { stand.speichereTour(n) } }
   private func feld(_ k: String) -> Binding<String> { Binding(get: { t.text(k) }, set: { w in aendere { $0.setze(k, w) } }) }
@@ -157,32 +162,30 @@ private struct TourDetail: View {
     ForEach(l) { m in Text(m.text("name") + (stand.abwesend(m.id, t.text("datum")).map { " – " + $0.text("grund") } ?? (belegt.contains(m.id) ? " – eingeplant" : ""))).tag(m.id) }
   }
 }
-private struct TourSenden: View {
+struct TourSenden: View {
   let id: String
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
   @Environment(\.dismiss) private var zu
   @State private var an: Set<String> = []
   var body: some View {
-    let t = stand.satz("touren", id) ?? Datensatz([:]), text = stand.versandText(t), leute = team(t).compactMap(stand.mitarbeiter)
+    let t = stand.satz("touren", id) ?? Datensatz([:]), text = stand.tourNachricht(t, an: ""), leute = team(t).compactMap(stand.mitarbeiter)
     Bogen(titel: "Tour an das Team senden", knopf: "Als gesendet merken", gesperrt: an.isEmpty, breite: 600, ok: { stand.merkeVersand(t, an: leute.filter { an.contains($0.id) }.map(stand.vorname)); zu() }) {
       Text(text).textSelection(.enabled).font(.callout)
       Section("Empfänger") {
         if leute.isEmpty { Text("Noch niemand eingeteilt.") }
         ForEach(leute) { m in
-          let nr = intNummer(m.text("telefon"))
+          let bestaetigt = stand.bestaetigungen(t).first { $0.name == m.text("name") }
           HStack {
-            Toggle(m.text("name"), isOn: Binding(get: { an.contains(m.id) }, set: { if $0 { an.insert(m.id) } else { an.remove(m.id) } })).toggleStyle(.checkbox); Spacer()
-            if nr.isEmpty { Text("keine Telefonnummer").foregroundStyle(.secondary) }
-            else {
-              Button("WhatsApp") { var u = URLComponents(string: "https://wa.me/" + nr.filter(\.isNumber))!; u.queryItems = [URLQueryItem(name: "text", value: text)]; if let u = u.url { NSWorkspace.shared.open(u); an.insert(m.id) } }
-              Button("Nachrichten") { let d = NSSharingService(named: .composeMessage); d?.recipients = ["+" + nr.filter(\.isNumber)]; if let d, d.canPerform(withItems: [text]) { d.perform(withItems: [text]); an.insert(m.id) } else { ansicht.kopiere(text) } }
-            }
+            Toggle(m.text("name"), isOn: Binding(get: { an.contains(m.id) }, set: { if $0 { an.insert(m.id) } else { an.remove(m.id) } })).toggleStyle(.checkbox)
+            if let bestaetigt { Text(bestaetigt.text).font(.caption).foregroundStyle(bestaetigt.da ? .green : .secondary) }; Spacer()
+            SendeKnoepfe(telefon: m.text("telefon"), text: stand.tourNachricht(t, an: m.id)) { an.insert(m.id) }
           }
         }
         Button("Text kopieren") { ansicht.kopiere(text) }
       }
+      if stand.kannBestaetigen { Text("Der Link in der Nachricht zeigt dir hier, wer die Tour gelesen hat. WhatsApp und Nachrichten enthalten je Person ihren eigenen Link.").font(.caption).foregroundStyle(.secondary) }
       Text("Häkchen = verschickt. Ändert sich die Tour danach, weist die App darauf hin.").font(.caption).foregroundStyle(.secondary)
-    }.frame(maxHeight: 700)
+    }.frame(maxHeight: 700).onAppear { _ = stand.mitFahrerCode(t) }
   }
 }

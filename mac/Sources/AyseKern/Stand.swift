@@ -28,6 +28,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   @ObservationIgnored private var neuAngelegt = 0
   @ObservationIgnored private var nochmal = false
   @ObservationIgnored private var apiGeprueft = false
+  /// Fassung des Cloud-Skripts, 0 vor dem ersten Abgleich.
+  public internal(set) var cloudApi = 0.0
   @ObservationIgnored private var speicherAufgabe: Task<Void, Never>?
   @ObservationIgnored private var abgleichAufgabe: Task<Void, Never>?
   @ObservationIgnored private let datei: URL
@@ -172,7 +174,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
     do {
       if !apiGeprueft {
         let st = try await cloudAufruf(adresse, "status", []) as? [String: Any]
-        guard st?["api"] as? Double ?? 0 >= mindestApi else { throw CloudFehler("Das Cloud-Skript ist veraltet – bitte aktualisieren") }
+        cloudApi = st?["api"] as? Double ?? 0
+        guard cloudApi >= mindestApi else { throw CloudFehler("Das Cloud-Skript ist veraltet – bitte aktualisieren") }
         apiGeprueft = true
       }
       let mit = token, gesendet = tabellen.mapValues { $0.values.filter(\.geaendert) }

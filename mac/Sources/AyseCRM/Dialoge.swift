@@ -184,7 +184,7 @@ struct EinstellungenAnsicht: View {
           felder([("tagesbeginn", "Üblicher Beginn", "07:00"), ("tagesdauer", "Übliche Arbeitszeit in Stunden", "8,5"), ("mindestlohn", "Mindestlohn (€)", "gesetzlich")])
         }
         Section("Kostenannahmen für die Statistik") { felder([("kostenPersonalTag", "Person je Tag (€)", "200"), ("kostenFahrzeugTag", "Fahrzeug je Tag (€)", "90"), ("kostenZuschlag", "Arbeitgeberanteil (%)", "30"), ("kostenGemein", "Gemeinkosten vom Umsatz (%)", "0"), ("kostenSelbstbeteiligung", "Selbstbeteiligung je Schaden (€)", "keine")]) }
-        Section("Lager") { felder([("lagerKapazitaet", "Kapazität in m³", "")]) }
+        Section("Lager") { felder([("lagerPlaetze", "Stellplätze", "z. B. A1-A20, B1-B10"), ("lagerKapazitaet", "Kapazität in m³", "")]) }
       }.formStyle(.grouped).tabItem { Label("Betrieb", systemImage: "truck.box") }
       Form {
         if stand.token.isEmpty { Text("Nicht angemeldet"); felder([("apiUrl", "Cloud-Adresse", "Standard")]) }
@@ -194,6 +194,7 @@ struct EinstellungenAnsicht: View {
           Text("Beim Abmelden werden die Firmendaten von diesem Mac entfernt. In der Cloud bleibt alles erhalten.").font(.callout).foregroundStyle(.secondary)
         }
       }.formStyle(.grouped).tabItem { Label("Cloud", systemImage: "icloud") }
+      if stand.istAdmin, !stand.token.isEmpty { BenutzerVerwaltung().tabItem { Label("Benutzer", systemImage: "person.badge.key") } }
     }
     .frame(width: 520, height: 520)
     .alert("Es gibt Änderungen, die noch nicht in der Cloud sind", isPresented: $warnen) {

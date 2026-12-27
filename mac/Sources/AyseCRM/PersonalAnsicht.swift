@@ -15,7 +15,15 @@ struct PersonalAnsicht: View {
       }.overlay { if l.isEmpty { Leer(titel: "Kein Personal", bild: "person.2").allowsHitTesting(false) } }
     } rechts: { if let m = ansicht.satz.flatMap(stand.mitarbeiter) { MaDetail(m: m).id(m.id) } else { Leer(titel: "Niemand ausgewählt", bild: "person.2") } }
     .searchable(text: $ansicht.suche, prompt: "Name, Telefon, Personalnummer").navigationTitle("Personal")
-    .toolbar { Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }; Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } } }
+    .toolbar {
+      Menu {
+        Button("Fahrerkarten einlesen …") { FahrerkartenBogen.waehle(stand, ansicht) }
+        Button("Personal-Datei einlesen …") { PersonalImportBogen.waehle(stand, ansicht) }
+        Button("Doppelte suchen …") { ansicht.oeffneBogen { DoppelteBogen() } }
+        Divider(); Button("Personal als CSV …") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }
+      } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
+      Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } }
+    }
   }
 }
 private struct MaBogen: View {
@@ -59,13 +67,16 @@ private struct MaDetail: View {
         }
         Menu { ForEach(personalEintraege.filter { stand.istAdmin || $0.k != "LOHN" }) { a in Button(a.l) { akte(Datensatz(["id": .text(kennung()), "mitarbeiterId": .text(m.id), "art": .text(a.k), "datum": .text(a.k == "LOHN" ? heute().prefix(7) + "-01" : heute())])) } } } label: { Label("Eintrag hinzufügen", systemImage: "plus") }.fixedSize()
       }
+      NachweisTeil(m: m)
+      if !m.text("fahrerkarteNr").isEmpty || !stand.letzteAuslesung(m.id).isEmpty || stand.kannFahren(m) { FahrerkartenTeil(m: m) }
       if !a.schaeden.isEmpty { Section("Schäden im Zeitraum") { ForEach(a.schaeden) { f in Button("Fall \(f.text("fallnummer")) · \(stand.anzeigeName(f))") { ansicht.zeige(.faelle, f.id) }.buttonStyle(.link) } } }
       AnlagenTeil(id: m.id, arten: personalDokumente.filter { stand.istAdmin || $0 != "Lohnabrechnung" })
     }.formStyle(.grouped)
     .safeAreaInset(edge: .bottom) {
       HStack {
         Button("Löschen …", role: .destructive) { ansicht.frage("„\(m.text("name"))“ löschen?", "Personalakte, Zeiten und Abwesenheiten werden auf allen Geräten gelöscht. Wer nur ausscheidet, bekommt besser ein Austrittsdatum.", "Löschen") { ansicht.satz = nil; stand.loescheMitarbeiter(m) } }
-        Spacer(); Button("Zeiten") { ansicht.zeige(.zeiten, m.id) }; Button("Bearbeiten …") { ansicht.oeffneBogen { MaBogen(m: m) } }.buttonStyle(.borderedProminent)
+        Button("Zusammenführen …") { ansicht.oeffneBogen { ZusammenBogen(a: m) } }
+        Spacer(); Button("Wochenplan …") { ansicht.oeffneBogen { TextBogen(titel: "Wochenplan", text: stand.wochenplanText(m), telefon: m.text("telefon")) } }; Button("Zeiten") { ansicht.zeige(.zeiten, m.id) }; Button("Bearbeiten …") { ansicht.oeffneBogen { MaBogen(m: m) } }.buttonStyle(.borderedProminent)
       }.padding(12).background(.bar)
     }
   }
@@ -104,6 +115,7 @@ struct ZeitenAnsicht: View {
     .navigationTitle("Zeiten")
     .toolbar {
       DruckMenue(titel: "Stundenzettel", name: "Stundenzettel_\(monat)") { stand.stundenzettelHtml(ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l, monat) }
+      Button("Excel", systemImage: "tablecells.badge.ellipsis") { let p = ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l; ansicht.sichere("Zeiten_\(monat).xlsx", .xlsx) { stand.zeitenXlsx(p, monat) } }.help("Arbeitszeiten als Excel-Mappe")
       Button("Lohnbüro-CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lohnbuero_\(monat)", stand.lohnbueroCsv(monat)) }
     }
   }

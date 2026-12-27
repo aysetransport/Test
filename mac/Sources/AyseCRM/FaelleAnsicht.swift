@@ -21,7 +21,7 @@ struct FaelleAnsicht: View {
       }.overlay { if l.isEmpty { Leer(titel: "Keine Fälle", bild: "exclamationmark.shield").allowsHitTesting(false) } }
     } rechts: { if let f = ansicht.satz.flatMap({ stand.satz("faelle", $0) }) { FallDetail(f: f).id(f.id) } else { Leer(titel: "Kein Fall ausgewählt", bild: "exclamationmark.shield") } }
     .searchable(text: $ansicht.suche, prompt: "Fallnummer, Name, Auftraggeber").navigationTitle("Schäden")
-    .toolbar { Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Schadensfaelle_\(heute())", stand.faelleCsv()) }; Button("Neuer Fall", systemImage: "plus") { ansicht.oeffneBogen { FallBogen(f: stand.neuerFall()) } } }
+    .toolbar { Button("Excel", systemImage: "tablecells.badge.ellipsis") { ansicht.sichere("Schadens-Tracker_\(heute()).xlsx", .xlsx) { stand.schadenTrackerXlsx() } }.help("Schadens-Tracker als Excel-Mappe"); Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Schadensfaelle_\(heute())", stand.faelleCsv()) }; Button("Neuer Fall", systemImage: "plus") { ansicht.oeffneBogen { FallBogen(f: stand.neuerFall()) } } }
   }
 }
 struct FallBogen: View {

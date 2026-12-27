@@ -23,6 +23,7 @@ struct FuhrparkAnsicht: View {
     .searchable(text: $ansicht.suche, prompt: "Kennzeichen, Marke, Fahrer").navigationTitle("Fuhrpark")
     .toolbar {
       Menu {
+        Button("Bußgeld-Anhörung beantworten …") { ansicht.oeffneBogen { BussgeldBogen(kz: ansicht.satz.flatMap { stand.satz("fahrzeuge", $0) }?.text("kennzeichen") ?? "") } }
         Button("Fahrzeuge als CSV …") { ansicht.sichereCsv("Fahrzeuge_\(heute())", stand.fahrzeugeCsv()) }; Button("Fahrzeugakten als CSV …") { ansicht.sichereCsv("Fahrzeugakten_\(heute())", stand.fahrzeugakteCsv()) }
         let d = stand.doppelteFahrzeuge()
         if !d.isEmpty { Menu("Mögliche Doppelte (\(d.count))") { ForEach(d.indices, id: \.self) { i in Button("\(d[i].1.text("kennzeichen")) in \(d[i].0.text("kennzeichen")) überführen …") { fuehreZusammen(d[i].1, d[i].0) } } } }
@@ -64,6 +65,7 @@ private struct FahrzeugDetail: View {
       }
       if !stand.fristen(z).isEmpty || stand.wartungFaellig(z) { Section("Fristen") {
         ForEach(stand.fristen(z)) { f in LabeledContent(f.titel) { Text(f.text).foregroundStyle(f.farbe == .grau ? .primary : f.farbe.farbe) } }
+        if !z.text("massenspeicherBis").isEmpty { Button("Massenspeicher heute ausgelesen") { stand.massenspeicherAusgelesen(z) }.help("Eintrag in der Fahrzeugakte, nächste Frist in 90 Tagen") }
         if stand.wartungFaellig(z) { Label("Wartung fällig: \(mitEinheit(z.cent("kmStand"), "km")) gefahren, Wartung bei \(mitEinheit(z.cent("wartungKm"), "km"))", systemImage: "wrench").foregroundStyle(.orange) }
       } }
       Section("Fahrzeugakte") {
@@ -85,7 +87,7 @@ private struct FahrzeugDetail: View {
     .safeAreaInset(edge: .bottom) {
       HStack {
         Button("Löschen …", role: .destructive) { ansicht.frage("„\(z.text("kennzeichen"))“ löschen?", "Die Fahrzeugakte und alle Dokumente werden auf allen Geräten gelöscht. Verkaufte Fahrzeuge besser auf „Abgemeldet / verkauft“ setzen.", "Löschen") { ansicht.satz = nil; stand.loescheFahrzeug(z) } }
-        Spacer(); Button("Aufgabe …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("fahrzeug", z.id))) } }; Button("Bearbeiten …") { ansicht.oeffneBogen { FahrzeugBogen(z: z) } }.buttonStyle(.borderedProminent)
+        Spacer(); Button("Bußgeld …") { ansicht.oeffneBogen { BussgeldBogen(kz: z.text("kennzeichen")) } }; Button("Aufgabe …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("fahrzeug", z.id))) } }; Button("Bearbeiten …") { ansicht.oeffneBogen { FahrzeugBogen(z: z) } }.buttonStyle(.borderedProminent)
       }.padding(12).background(.bar)
     }
   }

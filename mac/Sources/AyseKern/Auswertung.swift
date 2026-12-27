@@ -15,7 +15,11 @@ public struct Ergebnis: Sendable {
 public struct Ergebniszeile: Identifiable, Sendable { public let id: String, datum: String, firma: String, name: String, tour: Datensatz?, e: Ergebnis }
 public struct Tabelle: Sendable {
   public let kopf: [String]; public var zeilen: [Zeile]
-  public struct Zeile: Identifiable, Sendable { public let id: String, werte: [String], sort: Double }
+  public struct Zeile: Identifiable, Sendable {
+    public let id: String, werte: [String], sort: Double
+    public init(id: String, werte: [String], sort: Double) { self.id = id; self.werte = werte; self.sort = sort }
+  }
+  public init(kopf: [String], zeilen: [Zeile]) { self.kopf = kopf; self.zeilen = zeilen }
 }
 /// Gewinn und Verlust je Monat als Tabelle.
 public func guvTabelle(_ m: [GuvMonat]) -> Tabelle {
@@ -48,7 +52,7 @@ private struct Kern { var werte: [String: Ergebnis] = [:]; var zeilen: [Ergebnis
     guard let sb = geldLesen(einstellung("kostenSelbstbeteiligung")), f.status == "BEI_VERSICHERUNG" || !f.text("versicherungsNummer").isEmpty else { return b }
     return min(b, sb)
   }
-  private func tagesKosten(person id: String, _ monat: String) -> Int {
+  internal func tagesKosten(person id: String, _ monat: String) -> Int {
     gepuffert("pt:\(id):\(monat)") {
       let vorgabe = annahme("kostenPersonalTag", 20000); guard let m = mitarbeiter(id) else { return vorgabe }
       if let l = personalakte(id).first(where: { $0.art == "LOHN" && $0.text("datum").hasPrefix(monat) && ($0.cent("kostenCent") != 0 || $0.cent("bruttoCent") != 0) }) {
@@ -92,7 +96,7 @@ private struct Kern { var werte: [String: Ergebnis] = [:]; var zeilen: [Ergebnis
         var rest = betrag
         for (i, t) in teile.enumerated() {
           let teil = i == teile.count - 1 ? rest : rundeCent(Double(betrag) * t.1); rest -= teil
-          let name = (b.wahr("extern") ? "Externe Rechnung " : b.artName + " ") + b.nummer
+          let name = (b.wahr("extern") ? "Externe Rechnung " : b.artName + " ") + b.nummer + (zr.map { " (Leistung \(datumText($0.von))–\(datumText($0.bis)))" } ?? "")
           k.zeilen.append(Ergebniszeile(id: "beleg:\(b.id):\(i)", datum: t.0, firma: firma(b.text("firmaId"))?.text("name") ?? "", name: name, tour: nil, e: Ergebnis(erloes: teil, quelle: name, gemein: rundeCent(Double(teil) * gemein / 100))))
         }
       }
@@ -116,7 +120,7 @@ private struct Kern { var werte: [String: Ergebnis] = [:]; var zeilen: [Ergebnis
       }
       return k
   }
-  private func tourGruppe(_ t: Datensatz) -> String { let n = zeile([t.text("tourNr").isEmpty ? "" : "Tour " + t.text("tourNr"), auftraggeberName(t), t.text("name")]); return n.isEmpty ? "(ohne Bezeichnung)" : n }
+  internal func tourGruppe(_ t: Datensatz) -> String { let n = zeile([t.text("tourNr").isEmpty ? "" : "Tour " + t.text("tourNr"), auftraggeberName(t), t.text("name")]); return n.isEmpty ? "(ohne Bezeichnung)" : n }
   func ergebnis(_ t: Datensatz) -> Ergebnis { kern.werte[t.id] ?? Ergebnis() }
   /// Finanzzahlen beginnen frühestens am eingestellten Stichtag.
   func ergebniszeilen(_ von: String, _ bis: String) -> [Ergebniszeile] { let v = max(von, einstellung("finanzAb")); return kern.zeilen.filter { $0.datum >= v && $0.datum <= bis } }

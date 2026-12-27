@@ -131,3 +131,11 @@ public struct Fahrzeugkosten: Sendable { public let jahr, gesamt, tankenJahr, we
         e.cent("menge") > 0 ? literText(Double(e.cent("menge")) / 100) : "", e.text("werkstatt"), e.text("text")] })
   }
 }
+
+@MainActor public extension Stand {
+  /// Massenspeicher des Fahrtenschreibers ausgelesen: Eintrag in der Akte, nächste Frist in 90 Tagen.
+  func massenspeicherAusgelesen(_ z: Datensatz) {
+    guard var x = satz("fahrzeuge", z.id) else { return }; x.setze("massenspeicherBis", plusTage(heute(), 90)); merke("fahrzeuge", x)
+    merke("fahrzeugeintraege", Datensatz(["id": .text(kennung()), "firmaId": .text(""), "fahrzeugId": .text(z.id), "art": .text("PRUEFUNG"), "datum": .text(heute()), "text": .text("Tacho-Massenspeicher ausgelesen")]))
+  }
+}
