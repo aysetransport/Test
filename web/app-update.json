@@ -1,27 +1,31 @@
 {
- "stand": 1795470002,
- "version": "4.19.3",
+ "stand": 1797610229,
+ "version": "4.25.5",
  "minNativ": 1,
  "dateien": {
   "index.html": {
-   "sha256": "9d14a5fdbcbeea1458bcf42ca61c3e0864b626b908308d4b115d771a55b5f037",
-   "groesse": 1059900
+   "sha256": "99d1da391c4e6ac5df924f4da52c2a698f7ea34862721b6facfb0506799520ee",
+   "groesse": 1464645
   },
   "sprachen.json": {
-   "sha256": "abb949525725f0269a57f895e25dd083a96d02d29988ce1c1c0f926276586603",
-   "groesse": 791985
+   "sha256": "99eeb0f21b75db8241792103a96460bc4f137b735d1a1c8baba462ed74d7c449",
+   "groesse": 851404
   },
   "manifest.webmanifest": {
-   "sha256": "0b64cca62f1006e5adb496c982cb731b9de62a37e2bdd81619869cc10ce2757d",
-   "groesse": 497
+   "sha256": "a0c1dd5757b43cebfeea39f64f1c02560a684ee59516bbf45e639146fb15af18",
+   "groesse": 580
   },
   "icon-192.png": {
-   "sha256": "19f69110c86b8763a4e111ec9aa09ed8d710efdda9badb1651caa9a000983899",
-   "groesse": 2194
+   "sha256": "867bf928df98734b0bcbe51347178c90ffa3e05e99965f5fbfdaf46c623f8260",
+   "groesse": 28475
   },
   "icon-512.png": {
-   "sha256": "647a74e29e3e467a055ad41967f550272d4eddd3f111c13102836a4aa8c73fef",
-   "groesse": 5613
+   "sha256": "2aa8ebc2893056b86f2f85c03b61e14bc197990e56cc19ff1a47bb1855b263a9",
+   "groesse": 151453
+  },
+  "icon-rund.png": {
+   "sha256": "3f1f601b80f4a4d591dab276ee181c644ec48e714852b68c31efe6a7729b7320",
+   "groesse": 159975
   },
   "pdfjs/pdf.min.js": {
    "sha256": "978fd1b2d134a98e98966186a97777bebf87d8e770dadab1ece3687e21a5aa6c",

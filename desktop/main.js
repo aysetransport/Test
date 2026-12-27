@@ -17,7 +17,8 @@ const { autoUpdater } = require('electron-updater');
 const ORDNER = path.join(__dirname, 'app');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
-if (process.env.SCHADEN_DATEN) app.setPath('userData', process.env.SCHADEN_DATEN); // Tests: eigener Datenordner
+// Datenordner bleibt „Schadensfälle“ (frühere Benennung), damit nach der Umbenennung der App alle Daten erhalten bleiben
+app.setPath('userData', process.env.SCHADEN_DATEN || path.join(app.getPath('appData'), 'Schadensfälle')); // Tests: eigener Datenordner
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let fenster = null;
@@ -75,6 +76,11 @@ behandle('scan:geraete', () => scan.geraete());
 behandle('scan:stapel', (id, modus) => scan.stapel(id, modus === 'EINZELN' ? 'EINZELN' : 'STAPEL'));
 behandle('scan:pruefen', (id, test) => scan.pruefen(id, !!test));
 behandle('ocr:lesen', base64 => scan.lesen(base64));
+// Fahrerkarten-Ordner (Download-Ordner des Kartenlesers): wählen und neue Dateien seit dem letzten Abruf lesen – nur Tacho-Dateien, nicht in Unterordnern
+behandle('ordner:waehlen', async () => { const r = await dialog.showOpenDialog(quelle(), { properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0] || ''; });
+behandle('ordner:tacho', (ordner, seit) => fs.readdirSync(String(ordner)).filter(n => /\.(ddd|c1b|tgd|esm)$/i.test(n)).map(n => ({ n, p: path.join(String(ordner), n) }))
+  .map(x => ({ ...x, st: fs.statSync(x.p) })).filter(x => x.st.isFile() && x.st.mtimeMs > (Number(seit) || 0) && x.st.size <= 5 * 1024 * 1024)
+  .sort((a, b) => a.st.mtimeMs - b.st.mtimeMs).slice(0, 50).map(x => ({ name: x.n, zeit: x.st.mtimeMs, base64: fs.readFileSync(x.p).toString('base64') })));
 app.on('will-quit', () => { scan.beenden().catch(() => {}); });
 behandle('mail:konto', a => ohnePasswort(ladeKonto(a)));
 behandle('mail:einrichten', async (konfig, pw, a) => {
@@ -175,8 +181,11 @@ function lageMerken() {
 /** Ein Fenster der App. haupt = das erste (Lage merken, beim Schließen gehen alle zu); sonst ein Unterfenster für mehrere Dinge gleichzeitig. */
 function fensterBauen(url, haupt, klein = false) {
   const lage = haupt ? letzteLage() : klein ? { width: 960, height: 860 } : { width: 1100, height: 800 }; // losgekoppelte Mail: Lesefenster
+  // Nie größer als der Arbeitsbereich (sonst ragt das Fenster über den Rand, Knöpfe sind unerreichbar – z. B. nach Wechsel des Bildschirms)
+  const ar = screen.getDisplayNearestPoint(lage.x != null ? { x: lage.x, y: lage.y } : screen.getCursorScreenPoint()).workArea;
+  const breite = Math.min(lage.width || 1280, ar.width), hoehe = Math.min(lage.height || 860, ar.height);
   const w = new BrowserWindow({
-    width: lage.width || 1280, height: lage.height || 860, ...(lage.x != null ? { x: lage.x, y: lage.y } : {}), minWidth: 380, minHeight: 500,
+    width: breite, height: hoehe, ...(lage.x != null ? { x: Math.max(ar.x, Math.min(lage.x, ar.x + ar.width - breite)), y: Math.max(ar.y, Math.min(lage.y, ar.y + ar.height - hoehe)) } : {}), minWidth: Math.min(380, ar.width), minHeight: Math.min(500, ar.height),
     title: 'Ayse CRM', icon: path.join(ORDNER, 'icon-rund.png'), show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#F2F2F7', // wie die Oberfläche (Apple-Design, kein Mica)
     ...(IST_WINDOWS ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#FFFFFF' : '#000000', height: TITEL_HOEHE } } : {}),

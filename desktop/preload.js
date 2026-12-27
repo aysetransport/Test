@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('desktop', {
     neu: (bereich, ziel, allein) => aufruf('fenster:neu', bereich, ziel, allein === true), // Unterfenster: Bereich und ggf. Datensatz (#/beleg/…); allein = losgekoppelt, nur der Datensatz
   },
   // Scanner (WIA, Stapel über den Einzug) und Texterkennung (offline) – z. B. für Tankbelege
+  // Fahrerkarten-Ordner: wählen, neue Tacho-Dateien seit Zeitpunkt (ms) lesen
+  ordner: { waehlen: () => aufruf('ordner:waehlen'), tacho: (ordner, seit) => aufruf('ordner:tacho', ordner, seit) },
   scan: { geraete: () => aufruf('scan:geraete'), stapel: (id, modus) => aufruf('scan:stapel', id, modus) /* 'STAPEL' | 'EINZELN' */, pruefen: (id, test) => aufruf('scan:pruefen', id, test), lesen: base64 => aufruf('ocr:lesen', base64) },
   // Update der App selbst (neues Setup bzw. neue APK)
   app: { pruefen: () => aufruf('app:pruefen'), installieren: () => aufruf('app:installieren') },

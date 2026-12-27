@@ -30,7 +30,8 @@ var SPERRE_MINUTEN = 60;
 
 var MAX_ANLAGE_BYTES = 25 * 1024 * 1024;
 var MAX_TEXT = 20000;
-var API_VERSION = 17; // 17: Firmen-Aliase (frühere Namen); 16: Eingangsrechnungen, Gutschriftverfahren; 15: Korrekturrechnungen (korrekturVon/ersetztDurch); 14: Selbst-Update, E-Rechnung (Leitweg-ID), externe Rechnungen/Leistungszeitraum; 13: Hauptadmin, Cloud-PIN abschaltbar; 12: Auftragsnummer, Betrag und Ankunftszeit an Stopps (Rollkarte); 11: Stopps (mehrere Kunden je Tour); 10: Statuslink, Lieferavis-Felder und Kundenbewertung an Touren; 9: Benutzer-Logins mit Rollen; 8: Zeiterfassung, Aufgaben, Tour-Status und Fahrtenbuch; 7: Tourenplanung und Personal; 6: Fuhrpark; 2: Kontaktdaten des Auftraggebers und Auftraggeber-Liste; 3: Zeichen des Auftraggebers; 4: CRM; 5: Verkaufschancen, Schlagworte
+var MAX_LANG = 400000;
+var API_VERSION = 20; // 20: Tour-Versand und Bestätigung per Link, Fahrer-Hinweis je Firma, Massenspeicher-Frist, Tagessatz, Gewicht am Fall, Unterschrift/Führerschein vom Fahrer, Quittung am Vorschuss; 19: Lager (Einlagerungen); 18: Vorschüsse (eigene Datei, nur Hauptadmin); 17: Firmen-Aliase (frühere Namen); 16: Eingangsrechnungen, Gutschriftverfahren; 15: Korrekturrechnungen (korrekturVon/ersetztDurch); 14: Selbst-Update, E-Rechnung (Leitweg-ID), externe Rechnungen/Leistungszeitraum; 13: Hauptadmin, Cloud-PIN abschaltbar; 12: Auftragsnummer, Betrag und Ankunftszeit an Stopps (Rollkarte); 11: Stopps (mehrere Kunden je Tour); 10: Statuslink, Lieferavis-Felder und Kundenbewertung an Touren; 9: Benutzer-Logins mit Rollen; 8: Zeiterfassung, Aufgaben, Tour-Status und Fahrtenbuch; 7: Tourenplanung und Personal; 6: Fuhrpark; 2: Kontaktdaten des Auftraggebers und Auftraggeber-Liste; 3: Zeichen des Auftraggebers; 4: CRM; 5: Verkaufschancen, Schlagworte
 
 /**
  * CRM-Tabellen: alle hängen über firmaId an einem Auftraggeber (Tabelle „auftraggeber“).
@@ -45,7 +46,7 @@ var CRM_TABELLEN = {
   dokumente: { titel: 'text', link: 'text', notiz: 'text' },
   chancen: { titel: 'text', wertCent: 'cent', phase: 'wort:ANFRAGE', erwartetAm: 'datum', notiz: 'text' },
   // Angebote und Rechnungen (bisher nur Web-/Windows-App); positionen als JSON-Text
-  belege: { art: 'wort:RECHNUNG', nummer: 'text', datum: 'datum', faelligAm: 'datum', status: 'wort:OFFEN', positionen: 'text', mwstProzent: 'cent',
+  belege: { art: 'wort:RECHNUNG', nummer: 'text', datum: 'datum', faelligAm: 'datum', status: 'wort:OFFEN', positionen: 'lang', mwstProzent: 'cent',
     einleitung: 'text', schluss: 'text', bezahltCent: 'cent', bezahltAm: 'datum', mahnstufe: 'cent', bezug: 'text', notiz: 'text', fallId: 'text', unterzeichner: 'text', extern: 'bool', gutschriftverfahren: 'bool', leistungVon: 'datum', leistungBis: 'datum', bestellnummer: 'text', korrekturVon: 'text', ersetztDurch: 'text' },
   // Eingangsrechnungen (Rechnungen und Gutschriften von Lieferanten, ohne Firma); Beträge in Cent, art RECHNUNG oder GUTSCHRIFT
   eingangsrechnungen: { art: 'wort:RECHNUNG', lieferant: 'text', nummer: 'text', datum: 'datum', faelligAm: 'datum', nettoCent: 'cent', mwstCent: 'cent',
@@ -56,13 +57,13 @@ var CRM_TABELLEN = {
     halter: 'text', marke: 'text', modell: 'text', fin: 'text', erstzulassung: 'datum', zgg: 'cent', leergewicht: 'cent', hsn: 'text', tsn: 'text',
     leistungKw: 'cent', kraftstoff: 'text', schadstoffklasse: 'text', achsen: 'cent', farbe: 'text', teil2Nr: 'text',
     huBis: 'datum', spBis: 'datum', uvvBis: 'datum', tachoBis: 'datum', ladeBis: 'datum', wartungBis: 'datum', versicherungBis: 'datum', leasingBis: 'datum', steuerBis: 'datum', kfzSteuerCent: 'cent', kfzSteuerNr: 'text', kfzSteuerAb: 'datum', versicherungCent: 'cent', einsatzKostenCent: 'cent',
-    versicherung: 'text', versicherungsNr: 'text', leasinggeber: 'text', leasingRateCent: 'cent', notiz: 'text', leihfahrzeug: 'bool', aliase: 'text' },
+    versicherung: 'text', versicherungsNr: 'text', leasinggeber: 'text', leasingRateCent: 'cent', notiz: 'text', leihfahrzeug: 'bool', aliase: 'text', massenspeicherBis: 'datum' },
   fahrzeugeintraege: { fahrzeugId: 'text', art: 'wort:WARTUNG', datum: 'datum', kmStand: 'cent', betragCent: 'cent', menge: 'cent', werkstatt: 'text', text: 'text' },
   // Personal und Tourenplanung (ohne Firma). Team und Auftraggeber einer Tour über Kennungen, Beifahrer durch Komma getrennt.
   mitarbeiter: { einsatzKostenCent: 'cent', name: 'text', rolle: 'wort:FAHRER', telefon: 'text', email: 'text', adresse: 'text', monteur: 'bool', nichtBei: 'text', aktiv: 'bool',
     fuehrerschein: 'text', fuehrerscheinBis: 'datum', fahrerkarteBis: 'datum', modul95Bis: 'datum', eintritt: 'datum', austritt: 'datum', geburtstag: 'datum', notiz: 'text',
     personalnummer: 'text', anstellung: 'wort:VOLLZEIT', wochenstunden: 'cent', stundenlohnCent: 'cent', urlaubstage: 'cent', resturlaub: 'cent', notfallkontakt: 'text',
-    fuehrerscheinKontrolle: 'datum', unterweisungBis: 'datum', arbeitsmedizinBis: 'datum', aliase: 'text', fahrerkarteNr: 'text' },
+    fuehrerscheinKontrolle: 'datum', unterweisungBis: 'datum', arbeitsmedizinBis: 'datum', aliase: 'text', fahrerkarteNr: 'text', tagessatzCent: 'cent' },
   // Personalakte: Gespräche, Schulungen, Unterweisungen, Abmahnungen … (bis = gültig bis, z. B. bei Unterweisungen)
   // Lohnabrechnungen als Art LOHN: datum = Monatserster, Beträge in Cent (brutto, netto, Gesamtkosten Arbeitgeber).
   personaleintraege: { mitarbeiterId: 'text', art: 'wort:GESPRAECH', datum: 'datum', bis: 'datum', text: 'text', bruttoCent: 'cent', nettoCent: 'cent', kostenCent: 'cent', stunden: 'cent' },
@@ -73,26 +74,34 @@ var CRM_TABELLEN = {
     status: 'wort:GEPLANT', beginn: 'text', ende: 'text', kmStart: 'cent', kmEnde: 'cent', empfaenger: 'text', abgeliefertAm: 'text',
     // Endkunde (Lieferavis), Zeitfenster, Statuslink-Code und Bewertung durch den Kunden
     kundeName: 'text', kundeTelefon: 'text', kundeEmail: 'text', kundeAdresse: 'text', zeitfenster: 'text', statusCode: 'text',
-    bewertung: 'cent', bewertungText: 'text', bewertetAm: 'text' },
+    bewertung: 'cent', bewertungText: 'text', bewertetAm: 'text',
+    // Versand der Tournachricht (Zeitpunkt, Empfänger, Prüfsumme des Textes) und Bestätigung durch den Fahrer über seinen Link
+    fahrerCode: 'text', gesendetAm: 'text', gesendetAn: 'text', gesendetHash: 'text', bestaetigtAm: 'text', bestaetigtVon: 'text' },
   // Arbeitszeit je Mitarbeiter und Tag (Uhrzeiten als HH:MM, Pause in Minuten)
   // quelle: ERFASST (von Hand), STEMPEL (Fahrer-Modus), PLAN (Entwurf aus dem Tourenplan – bis zur Bestätigung kein Nachweis)
   zeiten: { mitarbeiterId: 'text', datum: 'datum', beginn: 'text', ende: 'text', pauseMin: 'cent', art: 'wort:ARBEIT', notiz: 'text', quelle: 'wort:ERFASST', bestaetigt: 'bool', bestaetigtAm: 'text' },
   // Fahrerkarte (Tachograph): ein Tag eines Fahrers, Minuten je Tätigkeit, Fahrzeuge und km; aktivitaeten = JSON [[min, art, slot], …]
   tachotage: { mitarbeiterId: 'text', kartenNr: 'text', fahrerName: 'text', datum: 'datum', fahrMin: 'cent', arbeitMin: 'cent', bereitMin: 'cent', ruheMin: 'cent',
-    beginn: 'text', ende: 'text', km: 'cent', fahrzeuge: 'text', aktivitaeten: 'text' },
+    beginn: 'text', ende: 'text', km: 'cent', fahrzeuge: 'text', aktivitaeten: 'lang' },
   // Interne Aufgaben (ohne Firma), optional mit Bezug (Fall, Tour, Fahrzeug, Mitarbeiter, Firma)
   aufgabenIntern: { titel: 'text', text: 'text', faelligAm: 'datum', zustaendigId: 'text', prioritaet: 'wort:NORMAL', erledigt: 'bool', erledigtAm: 'datum', bezugArt: 'text', bezugId: 'text' },
   // Stopps einer Tour (mehrere Kunden/Adressen): art LIEFERUNG, ABHOLUNG, MONTAGE, SONSTIGES; status OFFEN, ERLEDIGT, PROBLEM
   stopps: { tourId: 'text', reihenfolge: 'cent', art: 'wort:LIEFERUNG', kundeName: 'text', kundeTelefon: 'text', kundeEmail: 'text', adresse: 'text', zeitfenster: 'text',
     notiz: 'text', status: 'wort:OFFEN', erledigtAm: 'text', empfaenger: 'text', statusCode: 'text', bewertung: 'cent', bewertungText: 'text', bewertetAm: 'text',
-    auftragNr: 'text', betragCent: 'cent', eta: 'text' }
+    auftragNr: 'text', betragCent: 'cent', eta: 'text' },
+  // Lager: eingelagerte Ware eines Auftraggebers (firmaId) für einen Endkunden; Volumen in Litern, Lagergeld je Monat in Cent; status EINGELAGERT oder AUSGELAGERT
+  lager: { kunde: 'text', artikel: 'text', packstuecke: 'cent', volumenL: 'cent', platz: 'text', eingang: 'datum', ausgang: 'datum', satzCent: 'cent',
+    status: 'wort:EINGELAGERT', notiz: 'text', tourId: 'text', abgerechnetBis: 'datum' }
 };
 /** Felder einer Firma, die nicht jede App kennt: Fehlen sie in einer Änderung, bleibt der bisherige Wert. */
-var FIRMEN_ZUSATZ = ['kundennummer', 'ustId', 'zahlungszielTage', 'schlagworte', 'rechnungBank', 'rechnungIban', 'rechnungBic', 'leitwegId', 'eRechnungEmail', 'aliase'];
+var FIRMEN_ZUSATZ = ['kundennummer', 'ustId', 'zahlungszielTage', 'schlagworte', 'rechnungBank', 'rechnungIban', 'rechnungBic', 'leitwegId', 'eRechnungEmail', 'aliase', 'fahrerHinweis'];
 var CRM_NAMEN = Object.keys(CRM_TABELLEN);
+// Rechnungen (10 Jahre Aufbewahrungspflicht) und Lagerposten gehen mit dem Löschen ihrer Firma nicht verloren
+var BLEIBT_OHNE_FIRMA = { belege: true, lager: true };
 
 // ============================== Einstieg ==============================
 
+/** Einstieg für alle Aufrufe der Apps (POST, Text-JSON {fn, args}): ruft die Funktion auf und antwortet immer mit {ok} oder {error} – nie mit einer HTML-Fehlerseite. */
 function doPost(e) {
   var antwort;
   try {
@@ -101,15 +110,17 @@ function doPost(e) {
   } catch (fehler) {
     antwort = { error: String((fehler && fehler.message) || fehler) };
   }
+  antwort.zeit = Date.now(); // Uhr der Cloud: Geräte gleichen damit ihre falsch gehende Uhr aus („spätere Änderung gewinnt“)
   return ContentService.createTextOutput(JSON.stringify(antwort)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Aufruf im Browser (GET): nur ein Lebenszeichen, damit man prüfen kann, ob die Adresse stimmt. */
 function doGet() {
   return ContentService.createTextOutput('Schadensfälle-Cloud läuft. Diese Adresse in der App eintragen.');
 }
 
 /** Ohne PIN erreichbar: verrät nur, ob schon eine PIN festgelegt wurde; Anmeldung mit Benutzername und Passwort. */
-var OFFEN = { status: status, pinFestlegen: pinFestlegen, einloggen: einloggen, sendungsstatus: sendungsstatus, bewerten: bewerten };
+var OFFEN = { status: status, pinFestlegen: pinFestlegen, einloggen: einloggen, sendungsstatus: sendungsstatus, bewerten: bewerten, tourBestaetigen: tourBestaetigen };
 
 /** Nur mit gültiger PIN. Das erste Argument jedes Aufrufs ist die PIN. */
 var GESCHUETZT = {
@@ -125,9 +136,12 @@ var GESCHUETZT = {
   anlageLaden: anlageLaden,
   cloudUpdateInfo: cloudUpdateInfo,
   cloudAktualisieren: cloudAktualisieren,
-  cloudAutoUpdate: cloudAutoUpdate
+  cloudAutoUpdate: cloudAutoUpdate,
+  vorschussLaden: vorschussLaden,
+  vorschussSpeichern: vorschussSpeichern
 };
 
+/** Verteiler: offene Funktionen direkt, alle anderen erst nach Prüfung von PIN bzw. Sitzungs-Token (erstes Argument); setzt ZUGANG_ für die Rechteprüfung. */
 function aufruf_(fn, args) {
   if (Object.prototype.hasOwnProperty.call(OFFEN, fn)) return OFFEN[fn].apply(null, args);
   if (!Object.prototype.hasOwnProperty.call(GESCHUETZT, fn)) throw new Error('Unbekannte Funktion: ' + fn);
@@ -153,6 +167,7 @@ function benutzer_() {
   Object.keys(p).forEach(function (k) { if (k.indexOf('BENUTZER_') === 0) { var x = JSON.parse(p[k]); b[x.id] = x; } });
   return b;
 }
+/** Schreibt alle Benutzer zurück (je Benutzer eine Eigenschaft) und entfernt gelöschte sowie die alte Sammel-Eigenschaft BENUTZER. */
 function speichereBenutzer_(b) {
   var props = PropertiesService.getScriptProperties(), alt = props.getProperties();
   Object.keys(b).forEach(function (id) { props.setProperty('BENUTZER_' + id, JSON.stringify(b[id])); });
@@ -173,8 +188,21 @@ function hauptadmin_() { var a = benutzer_(), h = null; Object.keys(a).forEach(f
  * NOTFALL: Im Apps-Script-Editor diese Funktion auswählen und „Ausführen“ – schaltet die Anmeldung mit der
  * Cloud-PIN wieder ein (z. B. wenn das Passwort des Hauptadmins verloren ist). Nur der Besitzer des Google-Kontos kann das.
  */
+/**
+ * EINMALIG im Apps-Script-Editor ausführen (Funktion oben auswählen → „Ausführen“ → Berechtigungen erlauben):
+ * erteilt dem Skript die Rechte für das Selbst-Update (Internetabruf, Skript-API) und prüft, ob alles bereit ist.
+ * Ohne diesen Schritt meldet das Update „nicht die erforderliche Berechtigung … UrlFetchApp.fetch“.
+ */
+function selbstUpdateEinrichten() {
+  var m = JSON.parse(holeText_(UPDATE_BASIS + 'cloud-update.json'));
+  var api = skriptApi_('get', '/content');
+  if (!api || !api.files) throw new Error('Die Apps Script API ist noch aus: unter https://script.google.com/home/usersettings einschalten und erneut ausführen.');
+  PropertiesService.getScriptProperties().setProperty('CODE_STAND', String(API_VERSION >= Number(m.api) ? m.stand : 0));
+  return 'Selbst-Update eingerichtet (diese Fassung: API ' + API_VERSION + ', verfügbar: API ' + m.api + ').';
+}
 function notfallPinAnmeldungEinschalten() { PropertiesService.getScriptProperties().deleteProperty('PIN_AUS'); return 'Die Anmeldung mit der Cloud-PIN ist wieder eingeschaltet.'; }
 
+/** Prüft PIN oder Sitzungs-Token und liefert, wer anfragt (Rolle, Benutzer, Mitarbeiter, Hauptadmin). Wirft bei falscher PIN, abgelaufener Sitzung oder abgeschalteter PIN-Anmeldung. */
 function pruefeZugang_(zugang) {
   var z = String(zugang == null ? '' : zugang);
   if (z.indexOf('T:') !== 0) {
@@ -217,12 +245,13 @@ function nurAdmin_() { if (ZUGANG_.rolle !== 'ADMIN') throw new Error('Nur für 
 
 /** Anmeldung mit Benutzername und Passwort. */
 function einloggen(login, passwort) {
-  login = loginNormal_(login);
-  var props = PropertiesService.getScriptProperties(), jetzt = Date.now(), fk = 'FEHL_' + login;
-  var zaehler = JSON.parse(props.getProperty(fk) || '{"n":0,"bis":0}');
-  if (zaehler.bis > jetzt) throw new Error('GESPERRT: Zu viele falsche Eingaben. Bitte in ' + Math.ceil((zaehler.bis - jetzt) / 60000) + ' Minuten erneut versuchen.');
+  login = loginNormal_(login).slice(0, 40);
   var alle = benutzer_(), b = null;
   Object.keys(alle).forEach(function (k) { if (alle[k].login === login) b = alle[k]; });
+  // Zähler nur für echte Benutzer; erfundene Namen teilen sich einen – sonst füllt jeder Name den Eigenschaften-Speicher (500 KB)
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now(), fk = b ? 'FEHL_' + login : 'FEHL_?';
+  var zaehler = JSON.parse(props.getProperty(fk) || '{"n":0,"bis":0}');
+  if (zaehler.bis > jetzt) throw new Error('GESPERRT: Zu viele falsche Eingaben. Bitte in ' + Math.ceil((zaehler.bis - jetzt) / 60000) + ' Minuten erneut versuchen.');
   if (!b || b.aktiv === false || hash_(String(passwort == null ? '' : passwort), b.salz) !== b.hash) {
     props.setProperty(fk, JSON.stringify(fehlversuch_(zaehler, jetzt)));
     throw new Error('Benutzername oder Passwort falsch');
@@ -237,6 +266,7 @@ function einloggen(login, passwort) {
   return { token: token, rolle: b.rolle, name: b.name, mitarbeiterId: b.mitarbeiterId || '', hauptadmin: !!b.hauptadmin && b.rolle === 'ADMIN', api: API_VERSION };
 }
 function abmelden() { if (ZUGANG_.sitzung) PropertiesService.getScriptProperties().deleteProperty(ZUGANG_.sitzung); return true; }
+/** Alle Benutzer ohne Passwort-Hash (nur Admins), alphabetisch. */
 function benutzerListe() {
   nurAdmin_();
   var b = benutzer_();
@@ -262,6 +292,7 @@ function benutzerSpeichern(roh) {
     if ((roh.rolle === 'ADMIN' || (alt && alt.rolle === 'ADMIN') || roh.hauptadmin) && !ZUGANG_.hauptadmin) throw new Error('Admins verwaltet nur der Hauptadmin.');
     if (alt && alt.hauptadmin && (roh.rolle !== 'ADMIN' || !aktiv)) throw new Error('Der Hauptadmin bleibt Admin und aktiv – erst einen anderen Hauptadmin bestimmen.');
     if (roh.hauptadmin && (roh.rolle !== 'ADMIN' || !aktiv)) throw new Error('Hauptadmin kann nur ein aktiver Admin sein.');
+    if (roh.rolle === 'FAHRER' && !roh.mitarbeiterId && aktiv) throw new Error('Ein Fahrer-Login braucht einen verknüpften Mitarbeiter.');
     if (alt && (passwort || alt.rolle !== roh.rolle || (alt.aktiv !== false) !== aktiv || (alt.mitarbeiterId || '') !== (roh.mitarbeiterId || ''))) b.version = (b.version || 1) + 1;
     b.login = login; b.name = text_(roh.name || login).slice(0, 80); b.rolle = roh.rolle; b.mitarbeiterId = roh.mitarbeiterId ? kennung_(roh.mitarbeiterId) : ''; b.aktiv = aktiv;
     if (passwort) { b.salz = Utilities.getUuid(); b.hash = hash_(passwort, b.salz); }
@@ -271,6 +302,7 @@ function benutzerSpeichern(roh) {
     return benutzerListe();
   } finally { sperre.releaseLock(); }
 }
+/** Löscht einen Benutzer samt seiner Sitzungen. Den Hauptadmin nie; andere Admins nur der Hauptadmin. */
 function benutzerLoeschen(id) {
   nurAdmin_();
   var alle = benutzer_(), b = alle[kennung_(id)];
@@ -282,12 +314,20 @@ function benutzerLoeschen(id) {
 
 /** Was ein Fahrer sehen darf: eigene Touren (ab 45 Tagen zurück), deren Firmen, Team, Fälle, Anlagen. */
 var FAHRER_TABELLEN = ['faelle', 'verlauf', 'anlagen', 'auftraggeber', 'adressen', 'fahrzeuge', 'fahrzeugeintraege', 'mitarbeiter', 'abwesenheiten', 'einsatzarten', 'touren', 'zeiten', 'aufgabenIntern', 'tachotage'];
+/** Ausschnitt der Daten, den ein Fahrer sehen darf: eigene Touren (45 Tage zurück), Team, zugehörige Firmen/Fälle/Anlagen, eigene Zeiten, Abwesenheiten und Aufgaben. */
+// Fahrer-Login ohne verknüpften Mitarbeiter: eine Kennung, die zu nichts passt – sonst gälten alle Fälle/Aufgaben ohne Fahrer als „seine“
+var NIEMAND = '(kein Mitarbeiter)';
+var MANGELFOTO = /^Foto Mangel/;
+function kzNormal_(t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, ''); }
 function fahrerSicht_(d, ich) {
+  ich = ich || NIEMAND;
   var ab = Utilities.formatDate(new Date(Date.now() - 45 * 864e5), 'Europe/Berlin', 'yyyy-MM-dd');
   var lebt = function (x) { return x && !x.geloescht; };
   var team = function (t) { return [t.fahrerId].concat(String(t.beifahrerIds || '').split(',')).filter(function (x) { return x; }); };
-  var touren = {}, firmen = {}, leute = {}, faelle = {};
-  Object.keys(d.touren).forEach(function (k) { var t = d.touren[k]; if (lebt(t) && t.datum >= ab && team(t).indexOf(ich) >= 0) { touren[k] = t; if (t.auftraggeberId) firmen[t.auftraggeberId] = 1; team(t).forEach(function (m) { leute[m] = 1; }); } });
+  var touren = {}, firmen = {}, leute = {}, faelle = {}, kz = {}, autos = {};
+  Object.keys(d.touren).forEach(function (k) { var t = d.touren[k]; if (lebt(t) && t.datum >= ab && team(t).indexOf(ich) >= 0) { touren[k] = t; kz[kzNormal_(t.kennzeichen)] = 1; if (t.auftraggeberId) firmen[t.auftraggeberId] = 1; team(t).forEach(function (m) { leute[m] = 1; }); } });
+  // Fahrzeuge der eigenen Touren (wie fahrzeugZumKz in der App: Kennzeichen oder Alias) – für Fotos der Abfahrtskontrolle
+  Object.keys(d.fahrzeuge).forEach(function (k) { var z = d.fahrzeuge[k]; if (lebt(z) && [z.kennzeichen].concat(String(z.aliase || '').split(',')).some(function (a) { var n = kzNormal_(a); return n && kz[n]; })) autos[k] = z; });
   Object.keys(d.faelle).forEach(function (k) { var f = d.faelle[k]; if (lebt(f) && (f.fahrerId === ich || touren[f.tourId])) faelle[k] = f; });
   var aufgaben = {};
   Object.keys(d.aufgabenIntern).forEach(function (k) { var a = d.aufgabenIntern[k]; if (lebt(a) && (a.zustaendigId === ich || (a.bezugArt === 'tour' && touren[a.bezugId]))) aufgaben[k] = a; });
@@ -305,39 +345,46 @@ function fahrerSicht_(d, ich) {
     aufgabenIntern: nimm('aufgabenIntern', function (a) { return aufgaben[a.id]; }),
     einsatzarten: nimm('einsatzarten', function () { return true; }),
     fahrzeuge: nimm('fahrzeuge', function () { return true; }, ['kennzeichen', 'bezeichnung', 'art', 'status', 'zgg', 'kmStand', 'aliase', 'leihfahrzeug', 'fahrer', 'huBis', 'spBis', 'uvvBis']),
-    fahrzeugeintraege: [],
+    fahrzeugeintraege: nimm('fahrzeugeintraege', function (x) { return autos[x.fahrzeugId] && x.art === 'KONTROLLE' && x.datum >= ab; }), // sonst zeigt das Handy die Kontrolle wieder als offen
     faelle: nimm('faelle', function (f) { return faelle[f.id]; }),
     stopps: nimm('stopps', function (x) { return touren[x.tourId]; }),
     verlauf: nimm('verlauf', function (v) { return faelle[v.fallId]; }),
-    anlagen: nimm('anlagen', function (a) { return touren[a.fallId] || faelle[a.fallId]; }).map(ohneInterna_)
+    anlagen: nimm('anlagen', function (a) { return touren[a.fallId] || faelle[a.fallId] || (autos[a.fallId] && MANGELFOTO.test(a.anzeigename || '')) || eigeneAnlage_(a, ich); }).map(ohneInterna_),
+    autos: autos
   };
 }
+/** Eigene Nachweise des Fahrers (an seiner Mitarbeiter-Kennung): Unterschrift unter Belehrung/Unterweisung, Foto des Führerscheins. */
+function eigeneAnlage_(a, ich) { return !!ich && String(a.fallId).toLowerCase() === String(ich).toLowerCase() && /^(Unterschrift|Führerschein) – /.test(String(a.anzeigename || '')); }
 var FAHRER_TOURFELDER = ['status', 'beginn', 'ende', 'kmStart', 'kmEnde', 'empfaenger', 'abgeliefertAm', 'notiz'];
 /** Prüft, was ein Fahrer hochladen darf, und baut Änderungen an fremden Datensätzen auf die erlaubten Felder zurück. */
 function fahrerEingang_(d, anfrage, ich) {
-  var sicht = fahrerSicht_(d, ich), sichtbar = {};
+  ich = ich || NIEMAND;
+  var sicht = fahrerSicht_(d, ich), sichtbar = {}, jetzt = new Date().toISOString(); // Fahrer-Felder tragen die Uhr der Cloud, nicht die des Handys
   ['touren', 'faelle'].forEach(function (t) { sicht[t].forEach(function (x) { sichtbar[x.id] = t; }); });
+  Object.keys(sicht.autos).forEach(function (k) { sichtbar[k] = 'fahrzeuge'; });
   var neu = function (tab, x) { return x && x.id && !d[tab][String(x.id).toLowerCase()]; };
   var r = {};
   r.faelle = liste_(anfrage.faelle).filter(function (f) { return f && !f.geloescht && (neu('faelle', f) || sichtbar[String(f.id).toLowerCase()] === 'faelle'); });
   r.faelle.forEach(function (f) { sichtbar[String(f.id).toLowerCase()] = 'faelle'; });
   r.verlauf = liste_(anfrage.verlauf).filter(function (v) { return v && !v.geloescht && sichtbar[String(v.fallId).toLowerCase()] === 'faelle'; });
-  r.anlagen = liste_(anfrage.anlagen).filter(function (a) { return a && !a.geloescht && sichtbar[String(a.fallId).toLowerCase()]; });
+  r.anlagen = liste_(anfrage.anlagen).filter(function (a) { var s = a && !a.geloescht && sichtbar[String(a.fallId).toLowerCase()]; if (s) return s !== 'fahrzeuge' || MANGELFOTO.test(a.anzeigename || ''); return a && !a.geloescht && neu('anlagen', a) && eigeneAnlage_(a, ich); });
   r.touren = liste_(anfrage.touren).filter(function (t) { return t && !t.geloescht && sichtbar[String(t.id).toLowerCase()] === 'touren'; }).map(function (t) {
     var alt = d.touren[String(t.id).toLowerCase()], m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; });
-    FAHRER_TOURFELDER.forEach(function (f) { if (f in t) m[f] = t[f]; }); m.geaendertAm = t.geaendertAm; return m; });
+    FAHRER_TOURFELDER.forEach(function (f) { if (f in t) m[f] = t[f]; }); m.geaendertAm = jetzt; return m; });
+  // Eigene Zeiten: bestätigte nicht mehr ändern, und bestätigen darf nur die Dispo
   r.zeiten = liste_(anfrage.zeiten).filter(function (z) { var alt = z && d.zeiten[String(z.id).toLowerCase()];
-    return z && z.mitarbeiterId === ich && (!alt || (alt.mitarbeiterId === ich && alt.quelle !== 'TACHO')) && z.quelle !== 'TACHO'; });
+    return z && z.mitarbeiterId === ich && (!alt || (alt.mitarbeiterId === ich && alt.quelle !== 'TACHO' && !alt.bestaetigt)) && z.quelle !== 'TACHO'; })
+    .map(function (z) { var m = {}; Object.keys(z).forEach(function (k) { m[k] = z[k]; }); m.bestaetigt = false; m.bestaetigtAm = ''; return m; });
   r.abwesenheiten = liste_(anfrage.abwesenheiten).filter(function (a) { var alt = a && d.abwesenheiten[String(a.id).toLowerCase()]; return a && a.mitarbeiterId === ich && (!alt || alt.mitarbeiterId === ich); });
   r.aufgabenIntern = liste_(anfrage.aufgabenIntern).filter(function (a) { return a && !a.geloescht; }).map(function (a) {
     var alt = d.aufgabenIntern[String(a.id).toLowerCase()]; if (!alt) return a;
-    if (alt.zustaendigId !== ich) return null; var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); m.erledigt = a.erledigt === true; m.erledigtAm = a.erledigtAm; m.geaendertAm = a.geaendertAm; return m; }).filter(function (a) { return a; });
+    if (alt.zustaendigId !== ich) return null; var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); m.erledigt = a.erledigt === true; m.erledigtAm = a.erledigtAm; m.geaendertAm = jetzt; return m; }).filter(function (a) { return a; });
   // Stopps eigener Touren: nur Status, Zeitpunkt, Empfänger und Notiz – keine neuen Stopps
   r.stopps = liste_(anfrage.stopps).map(function (x) {
     var alt = x && !x.geloescht && d.stopps[String(x.id).toLowerCase()]; if (!alt || alt.geloescht || !sichtbar[String(alt.tourId).toLowerCase()]) return null;
-    var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); ['status', 'erledigtAm', 'empfaenger', 'notiz'].forEach(function (f) { if (f in x) m[f] = x[f]; }); m.geaendertAm = x.geaendertAm; return m; })
+    var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); ['status', 'erledigtAm', 'empfaenger', 'notiz'].forEach(function (f) { if (f in x) m[f] = x[f]; }); m.geaendertAm = jetzt; return m; })
     .filter(function (x) { return x; });
-  r.fahrzeugeintraege = liste_(anfrage.fahrzeugeintraege).filter(function (x) { return x && !x.geloescht && neu('fahrzeugeintraege', x) && ['TANKEN', 'KM', 'SCHADEN'].indexOf(x.art) >= 0; });
+  r.fahrzeugeintraege = liste_(anfrage.fahrzeugeintraege).filter(function (x) { return x && !x.geloescht && neu('fahrzeugeintraege', x) && ['TANKEN', 'KM', 'SCHADEN', 'KONTROLLE'].indexOf(x.art) >= 0; });
   return r;
 }
 
@@ -382,6 +429,30 @@ function bewerten(code, sterne, text) {
   } finally { sperre.releaseLock(); }
 }
 
+/** Fahrer bestätigt seine Tour über den Link aus der Tournachricht (ohne Anmeldung, nur mit dem Code der Tour). */
+function tourBestaetigen(code, mitarbeiterId) {
+  code = String(code || ''); mitarbeiterId = String(mitarbeiterId || '');
+  if (!/^[A-Za-z0-9]{16,40}$/.test(code)) throw new Error('Link ungültig');
+  var sperre = LockService.getScriptLock(); sperre.waitLock(20000);
+  try {
+    var d = ladeDaten_(), t = null;
+    Object.keys(d.touren).some(function (k) { var x = d.touren[k]; if (!x.geloescht && x.fahrerCode === code) { t = x; return true; } return false; });
+    if (!t) throw new Error('Link ungültig oder abgelaufen');
+    // Je Mitarbeiter (bestaetigtVon = JSON {id: Zeitpunkt}); bestaetigtAm erst, wenn das ganze Team bestätigt hat.
+    // Alte Links ohne Mitarbeiter bestätigen die ganze Tour.
+    var team = [t.fahrerId].concat(String(t.beifahrerIds || '').split(',')).filter(Boolean), jetzt = new Date().toISOString(), von = {};
+    try { von = JSON.parse(t.bestaetigtVon || '{}') || {}; } catch (e) { von = {}; }
+    if (mitarbeiterId && team.indexOf(mitarbeiterId) < 0) throw new Error('Link ungültig oder abgelaufen');
+    if (mitarbeiterId ? !von[mitarbeiterId] : !t.bestaetigtAm) {
+      if (mitarbeiterId) { von[mitarbeiterId] = jetzt; t.bestaetigtVon = JSON.stringify(von); }
+      if (!mitarbeiterId || team.every(function (id) { return von[id]; })) t.bestaetigtAm = t.bestaetigtAm || jetzt;
+      t.geaendertAm = jetzt; t.rev = ++d.rev; speichereDaten_(d);
+    }
+    return { datum: t.datum, uhrzeit: t.uhrzeit || '', kennzeichen: t.kennzeichen || '', bestaetigtAm: mitarbeiterId ? von[mitarbeiterId] : t.bestaetigtAm };
+  } finally { sperre.releaseLock(); }
+}
+
+/** Öffentliche Statusauskunft (ohne PIN): API-Version, ob schon eine PIN/Benutzer eingerichtet sind, ob die PIN-Anmeldung aus ist. */
 function status() {
   return {
     name: 'Schadensfälle',
@@ -404,12 +475,14 @@ function status() {
 var UPDATE_BASIS = 'https://aysetransport.github.io/schaden/';
 var SKRIPT_API = 'https://script.googleapis.com/v1/projects/';
 
+/** Lädt eine Datei der Update-Quelle (GitHub Pages) ohne Zwischenspeicher; wirft bei anderem Status als 200. */
 function holeText_(url) {
   var r = UrlFetchApp.fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw new Error('Update-Server nicht erreichbar (' + r.getResponseCode() + ')');
   return r.getContentText();
 }
 function hex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+/** Aufruf der Apps-Script-API für dieses Projekt (Code ersetzen, Version anlegen, Bereitstellung umstellen). Übersetzt typische Fehler (API aus, fehlende Berechtigung) in klare Meldungen. */
 function skriptApi_(methode, pfad, inhalt) {
   var r = UrlFetchApp.fetch(SKRIPT_API + ScriptApp.getScriptId() + pfad, {
     method: methode, contentType: 'application/json', muteHttpExceptions: true,
@@ -417,12 +490,13 @@ function skriptApi_(methode, pfad, inhalt) {
   });
   var code = r.getResponseCode(), text = r.getContentText();
   if (code >= 300) {
-    if (code === 403 && /has not been used|disabled|SERVICE_DISABLED/i.test(text)) throw new Error('Bitte einmalig die Google Apps Script API einschalten: script.google.com/home/usersettings');
-    if (code === 403 || code === 401) throw new Error('Dem Skript fehlt die Berechtigung zum Selbst-Update – bitte appsscript.json einmalig mit den neuen Berechtigungen einsetzen und neu bereitstellen.');
+    if (code === 403 && /has not been used|not enabled|disabled|SERVICE_DISABLED|usersettings/i.test(text)) throw new Error('Bitte einmalig die Google Apps Script API einschalten: script.google.com/home/usersettings');
+    if (code === 403 || code === 401) throw new Error('Dem Skript fehlt die Berechtigung zum Selbst-Update – bitte appsscript.json einmalig mit den neuen Berechtigungen einsetzen und neu bereitstellen. (Google: ' + text.slice(0, 160) + ')');
     throw new Error('Apps Script API: ' + code + ' ' + text.slice(0, 200));
   }
   return text ? JSON.parse(text) : {};
 }
+/** Kennung der Web-App-Bereitstellung, über die die Apps die Cloud erreichen (gemerkt oder aus der eigenen Adresse gelesen). */
 function bereitstellungsId_() {
   var gemerkt = PropertiesService.getScriptProperties().getProperty('BEREITSTELLUNG');
   if (gemerkt) return gemerkt;
@@ -430,6 +504,7 @@ function bereitstellungsId_() {
   if (!m) throw new Error('Bereitstellung nicht gefunden');
   return m[1];
 }
+/** Update-Auskunft für die Einstellungen: laufende und verfügbare API-Version, Stand, ob das nächtliche Update an ist, letzter Fehler (nur Hauptadmin). */
 function cloudUpdateInfo() {
   nurHauptadmin_();
   var props = PropertiesService.getScriptProperties(), m = null, fehler = '';
@@ -438,6 +513,7 @@ function cloudUpdateInfo() {
     automatisch: props.getProperty('AUTO_UPDATE') === '1', letzterFehler: props.getProperty('UPDATE_FEHLER') || '' };
 }
 function cloudAktualisieren(erzwingen) { nurHauptadmin_(); return selbstUpdate_(!!erzwingen); }
+/** Selbst-Update: lädt Code.gs (und ggf. appsscript.json) von der Update-Quelle, prüft die Prüfsumme, ersetzt den Code, legt eine Version an und stellt dieselbe Bereitstellung darauf um. Antwortet die neue Version nicht, wird zurückgestellt. */
 function selbstUpdate_(erzwingen) {
   var props = PropertiesService.getScriptProperties();
   var m = JSON.parse(holeText_(UPDATE_BASIS + 'cloud-update.json'));
@@ -480,6 +556,7 @@ function selbstUpdate_(erzwingen) {
 function nachtsUpdate() {
   try { selbstUpdate_(false); } catch (e) { PropertiesService.getScriptProperties().setProperty('UPDATE_FEHLER', new Date().toISOString().slice(0, 16) + ' ' + String(e.message || e)); }
 }
+/** Nächtliches Selbst-Update (3 Uhr) ein- oder ausschalten (nur Hauptadmin). */
 function cloudAutoUpdate(an) {
   nurHauptadmin_();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'nachtsUpdate') ScriptApp.deleteTrigger(t); });
@@ -507,16 +584,21 @@ function pinFestlegen(pin) {
 }
 
 /**
- * Im Skript-Editor ausführen, wenn die PIN vergessen wurde. Danach kann in der App eine neue
- * festgelegt werden. Die Daten bleiben erhalten.
+ * Im Skript-Editor ausführen, wenn die PIN vergessen wurde: setzt sofort eine neue, zufällige PIN und zeigt sie im
+ * Ausführungsprotokoll an. Die Daten bleiben erhalten. Es gibt keinen Moment ohne PIN – sonst könnte jeder, der die
+ * (öffentliche) Adresse kennt, über pinFestlegen die PIN bestimmen.
  */
 function pinZuruecksetzen() {
   var props = PropertiesService.getScriptProperties();
-  props.deleteProperty('PIN_HASH');
-  props.deleteProperty('PIN_SALZ');
+  var pin = Utilities.getUuid().replace(/-/g, '').slice(0, 12), salz = Utilities.getUuid();
+  props.setProperty('PIN_SALZ', salz);
+  props.setProperty('PIN_HASH', hash_(pin, salz));
   props.deleteProperty('FEHLVERSUCHE');
+  Logger.log('Neue Cloud-PIN: ' + pin + ' – in der App eingeben und dort unter ⚙ ändern bzw. notieren.');
+  return pin;
 }
 
+/** Prüft die Cloud-PIN gegen den gespeicherten Hash, mit Fehlversuch-Zähler und zeitlicher Sperre (gilt für alle Geräte gemeinsam). */
 function pruefePin_(pin) {
   var props = PropertiesService.getScriptProperties();
   var jetzt = Date.now();
@@ -535,6 +617,7 @@ function pruefePin_(pin) {
   throw new Error('PIN falsch');
 }
 
+/** SHA-256 von Salz + Wert, Base64 – für PIN, Passwörter und Sitzungsschlüssel (nie im Klartext gespeichert). */
 function hash_(pin, salz) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salz + '|' + pin, Utilities.Charset.UTF_8);
   return Utilities.base64Encode(bytes);
@@ -543,6 +626,7 @@ function hash_(pin, salz) {
 // ============================== Abgleich ==============================
 
 var PIN_SITZUNG = '__PIN__';
+/** Anmeldung eines Geräts: liefert Kennung und Stand des Datenbestands, bei PIN-Anmeldung zusätzlich ein Sitzungs-Token. */
 function anmelden() {
   var d = ladeDaten_(), token = '';
   if (ZUGANG_.pin && !ZUGANG_.sitzung) {
@@ -565,6 +649,7 @@ function stand() {
   return { kennung: d.kennung, rev: d.rev };
 }
 
+/** Merkt Datei, Kennung und Revision in den Eigenschaften, damit „stand“ schnell antworten kann, ohne daten.json zu lesen. */
 function merkeStand_(d) {
   var datei = datenDatei_();
   if (datei) PropertiesService.getScriptProperties().setProperty('STAND', datei.getId() + '|' + d.kennung + '|' + d.rev);
@@ -648,6 +733,7 @@ function sync(anfrage) {
   }
 }
 
+/** Übernimmt einen Fall vom Gerät: spätere Änderung gewinnt; Gelöschtes bleibt gelöscht (das Gerät erfährt es über „zurueck“); vergibt bei Bedarf eine eindeutige Fallnummer. */
 function uebernehmeFall_(d, roh, zurueck) {
   var neu = bereinigeFall_(roh);
   var alt = d.faelle[neu.id];
@@ -681,6 +767,7 @@ function uebernehmeAuftraggeber_(d, roh, zurueck) {
   if (roh.geloescht === true) {
     d.auftraggeber[neu.id] = { id: neu.id, geloescht: true, geaendertAm: neu.geaendertAm, rev: ++d.rev };
     CRM_NAMEN.forEach(function (t) {
+      if (BLEIBT_OHNE_FIRMA[t]) return;
       Object.keys(d[t]).forEach(function (k) {
         var e = d[t][k];
         if (e.firmaId === neu.id && !e.geloescht) d[t][k] = { id: k, firmaId: neu.id, geloescht: true, geaendertAm: neu.geaendertAm, rev: ++d.rev };
@@ -705,6 +792,7 @@ function uebernehmeAuftraggeber_(d, roh, zurueck) {
   neu.leitwegId = text_(roh.leitwegId).slice(0, 60);
   neu.eRechnungEmail = text_(roh.eRechnungEmail).slice(0, 200);
   neu.aliase = text_(roh.aliase).slice(0, 1000); // frühere/andere Namen, durch Komma getrennt
+  neu.fahrerHinweis = text_(roh.fahrerHinweis).slice(0, 1000); // steht in jeder Tournachricht an die Fahrer
   // Ältere Apps schicken diese Felder nicht mit – dann den bisherigen Wert behalten statt ihn zu leeren.
   FIRMEN_ZUSATZ.forEach(function (k) { if (roh[k] === undefined && alt && alt[k] !== undefined) neu[k] = alt[k]; });
   if (alt && zeit_(neu.geaendertAm) <= zeit_(alt.geaendertAm)) {
@@ -723,7 +811,7 @@ function uebernehmeCrm_(d, tabelle, roh, zurueck) {
   var alt = d[tabelle][neu.id];
   var firma = d.auftraggeber[neu.firmaId];
   if (alt && alt.geloescht) { if (roh.geloescht !== true) zurueck[neu.id] = true; return; }
-  if (roh.geloescht === true || (firma && firma.geloescht)) {
+  if (roh.geloescht === true || (firma && firma.geloescht && !BLEIBT_OHNE_FIRMA[tabelle])) {
     if (roh.geloescht !== true) zurueck[neu.id] = true;
     d[tabelle][neu.id] = { id: neu.id, firmaId: neu.firmaId, geloescht: true, geaendertAm: neu.geaendertAm, rev: ++d.rev };
     return;
@@ -732,6 +820,8 @@ function uebernehmeCrm_(d, tabelle, roh, zurueck) {
   Object.keys(felder).forEach(function (k) {
     var art = felder[k];
     if (art === 'text') neu[k] = text_(roh[k]);
+    // JSON-Listen (Rechnungspositionen): bei 20.000 Zeichen abgeschnitten ist das JSON kaputt und die Rechnung käme leer zurück
+    else if (art === 'lang') neu[k] = String(roh[k] == null ? '' : roh[k]).slice(0, MAX_LANG);
     else if (art.indexOf('wort:') === 0) neu[k] = wort_(roh[k], art.slice(5));
     else if (art === 'datum') neu[k] = datum_(roh[k]);
     else if (art === 'cent') neu[k] = cent_(roh[k]);
@@ -744,6 +834,7 @@ function uebernehmeCrm_(d, tabelle, roh, zurueck) {
   }
   // Bewertungen kommen nur vom Kunden (Statuslink) – ein Gerät mit älterem Stand löscht sie nicht.
   if ((tabelle === 'touren' || tabelle === 'stopps') && alt && alt.bewertung && !neu.bewertung) { neu.bewertung = alt.bewertung; neu.bewertungText = alt.bewertungText; neu.bewertetAm = alt.bewertetAm; }
+  if (tabelle === 'belege') neu.nummer = eindeutigeBelegnummer_(d, neu, alt);
   neu.rev = ++d.rev;
   d[tabelle][neu.id] = neu;
 }
@@ -760,6 +851,7 @@ function loescheFall_(d, id, zeitpunkt) {
   });
 }
 
+/** Übernimmt einen Verlaufseintrag (nur anhängen bzw. löschen – Einträge werden nicht bearbeitet). */
 function uebernehmeVerlauf_(d, roh) {
   var neu = bereinigeVerlauf_(roh);
   var alt = d.verlauf[neu.id];
@@ -773,6 +865,7 @@ function uebernehmeVerlauf_(d, roh) {
   d.verlauf[neu.id] = neu;
 }
 
+/** Übernimmt die Beschreibung einer Anlage (Foto/Beleg); die Datei selbst kommt getrennt über anlageHochladen. */
 function uebernehmeAnlage_(d, roh) {
   var neu = bereinigeAnlage_(roh);
   var alt = d.anlagen[neu.id];
@@ -787,6 +880,7 @@ function uebernehmeAnlage_(d, roh) {
   d.anlagen[neu.id] = neu;
 }
 
+/** Löscht eine Anlage: Datei in Google Drive in den Papierkorb, Eintrag als gelöscht markieren (damit es alle Geräte erfahren). */
 function loescheAnlage_(d, id) {
   var alt = d.anlagen[id];
   if (alt.dateiId) {
@@ -816,6 +910,26 @@ function eindeutigeFallnummer_(d, fall) {
   var laufend = String(hoechste + 1);
   while (laufend.length < 3) laufend = '0' + laufend;
   return jahr + '-' + laufend;
+}
+
+/**
+ * Belegnummern vergeben die Geräte selbst – zwei Geräte ohne Abgleich vergeben dann dieselbe (§ 14 UStG verlangt
+ * eindeutige Rechnungsnummern). Wer zuerst abgleicht, behält sie; ein Entwurf des anderen bekommt die nächste freie
+ * Nummer mit demselben Präfix. Versendete Belege und Nummern von außen (extern, Gutschriftverfahren) bleiben unverändert.
+ */
+function eindeutigeBelegnummer_(d, b, alt) {
+  if (!b.nummer || b.extern || b.status !== 'ENTWURF') return b.nummer;
+  var belegt = {};
+  Object.keys(d.belege).forEach(function (k) { var x = d.belege[k]; if (k !== b.id && !x.geloescht && x.nummer) belegt[x.nummer] = true; });
+  if (!belegt[b.nummer]) return b.nummer;
+  if (alt && alt.nummer && !belegt[alt.nummer]) return alt.nummer; // schon einmal umnummeriert
+  var m = /^(.*?)(\d+)$/.exec(b.nummer);
+  if (!m) return b.nummer;
+  var hoechste = 0;
+  Object.keys(belegt).forEach(function (n) { if (n.indexOf(m[1]) === 0 && /^\d+$/.test(n.slice(m[1].length))) hoechste = Math.max(hoechste, Number(n.slice(m[1].length))); });
+  var laufend = String(hoechste + 1);
+  while (laufend.length < m[2].length) laufend = '0' + laufend;
+  return m[1] + laufend;
 }
 
 // ============================== Anlagen ==============================
@@ -859,12 +973,14 @@ function anlageHochladen(id, base64) {
 function lohnAnlage_(d, a) {
   return !!(a && d.mitarbeiter && d.mitarbeiter[String(a.fallId || '').toLowerCase()] && /^lohnabrechnung/i.test(String(a.anzeigename || '')));
 }
+/** Rechteprüfung für Anlagen: Büro sieht keine Lohnunterlagen, Fahrer nur Anlagen aus ihrer Sicht. */
 function pruefeAnlageSichtbar_(d, a) {
   if (ZUGANG_.rolle === 'DISPO' && lohnAnlage_(d, a)) throw new Error('Kein Zugriff auf diese Anlage');
   if (ZUGANG_.rolle !== 'FAHRER') return;
   var sicht = fahrerSicht_(d, ZUGANG_.mitarbeiterId || '');
   if (!sicht.anlagen.some(function (x) { return x.id === a.id; })) throw new Error('Kein Zugriff auf diese Anlage');
 }
+/** Liefert eine Anlage als Base64 (nach Rechteprüfung). */
 function anlageLaden(id) {
   var d = ladeDaten_(), a = d.anlagen[kennung_(id)];
   if (!a || a.geloescht) throw new Error('Anlage unbekannt');
@@ -874,6 +990,7 @@ function anlageLaden(id) {
   return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: a.mimeType, anzeigename: a.anzeigename };
 }
 
+/** Kopie einer Anlage ohne interne Felder (Drive-Datei-ID) für die Geräte. */
 function ohneInterna_(anlage) {
   var kopie = {};
   Object.keys(anlage).forEach(function (k) { if (k !== 'dateiId') kopie[k] = anlage[k]; });
@@ -885,9 +1002,10 @@ function ohneInterna_(anlage) {
 
 var FALL_TEXTE = ['fallnummer', 'kundeName', 'kundeFirma', 'kundeTelefon', 'kundeEmail', 'kundeAnschrift',
   'kundenAktenzeichen', 'auftraggeber', 'auftraggeberUuid', 'auftraggeberKontakt', 'auftraggeberTelefon', 'auftraggeberEmail', 'auftraggeberZeichen', 'auftragsReferenz', 'tour', 'fahrzeug', 'fahrer', 'beifahrer1', 'beifahrer2', 'schadensort',
-  'beschreibung', 'wiedervorlageNotiz', 'versicherungsNummer', 'tourId', 'fahrzeugId', 'fahrerId'];
+  'beschreibung', 'wiedervorlageNotiz', 'versicherungsNummer', 'tourId', 'fahrzeugId', 'fahrerId', 'gewicht'];
 var FALL_DATEN = ['schadensdatum', 'meldedatum', 'wiedervorlageAm', 'zahlungsfrist'];
 
+/** Bereinigt einen Fall vom Gerät: nur bekannte Felder, Texte gekürzt, Wörter/Datum/Cent geprüft – nichts Fremdes gelangt in daten.json. */
 function bereinigeFall_(roh) {
   roh = roh || {};
   var fall = { id: kennung_(roh.id), geloescht: roh.geloescht === true, geaendertAm: zeitpunkt_(roh.geaendertAm) };
@@ -903,6 +1021,7 @@ function bereinigeFall_(roh) {
   return fall;
 }
 
+/** Bereinigt einen Verlaufseintrag (bekannte Felder, Typen geprüft). */
 function bereinigeVerlauf_(roh) {
   roh = roh || {};
   return {
@@ -915,6 +1034,7 @@ function bereinigeVerlauf_(roh) {
   };
 }
 
+/** Bereinigt die Beschreibung einer Anlage (bekannte Felder, Typen geprüft). */
 function bereinigeAnlage_(roh) {
   roh = roh || {};
   return {
@@ -928,6 +1048,7 @@ function bereinigeAnlage_(roh) {
   };
 }
 
+/** Prüft eine Kennung (UUID-artig: Hex-Ziffern und Bindestriche) – schützt vor Pfad- und Schlüssel-Tricks. */
 function kennung_(wert) {
   wert = String(wert == null ? '' : wert).toLowerCase();
   if (!/^[0-9a-f-]{8,64}$/.test(wert)) throw new Error('Ungültige Kennung');
@@ -936,31 +1057,92 @@ function kennung_(wert) {
 function text_(wert) { return String(wert == null ? '' : wert).slice(0, MAX_TEXT); }
 function datum_(wert) { return /^\d{4}-\d{2}-\d{2}$/.test(String(wert)) ? String(wert) : null; }
 function wort_(wert, standard) { return /^[A-Z_]{1,40}$/.test(String(wert)) ? String(wert) : standard; }
+/** Betrag in Cent als ganze Zahl ≥ 0, sonst null. */
 function cent_(wert) {
   if (wert == null || wert === '') return null;
   var zahl = Math.floor(Number(wert));
   return isFinite(zahl) && zahl >= 0 ? zahl : null;
 }
-/** Zeitpunkte einheitlich als ISO-Text in UTC; Unlesbares wird zu „jetzt“. */
+/** Zeitpunkte einheitlich als ISO-Text in UTC; Unlesbares wird zu „jetzt“. Zukunft (falsch gestellte Geräteuhr) wird auf „jetzt“
+ *  gekappt – sonst gewönne ein solches Gerät jeden Konflikt („spätere Änderung gewinnt“) und andere Änderungen gingen verloren. */
 function zeitpunkt_(wert) {
-  var ms = Date.parse(String(wert));
-  return new Date(isNaN(ms) ? Date.now() : ms).toISOString();
+  var ms = Date.parse(String(wert)), jetzt = Date.now();
+  return new Date(isNaN(ms) || ms > jetzt + 5 * 60000 ? jetzt : ms).toISOString();
 }
 function zeit_(iso) { var ms = Date.parse(String(iso)); return isNaN(ms) ? 0 : ms; }
 function liste_(wert) { return Array.isArray(wert) ? wert : []; }
 
+/** Gleicher Inhalt zweier Datensätze (ohne erstelltAm) – unveränderte Uploads erhöhen die Revision nicht. */
 function gleicherInhalt_(a, b) {
   return Object.keys(b).every(function (k) { return k === 'erstelltAm' || a[k] === b[k]; });
 }
 
+/** Datensätze einer Tabelle, die seit der Revision „seit“ geändert wurden, plus ausdrücklich angeforderte. */
 function auswahl_(tabelle, seit, zusaetzlich) {
   return Object.keys(tabelle)
     .filter(function (k) { return tabelle[k].rev > seit || zusaetzlich[k]; })
     .map(function (k) { return tabelle[k]; });
 }
 
+// ============================== Vorschüsse (eigene App des Chefs) ==============================
+/**
+ * Vorschüsse an Mitarbeiter: eigene Datei vorschuesse.json, nie in daten.json und nie im Abgleich der CRM-Apps.
+ * Nur der Hauptadmin (bzw. die Cloud-PIN) sieht und ändert sie. Aus dem CRM kommt nur der Mitarbeiterstamm (Name,
+ * Personalnummer, aktiv), lesend. Einträge: art VORSCHUSS (ausgezahlt) oder RUECKZAHLUNG; weg BAR, UEBERWEISUNG, LOHN (verrechnet).
+ */
+var VORSCHUSS_DATEI = 'vorschuesse.json';
+var VORSCHUSS_ARTEN = { VORSCHUSS: 1, RUECKZAHLUNG: 1 };
+var VORSCHUSS_WEGE = { BAR: 1, UEBERWEISUNG: 1, LOHN: 1 };
+/** Datei vorschuesse.json im Cloud-Ordner (gemerkt per ID, sonst gesucht bzw. neu angelegt). */
+function vorschussDatei_() {
+  var props = PropertiesService.getScriptProperties(), ordner = ordner_(), gemerkt = String(props.getProperty('VORSCHUSS_ID') || '').split('|');
+  if (gemerkt[0] === ordner.getId() && gemerkt[1]) { try { var f = DriveApp.getFileById(gemerkt[1]); if (!f.isTrashed()) return f; } catch (e) { /* neu suchen */ } }
+  var treffer = ordner.getFilesByName(VORSCHUSS_DATEI);
+  var datei = treffer.hasNext() ? treffer.next() : ordner.createFile(VORSCHUSS_DATEI, JSON.stringify({ eintraege: {} }), 'application/json');
+  props.setProperty('VORSCHUSS_ID', ordner.getId() + '|' + datei.getId());
+  return datei;
+}
+/** Liest vorschuesse.json. */
+function vorschussStand_() {
+  var v = JSON.parse(vorschussDatei_().getBlob().getDataAsString('UTF-8'));
+  v.eintraege = v.eintraege || {};
+  return v;
+}
+/** Mitarbeiterstamm aus dem CRM (nur lesen, nur was die Vorschuss-App braucht) und alle Vorschuss-Einträge. */
+function vorschussLaden() {
+  nurHauptadmin_();
+  var d = ladeDaten_(), v = vorschussStand_();
+  var mitarbeiter = Object.keys(d.mitarbeiter).map(function (k) { return d.mitarbeiter[k]; }).filter(function (m) { return !m.geloescht; })
+    .map(function (m) { return { id: m.id, name: m.name || '', personalnummer: m.personalnummer || '', aktiv: m.aktiv !== false && !(m.austritt && m.austritt < new Date().toISOString().slice(0, 10)), rolle: m.rolle || '' }; });
+  return { mitarbeiter: mitarbeiter, eintraege: Object.keys(v.eintraege).map(function (k) { return v.eintraege[k]; }) };
+}
+/** Einträge anlegen, ändern oder löschen (geloescht: true). Spätere Änderung gewinnt. Antwort wie vorschussLaden(). */
+function vorschussSpeichern(liste) {
+  nurHauptadmin_();
+  var sperre = LockService.getScriptLock(); sperre.waitLock(25000);
+  try {
+    var datei = vorschussDatei_(), v = vorschussStand_(), geaendert = false;
+    liste_(liste).slice(0, 500).forEach(function (roh) {
+      roh = roh || {};
+      var e = { id: kennung_(roh.id), mitarbeiterId: kennung_(roh.mitarbeiterId), art: VORSCHUSS_ARTEN[roh.art] ? roh.art : 'VORSCHUSS',
+        weg: VORSCHUSS_WEGE[roh.weg] ? roh.weg : 'BAR', datum: datum_(roh.datum), betragCent: cent_(roh.betragCent), notiz: text_(roh.notiz).slice(0, 1000),
+        geaendertAm: zeitpunkt_(roh.geaendertAm), geloescht: roh.geloescht === true,
+        unterschrift: /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(String(roh.unterschrift || '')) && String(roh.unterschrift).length <= 300000 ? String(roh.unterschrift) : '' };
+      if (!e.datum) throw new Error('Vorschuss: Datum fehlt');
+      if (!e.betragCent) throw new Error('Vorschuss: Betrag fehlt');
+      var alt = v.eintraege[e.id];
+      if (alt && zeit_(alt.geaendertAm) > zeit_(e.geaendertAm)) return; // dort schon neuer
+      if (!e.unterschrift && roh.unterschrift === undefined && alt && alt.unterschrift) e.unterschrift = alt.unterschrift; // ältere App kennt das Feld nicht
+      v.eintraege[e.id] = e; geaendert = true;
+    });
+    if (geaendert) { sichereTaeglich_(datei, 'sicherungen-vorschuesse', 'vorschuesse-', 'LETZTE_SICHERUNG_VORSCHUSS'); datei.setContent(JSON.stringify(v)); }
+  } finally { sperre.releaseLock(); }
+  return vorschussLaden();
+}
+
 // ============================== Ablage in Google Drive ==============================
 
+/** Cloud-Ordner „Schadensfaelle“ in Google Drive (gemerkt per ID; gelöscht → neu angelegt bzw. per Name gefunden). */
 function ordner_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('ORDNER_ID');
@@ -976,6 +1158,7 @@ function ordner_() {
   return ordner;
 }
 
+/** Unterordner im Cloud-Ordner (anlagen, sicherungen …), bei Bedarf angelegt. */
 function unterordner_(name) {
   var treffer = ordner_().getFoldersByName(name);
   return treffer.hasNext() ? treffer.next() : ordner_().createFolder(name);
@@ -1012,6 +1195,7 @@ function neueDatenDatei_(text) {
   return datei;
 }
 
+/** Liest daten.json (fehlende Tabellen ergänzt). Gibt es sie noch nicht, wird sofort ein leerer Bestand mit fester Kennung angelegt. */
 function ladeDaten_() {
   var datei = datenDatei_();
   if (datei) {
@@ -1038,6 +1222,7 @@ function ladeDaten_() {
   }
 }
 
+/** Schreibt daten.json (vorher einmal am Tag eine Sicherung) und merkt den Stand. */
 function speichereDaten_(d) {
   var text = JSON.stringify(d);
   var datei = datenDatei_();
@@ -1052,15 +1237,16 @@ function speichereDaten_(d) {
 }
 
 /** Hebt vor der ersten Änderung des Tages den bisherigen Stand auf. */
-function sichereTaeglich_(datei) {
+function sichereTaeglich_(datei, ordnerName, praefix, merker) {
   var props = PropertiesService.getScriptProperties();
   var heute = new Date().toISOString().slice(0, 10);
-  if (props.getProperty('LETZTE_SICHERUNG') === heute) return;
+  merker = merker || 'LETZTE_SICHERUNG';
+  if (props.getProperty(merker) === heute) return;
   var bisher = datei.getBlob().getDataAsString('UTF-8');
   if (JSON.parse(bisher).rev === 0) return; // ein leerer Bestand braucht keine Sicherung
-  var ziel = unterordner_(SICHERUNG_ORDNER);
-  ziel.createFile('daten-' + heute + '.json', bisher, 'application/json');
-  props.setProperty('LETZTE_SICHERUNG', heute);
+  var ziel = unterordner_(ordnerName || SICHERUNG_ORDNER); // je Datei ein eigener Ordner – das Aufräumen unten zählt alle Dateien darin
+  ziel.createFile((praefix || 'daten-') + heute + '.json', bisher, 'application/json');
+  props.setProperty(merker, heute);
 
   var namen = [];
   var dateien = ziel.getFiles();

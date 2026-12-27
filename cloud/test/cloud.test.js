@@ -67,7 +67,7 @@ test('Sperre wird mit jedem weiteren Fehlversuch doppelt so lang; ein PIN-Token 
 test('viele Benutzer: jeder in einer eigenen Eigenschaft (Google erlaubt höchstens 9 KB je Eigenschaft), alte Liste wird übernommen', () => {
   const u = eingerichtet();
   u.eigenschaften.set('BENUTZER', JSON.stringify({ alt1: { id: 'alt1', login: 'altfahrer', name: 'Alt', rolle: 'FAHRER', version: 1, salz: 's', hash: 'h' } }));
-  for (let i = 0; i < 40; i++) u.aufruf('benutzerSpeichern', PIN, { login: 'fahrer' + i, name: 'Fahrer Nummer ' + i, rolle: 'FAHRER', passwort: 'fahrer-' + i + 'xx' });
+  for (let i = 0; i < 40; i++) u.aufruf('benutzerSpeichern', PIN, { login: 'fahrer' + i, name: 'Fahrer Nummer ' + i, rolle: 'FAHRER', mitarbeiterId: '99999999-0000-4000-8000-' + String(i).padStart(12, '0'), passwort: 'fahrer-' + i + 'xx' });
   const liste = u.aufruf('benutzerListe', PIN);
   assert.equal(liste.length, 41);
   assert.ok(liste.some(b => b.login === 'altfahrer'), 'Benutzer aus der alten Liste bleibt');
@@ -303,7 +303,7 @@ test('Auftraggeber: Kontaktdaten am Fall und eigene Liste mit denselben Abgleich
   assert.deepEqual(weg.auftraggeber.map(e => [e.geloescht, e.name]), [[true, undefined]]);
   const spaeter = u.sync({ seit: weg.rev, kennung: r.kennung, auftraggeber: [{ id: AG, name: 'Wieder da?', geaendertAm: '2026-11-12T08:00:00Z' }] });
   assert.equal(spaeter.auftraggeber[0].geloescht, true, 'gelöscht bleibt gelöscht');
-  assert.equal(u.aufruf('status').api, 18);
+  assert.equal(u.aufruf('status').api, 20);
 });
 
 test('CRM: Ansprechpartner, Preise usw. gleichen sich ab und verschwinden mit ihrer Firma', () => {
@@ -553,10 +553,10 @@ test('Hauptadmin: verwaltet Admins, schaltet die Cloud-PIN ab; Notfall-Funktion 
 test('Selbst-Update: lädt Code.gs, prüft Prüfsumme, ersetzt Code, neue Version auf derselben Bereitstellung; nur Hauptadmin', () => {
   const crypto = require('node:crypto');
   const sha = x => crypto.createHash('sha256').update(x, 'utf8').digest('hex');
-  const neuerCode = '// neue Fassung\nvar API_VERSION = 19;';
-  const web = { 'cloud-update.json': JSON.stringify({ stand: 500, api: 19, version: '4.16.0', sha256: sha(neuerCode) }), 'cloud/Code.gs': neuerCode };
+  const neuerCode = '// neue Fassung\nvar API_VERSION = 21;';
+  const web = { 'cloud-update.json': JSON.stringify({ stand: 500, api: 21, version: '4.16.0', sha256: sha(neuerCode) }), 'cloud/Code.gs': neuerCode };
   const api = [], projekt = { files: [{ name: 'appsscript', type: 'JSON', source: '{}' }, { name: 'Code', type: 'SERVER_JS', source: 'alt' }] };
-  let deployment = { deploymentConfig: { versionNumber: 7 } }, statusApi = 19;
+  let deployment = { deploymentConfig: { versionNumber: 7 } }, statusApi = 21;
   const antwort = (code, text) => ({ getResponseCode: () => code, getContentText: () => text });
   const UrlFetchApp = { fetch(url, opt = {}) {
     if (url.startsWith('https://aysetransport.github.io/schaden/')) { const p = url.replace('https://aysetransport.github.io/schaden/', '').replace(/\?.*$/, ''); return web[p] != null ? antwort(200, web[p]) : antwort(404, ''); }
@@ -578,20 +578,20 @@ test('Selbst-Update: lädt Code.gs, prüft Prüfsumme, ersetzt Code, neue Versio
   u.aufruf('pinFestlegen', 'pin-1234');
   assert.equal(u.aufruf('status').selbstUpdate, true);
   const info = u.aufruf('cloudUpdateInfo', 'pin-1234');
-  assert.equal(info.verfuegbar.api, 19);
+  assert.equal(info.verfuegbar.api, 21);
   const r = u.aufruf('cloudAktualisieren', 'pin-1234');
-  assert.deepEqual(r, { neu: true, vorher: 18, api: 19, version: 8 });
+  assert.deepEqual(r, { neu: true, vorher: 20, api: 21, version: 8 });
   assert.equal(projekt.files.find(f => f.name === 'Code').source, neuerCode, 'Code ersetzt');
   assert.equal(deployment.deploymentConfig.versionNumber, 8, 'dieselbe Bereitstellung zeigt auf die neue Version');
   assert.equal(u.eigenschaften.get('CODE_STAND'), '500');
   assert.equal(u.aufruf('cloudAktualisieren', 'pin-1234').neu, false, 'kein zweites Mal');
   // Prüfsumme falsch → nichts geändert
-  web['cloud-update.json'] = JSON.stringify({ stand: 600, api: 19, sha256: 'falsch' });
+  web['cloud-update.json'] = JSON.stringify({ stand: 600, api: 21, sha256: 'falsch' });
   const anzahl = api.length;
   assert.throws(() => u.aufruf('cloudAktualisieren', 'pin-1234'), /Prüfsumme/);
   assert.equal(api.length, anzahl, 'keine Änderung am Projekt');
   // neue Version antwortet nicht → zurück auf vorherige
-  web['cloud-update.json'] = JSON.stringify({ stand: 700, api: 20, sha256: sha(neuerCode) }); statusApi = 19;
+  web['cloud-update.json'] = JSON.stringify({ stand: 700, api: 22, sha256: sha(neuerCode) }); statusApi = 21;
   assert.throws(() => u.aufruf('cloudAktualisieren', 'pin-1234'), /vorherige Version ist wieder aktiv/);
   assert.equal(deployment.deploymentConfig.versionNumber, 8, 'zurückgesetzt');
   // nur Hauptadmin
@@ -619,7 +619,7 @@ test('Sitzungen verlängern sich bei Nutzung – nur ungenutzte laufen nach 90 T
 
 test('Anmeldung: erfundene Benutzernamen legen keine eigenen Zähler an (Eigenschaften-Speicher bleibt klein)', () => {
   const u = eingerichtet();
-  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', passwort: 'fahrer-123' });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: '99999999-0000-4000-8000-0000000000aa', passwort: 'fahrer-123' });
   const vorher = u.eigenschaften.size;
   for (let i = 0; i < 50; i++) assert.throws(() => u.aufruf('einloggen', 'x'.repeat(500) + i, 'falsch'), /falsch|GESPERRT/);
   assert.ok(u.eigenschaften.size <= vorher + 1, 'höchstens ein gemeinsamer Zähler');
@@ -675,4 +675,126 @@ test('Vorschüsse: eigene Datei (nie im CRM-Abgleich), nur Hauptadmin, Mitarbeit
   // löschen
   u.aufruf('vorschussSpeichern', chef.token, [{ id: V, mitarbeiterId: MA, datum: '2026-11-03', betragCent: 50000, geloescht: true, geaendertAm: new Date(Date.now() + 1000).toISOString() }]);
   assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].geloescht, true);
+});
+
+test('Tour-Bestätigung je Mitarbeiter: erst wenn das ganze Team bestätigt hat, gilt die Tour als bestätigt', () => {
+  const u = eingerichtet(), jetzt = new Date().toISOString();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', BEN = 'a1a1a1a1-0000-4000-8000-000000000002', T = 'd1d1d1d1-0000-4000-8000-000000000002', CODE = 'Ma12Hr34Er56Co78De90';
+  u.sync({ seit: 0, touren: [{ id: T, firmaId: '', datum: '2026-12-19', kennzeichen: 'RS-AT 2', fahrerId: ALI, beifahrerIds: BEN, fahrerCode: CODE, gesendetAm: jetzt, geaendertAm: jetzt }] });
+  assert.throws(() => u.aufruf('tourBestaetigen', CODE, 'fremd-id'), /ungültig/);
+  const a = u.aufruf('tourBestaetigen', CODE, ALI);
+  let t = u.sync({ seit: 0 }).touren[0];
+  assert.deepEqual([Object.keys(JSON.parse(t.bestaetigtVon)), t.bestaetigtAm || ''], [[ALI], '']);
+  assert.equal(u.aufruf('tourBestaetigen', CODE, ALI).bestaetigtAm, a.bestaetigtAm, 'zweimal öffnen ändert nichts');
+  u.aufruf('tourBestaetigen', CODE, BEN);
+  t = u.sync({ seit: 0 }).touren[0];
+  assert.deepEqual(Object.keys(JSON.parse(t.bestaetigtVon)).sort(), [ALI, BEN].sort());
+  assert.ok(t.bestaetigtAm, 'ganzes Team bestätigt');
+});
+
+test('API 20: Fahrer bestätigt die Tour per Link, lädt eigene Unterschrift/Führerschein hoch; neue Felder bleiben erhalten; Quittung am Vorschuss', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', F = 'f1f1f1f1-0000-4000-8000-000000000001', T = 'd1d1d1d1-0000-4000-8000-000000000001', Z = 'e1e1e1e1-0000-4000-8000-000000000001';
+  const CODE = 'Fa12Hr34Er56Co78De90', heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Möbel Krause', status: 'AKTIV', fahrerHinweis: 'Rampe 3, Schuhüberzieher', geaendertAm: jetzt }],
+    mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, tagessatzCent: 12000, geaendertAm: jetzt }],
+    fahrzeuge: [{ id: Z, firmaId: '', kennzeichen: 'RS-AT 1', massenspeicherBis: '2027-01-31', geaendertAm: jetzt }],
+    touren: [{ id: T, firmaId: '', datum: heute, kennzeichen: 'RS-AT 1', auftraggeberId: F, fahrerId: ALI, uhrzeit: '07:00', fahrerCode: CODE, gesendetAm: jetzt, gesendetAn: 'Ali', gesendetHash: 'abc', geaendertAm: jetzt }],
+    faelle: [fall(V1, { gewicht: '120', geaendertAm: jetzt })] });
+  let d = u.sync({ seit: 0 });
+  assert.equal(d.auftraggeber[0].fahrerHinweis, 'Rampe 3, Schuhüberzieher');
+  assert.deepEqual([d.mitarbeiter[0].tagessatzCent, d.fahrzeuge[0].massenspeicherBis, d.faelle[0].gewicht, d.touren[0].gesendetHash], [12000, '2027-01-31', '120', 'abc']);
+  // ältere App ohne das Feld löscht den Hinweis nicht
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Möbel Krause GmbH', status: 'AKTIV', geaendertAm: new Date(Date.now() + 1000).toISOString() }] });
+  assert.equal(u.sync({ seit: 0 }).auftraggeber[0].fahrerHinweis, 'Rampe 3, Schuhüberzieher');
+  // Bestätigung ohne Anmeldung, nur einmal; falscher Code scheitert
+  assert.throws(() => u.aufruf('tourBestaetigen', 'kurz'), /ungültig/);
+  assert.throws(() => u.aufruf('tourBestaetigen', 'Xa12Hr34Er56Co78De90'), /ungültig oder abgelaufen/);
+  const b1 = u.aufruf('tourBestaetigen', CODE), b2 = u.aufruf('tourBestaetigen', CODE);
+  assert.deepEqual([b1.kennzeichen, b1.uhrzeit, b2.bestaetigtAm], ['RS-AT 1', '07:00', b1.bestaetigtAm]);
+  assert.ok(!JSON.stringify(b1).includes('Ali'), 'kein Name im Ergebnis');
+  assert.equal(u.sync({ seit: 0 }).touren[0].bestaetigtAm, b1.bestaetigtAm);
+  // Fahrer: eigene Unterschrift ja, fremde Kennung oder andere Dokumente nein
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const tok = u.aufruf('einloggen', 'ali', 'fahrer-123').token;
+  const anl = (id, fallId, anzeigename) => ({ id, fallId, anzeigename, mimeType: 'image/png', groesseBytes: 3, hinzugefuegtAm: jetzt });
+  u.aufruf('sync', tok, { seit: 0, anlagen: [anl('c1c1c1c1-0000-4000-8000-000000000001', ALI, 'Unterschrift – Unterweisung.png'), anl('c1c1c1c1-0000-4000-8000-000000000002', ALI, 'Arbeitsvertrag.png'),
+    anl('c1c1c1c1-0000-4000-8000-000000000003', 'b2b2b2b2-0000-4000-8000-000000000002', 'Unterschrift – fremd.png'), anl('c1c1c1c1-0000-4000-8000-000000000004', ALI, 'Führerschein – vorne.jpg')] });
+  assert.deepEqual(u.sync({ seit: 0 }).anlagen.map(a => a.anzeigename).sort(), ['Führerschein – vorne.jpg', 'Unterschrift – Unterweisung.png']);
+  u.aufruf('anlageHochladen', tok, 'c1c1c1c1-0000-4000-8000-000000000001', Buffer.from('png').toString('base64'));
+  // Vorschuss-Quittung: Unterschrift bleibt, auch wenn eine ältere App den Eintrag ohne das Feld speichert
+  const V = 'dddddddd-0000-4000-8000-000000000009', sig = 'data:image/png;base64,iVBORw0KGgo=';
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 5000, unterschrift: sig, geaendertAm: jetzt }]);
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, geaendertAm: new Date(Date.now() + 2000).toISOString() }]);
+  assert.deepEqual([u.aufruf('vorschussLaden', PIN).eintraege[0].betragCent, u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift], [6000, sig]);
+  u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, unterschrift: 'javascript:alert(1)', geaendertAm: new Date(Date.now() + 4000).toISOString() }]);
+  assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift, '');
+});
+
+test('Firma löschen: Rechnungen und Lagerposten bleiben erhalten – auch eine neue Rechnung von einem Gerät, das die Löschung noch nicht kannte', () => {
+  const u = eingerichtet();
+  const F = 'eeeeeeee-0000-4000-8000-000000000001', R1 = 'eeeeeeee-0000-4000-8000-000000000002', R2 = 'eeeeeeee-0000-4000-8000-000000000003', K = 'eeeeeeee-0000-4000-8000-000000000004';
+  const t = '2026-11-10T08:00:00Z', pos = JSON.stringify([{ bez: 'Montage', menge: 1, einzelCent: 10000 }]);
+  u.sync({ seit: 0, auftraggeber: [{ id: F, name: 'Alt GmbH', status: 'AKTIV', geaendertAm: t }],
+    belege: [{ id: R1, firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0001', status: 'OFFEN', positionen: pos, geaendertAm: t }],
+    ansprechpartner: [{ id: K, firmaId: F, name: 'Jana', geaendertAm: t }] });
+  u.sync({ seit: 0, auftraggeber: [{ id: F, geloescht: true, geaendertAm: '2026-11-11T08:00:00Z' }] });
+  const nachher = u.sync({ seit: 0, belege: [{ id: R2, firmaId: F, art: 'RECHNUNG', nummer: 'R2026-0002', status: 'OFFEN', positionen: pos, geaendertAm: '2026-11-12T08:00:00Z' }] });
+  const belege = Object.fromEntries(nachher.belege.map(b => [b.id, b]));
+  assert.equal(belege[R1].positionen, pos); assert.ok(!belege[R1].geloescht);
+  assert.equal(belege[R2].positionen, pos); assert.ok(!belege[R2].geloescht);
+  assert.ok(nachher.ansprechpartner.find(k => k.id === K).geloescht, 'Ansprechpartner gehen mit der Firma');
+});
+
+test('Fahrer: bestätigte Zeiten bleiben unverändert, eigene Zeiten kann er nicht selbst bestätigen; ohne verknüpften Mitarbeiter sieht er nichts Fremdes', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000009', Z1 = 'a1a1a1a1-0000-4000-8000-000000000010', Z2 = 'a1a1a1a1-0000-4000-8000-000000000011';
+  const jetzt = new Date().toISOString(), spaeter = new Date(Date.now() + 60000).toISOString(), heute = jetzt.slice(0, 10);
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: jetzt }],
+    zeiten: [{ id: Z1, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '07:00', ende: '15:00', bestaetigt: true, geaendertAm: jetzt }],
+    faelle: [fall(A, { kundeName: 'Geheim Kunde', fahrerId: '' })] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const ali = u.aufruf('einloggen', 'ali', 'fahrer-123');
+  const r = u.aufruf('sync', ali.token, { seit: 0, zeiten: [{ id: Z1, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '07:00', ende: '22:00', bestaetigt: true, geaendertAm: spaeter },
+    { id: Z2, firmaId: '', mitarbeiterId: ALI, datum: heute, beginn: '16:00', ende: '17:00', bestaetigt: true, geaendertAm: spaeter }] });
+  const z = Object.fromEntries(u.sync({ seit: 0 }).zeiten.map(x => [x.id, x]));
+  assert.equal(z[Z1].ende, '15:00'); assert.equal(z[Z1].bestaetigt, true);
+  assert.equal(z[Z2].bestaetigt, false);
+  assert.equal(r.faelle.length, 0, 'Fall ohne Fahrer gehört nicht Ali');
+
+  // Fahrer-Login ohne Mitarbeiter: lässt sich nicht anlegen; ein schon vorhandener sieht keine Fälle ohne Fahrer
+  assert.throws(() => u.aufruf('benutzerSpeichern', PIN, { login: 'lose', name: 'Lose', rolle: 'FAHRER', passwort: 'fahrer-456' }), /verknüpften Mitarbeiter/);
+  u.aufruf('benutzerSpeichern', PIN, { login: 'lose', name: 'Lose', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-456' });
+  const roh = JSON.parse(u.eigenschaften.get([...u.eigenschaften.keys()].find(k => k.startsWith('BENUTZER_') && u.eigenschaften.get(k).includes('"lose"'))));
+  roh.mitarbeiterId = ''; u.eigenschaften.set([...u.eigenschaften.keys()].find(k => k.startsWith('BENUTZER_') && u.eigenschaften.get(k).includes('"lose"')), JSON.stringify(roh));
+  const lose = u.aufruf('einloggen', 'lose', 'fahrer-456');
+  assert.equal(u.aufruf('sync', lose.token, { seit: 0 }).faelle.length, 0);
+});
+
+test('jede Antwort der Cloud trägt ihre Uhrzeit (Geräte gleichen damit ihre Uhr aus)', () => {
+  const u = eingerichtet(), vorher = Date.now();
+  const a = u.post(JSON.stringify({ fn: 'status', args: [] })), f = u.post(JSON.stringify({ fn: 'gibtsnicht', args: [] }));
+  assert.ok(a.zeit >= vorher && a.zeit <= Date.now()); assert.ok(f.error && f.zeit >= vorher);
+});
+
+test('Fahrer: Abfahrtskontrolle und Mangel-Fotos am Fahrzeug der eigenen Tour kommen im Büro an, fremde Fahrzeuge nicht', () => {
+  const u = eingerichtet();
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000011', Z1 = 'c1c1c1c1-0000-4000-8000-000000000001', Z2 = 'c2c2c2c2-0000-4000-8000-000000000002';
+  const heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: jetzt }],
+    fahrzeuge: [{ id: Z1, firmaId: '', kennzeichen: 'RS-AT 100', geaendertAm: jetzt }, { id: Z2, firmaId: '', kennzeichen: 'RS-AT 200', geaendertAm: jetzt }],
+    touren: [{ id: 'd1d1d1d1-0000-4000-8000-000000000011', firmaId: '', datum: heute, kennzeichen: 'rs at100', fahrerId: ALI, geaendertAm: jetzt }] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const ali = u.aufruf('einloggen', 'ali', 'fahrer-123');
+  const foto = (id, fallId, name) => ({ id, fallId, anzeigename: name, mimeType: 'image/jpeg', groesseBytes: 1, hinzugefuegtAm: jetzt });
+  const r = u.aufruf('sync', ali.token, { seit: 0,
+    fahrzeugeintraege: [{ id: 'e7e7e7e7-0000-4000-8000-000000000001', fahrzeugId: Z1, art: 'KONTROLLE', datum: heute, text: 'Mängel: Licht', geaendertAm: jetzt }],
+    anlagen: [foto('e8e8e8e8-0000-4000-8000-000000000001', Z1, 'Foto Mangel – licht.jpg'), foto('e8e8e8e8-0000-4000-8000-000000000002', Z2, 'Foto Mangel – fremd.jpg'),
+      foto('e8e8e8e8-0000-4000-8000-000000000003', Z1, 'Fahrzeugschein.jpg')] });
+  // Das Handy behält seine Kontrolle und sein Foto, sieht aber keine anderen Fahrzeug-Dokumente
+  assert.deepEqual(r.fahrzeugeintraege.map(x => x.art), ['KONTROLLE']);
+  assert.deepEqual(r.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
+  const buero = u.sync({ seit: 0 });
+  assert.deepEqual(buero.fahrzeugeintraege.map(x => [x.fahrzeugId, x.art]), [[Z1, 'KONTROLLE']]);
+  assert.deepEqual(buero.anlagen.map(a => a.anzeigename), ['Foto Mangel – licht.jpg']);
 });
