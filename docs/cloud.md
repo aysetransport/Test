@@ -46,6 +46,8 @@ Adresse steht in `web/index.html` als `window.API_URL`, abweichend eingetragen u
 2. Das Skript sperrt (LockService, bis 25 s), lädt `daten.json` und übernimmt jeden Datensatz:
    - nur bekannte Felder, Typen geprüft (`bereinige…`, `CRM_TABELLEN`);
    - **spätere Änderung gewinnt** (`geaendertAm`); Zukunftszeiten werden auf „jetzt + 5 min“ gekappt;
+   - Meldungen der Fahrer (Status, km, Empfänger, Notiz) an Touren und Stopps bleiben, wenn ein Gerät mit älterer Revision
+     speichert (`fahrerRev`); nur eine Absage (STORNIERT) gilt immer. Notizen beider Seiten werden zusammengeführt;
    - **gelöscht bleibt gelöscht**; schickt ein Gerät Altes, bekommt es den Löschvermerk zurück;
    - jede echte Änderung erhöht `rev` und bekommt diese Revision.
 3. Gab es Änderungen, wird `daten.json` geschrieben (vorher einmal täglich gesichert).

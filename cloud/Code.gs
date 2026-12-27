@@ -241,6 +241,8 @@ function pinAnmeldung(an) {
   props.setProperty('PIN_AUS', '1');
   return { pinAus: true };
 }
+/** Lohnangaben am Mitarbeiter: sieht und ändert die Disposition nie. */
+var LOHNFELDER = ['stundenlohnCent', 'einsatzKostenCent', 'tagessatzCent'];
 function nurAdmin_() { if (ZUGANG_.rolle !== 'ADMIN') throw new Error('Nur für Admins'); }
 
 /** Anmeldung mit Benutzername und Passwort. */
@@ -356,6 +358,14 @@ function fahrerSicht_(d, ich) {
 /** Eigene Nachweise des Fahrers (an seiner Mitarbeiter-Kennung): Unterschrift unter Belehrung/Unterweisung, Foto des Führerscheins. */
 function eigeneAnlage_(a, ich) { return !!ich && String(a.fallId).toLowerCase() === String(ich).toLowerCase() && /^(Unterschrift|Führerschein) – /.test(String(a.anzeigename || '')); }
 var FAHRER_TOURFELDER = ['status', 'beginn', 'ende', 'kmStart', 'kmEnde', 'empfaenger', 'abgeliefertAm', 'notiz'];
+var FAHRER_STOPPFELDER = ['status', 'erledigtAm', 'empfaenger', 'notiz'];
+/** Hatte das Gerät beim Ändern noch einen Stand vor dieser Revision? (Die Apps schicken die Revision ihres Stands mit.) */
+function veraltet_(roh, rev) { return (Number(roh.rev) || 0) < (rev || 0); }
+/** Zwei Fassungen einer Notiz: erst „a“, dann die Zeilen, die nur in „b“ stehen. shortcut: eine ersetzte Zeile bleibt neben der neuen stehen, dafür geht kein Text verloren. */
+function notizenZusammen_(a, b) {
+  var zeilen = a ? String(a).split('\n') : [];
+  return zeilen.concat(String(b || '').split('\n').filter(function (z) { return z && zeilen.indexOf(z) < 0; })).join('\n');
+}
 /** Prüft, was ein Fahrer hochladen darf, und baut Änderungen an fremden Datensätzen auf die erlaubten Felder zurück. */
 function fahrerEingang_(d, anfrage, ich) {
   ich = ich || NIEMAND;
@@ -370,7 +380,8 @@ function fahrerEingang_(d, anfrage, ich) {
   r.anlagen = liste_(anfrage.anlagen).filter(function (a) { var s = a && !a.geloescht && sichtbar[String(a.fallId).toLowerCase()]; if (s) return s !== 'fahrzeuge' || MANGELFOTO.test(a.anzeigename || ''); return a && !a.geloescht && neu('anlagen', a) && eigeneAnlage_(a, ich); });
   r.touren = liste_(anfrage.touren).filter(function (t) { return t && !t.geloescht && sichtbar[String(t.id).toLowerCase()] === 'touren'; }).map(function (t) {
     var alt = d.touren[String(t.id).toLowerCase()], m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; });
-    FAHRER_TOURFELDER.forEach(function (f) { if (f in t) m[f] = t[f]; }); m.geaendertAm = jetzt; return m; });
+    FAHRER_TOURFELDER.forEach(function (f) { if (f in t) m[f] = t[f]; });
+    if (veraltet_(t, alt.rev)) m.notiz = notizenZusammen_(alt.notiz, m.notiz); m.geaendertAm = jetzt; return m; });
   // Eigene Zeiten: bestätigte nicht mehr ändern, und bestätigen darf nur die Dispo
   r.zeiten = liste_(anfrage.zeiten).filter(function (z) { var alt = z && d.zeiten[String(z.id).toLowerCase()];
     return z && z.mitarbeiterId === ich && (!alt || (alt.mitarbeiterId === ich && alt.quelle !== 'TACHO' && !alt.bestaetigt)) && z.quelle !== 'TACHO'; })
@@ -382,7 +393,8 @@ function fahrerEingang_(d, anfrage, ich) {
   // Stopps eigener Touren: nur Status, Zeitpunkt, Empfänger und Notiz – keine neuen Stopps
   r.stopps = liste_(anfrage.stopps).map(function (x) {
     var alt = x && !x.geloescht && d.stopps[String(x.id).toLowerCase()]; if (!alt || alt.geloescht || !sichtbar[String(alt.tourId).toLowerCase()]) return null;
-    var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); ['status', 'erledigtAm', 'empfaenger', 'notiz'].forEach(function (f) { if (f in x) m[f] = x[f]; }); m.geaendertAm = jetzt; return m; })
+    var m = {}; Object.keys(alt).forEach(function (k) { m[k] = alt[k]; }); FAHRER_STOPPFELDER.forEach(function (f) { if (f in x) m[f] = x[f]; });
+    if (veraltet_(x, alt.rev)) m.notiz = notizenZusammen_(alt.notiz, m.notiz); m.geaendertAm = jetzt; return m; })
     .filter(function (x) { return x; });
   r.fahrzeugeintraege = liste_(anfrage.fahrzeugeintraege).filter(function (x) { return x && !x.geloescht && neu('fahrzeugeintraege', x) && ['TANKEN', 'KM', 'SCHADEN', 'KONTROLLE'].indexOf(x.art) >= 0; });
   return r;
@@ -677,12 +689,12 @@ function sync(anfrage) {
       anfrage = { seit: anfrage.seit, kennung: anfrage.kennung };
       Object.keys(erlaubt).forEach(function (t) { anfrage[t] = erlaubt[t]; });
     } else if (rolle === 'DISPO') {
-      // keine Lohndaten: Personalakte ohne Lohnabrechnungen (keine Beträge), Stundenlohn bleibt wie gespeichert
+      // keine Lohndaten: Personalakte ohne Lohnabrechnungen (keine Beträge), Lohnfelder bleiben wie gespeichert
       anfrage.personaleintraege = liste_(anfrage.personaleintraege).filter(function (x) {
         var alt = x && d.personaleintraege[String(x.id).toLowerCase()];
         return x && x.art !== 'LOHN' && !(alt && alt.art === 'LOHN');
       }).map(function (x) { var k = {}; Object.keys(x).forEach(function (f) { if (['bruttoCent', 'nettoCent', 'kostenCent', 'stunden'].indexOf(f) < 0) k[f] = x[f]; }); return k; });
-      anfrage.mitarbeiter = liste_(anfrage.mitarbeiter).map(function (m) { var alt = m && d.mitarbeiter[String(m.id).toLowerCase()]; if (m) { m.stundenlohnCent = alt ? alt.stundenlohnCent : null; m.einsatzKostenCent = alt ? alt.einsatzKostenCent : null; } return m; });
+      anfrage.mitarbeiter = liste_(anfrage.mitarbeiter).map(function (m) { var alt = m && d.mitarbeiter[String(m.id).toLowerCase()]; if (m) LOHNFELDER.forEach(function (f) { m[f] = alt ? alt[f] : null; }); return m; });
     }
     // Kennt das Gerät einen anderen Datenbestand (z. B. nach neu angelegtem Ordner), bekommt es alles.
     var seit = anfrage.kennung === d.kennung ? Math.max(0, Number(anfrage.seit) || 0) : 0;
@@ -723,7 +735,7 @@ function sync(anfrage) {
       // vollständige Personalakte ohne Lohnabrechnungen (die App gleicht sie für die Disposition komplett ab)
       antwort.personaleintraege = Object.keys(d.personaleintraege).map(function (k) { return d.personaleintraege[k]; }).filter(function (x) { return !x.geloescht && x.art !== 'LOHN'; });
       antwort.anlagen = antwort.anlagen.filter(function (a) { return !lohnAnlage_(d, a); });
-      antwort.mitarbeiter = antwort.mitarbeiter.map(function (m) { var k = {}; Object.keys(m).forEach(function (f) { if (f !== 'stundenlohnCent' && f !== 'einsatzKostenCent') k[f] = m[f]; }); return k; });
+      antwort.mitarbeiter = antwort.mitarbeiter.map(function (m) { var k = {}; Object.keys(m).forEach(function (f) { if (LOHNFELDER.indexOf(f) < 0) k[f] = m[f]; }); return k; });
       antwort.ansicht = 'DISPO';
     }
     antwort.rolle = rolle;
@@ -834,8 +846,19 @@ function uebernehmeCrm_(d, tabelle, roh, zurueck) {
   }
   // Bewertungen kommen nur vom Kunden (Statuslink) – ein Gerät mit älterem Stand löscht sie nicht.
   if ((tabelle === 'touren' || tabelle === 'stopps') && alt && alt.bewertung && !neu.bewertung) { neu.bewertung = alt.bewertung; neu.bewertungText = alt.bewertungText; neu.bewertetAm = alt.bewertetAm; }
+  // Die Bestätigung des Fahrers gilt, solange die gesendete Tournachricht dieselbe ist (Apps leeren sie nur mit einer neuen).
+  if (tabelle === 'touren' && alt && neu.gesendetHash === (alt.gesendetHash || '')) { neu.bestaetigtAm = alt.bestaetigtAm || ''; neu.bestaetigtVon = alt.bestaetigtVon || ''; }
+  // Meldungen des Fahrers (Status, km, Empfänger …) überschreibt kein Gerät, das sie beim Ändern noch nicht kannte. Absagen geht immer.
+  if ((tabelle === 'touren' || tabelle === 'stopps') && alt && alt.fahrerRev && ZUGANG_.rolle !== 'FAHRER') {
+    neu.fahrerRev = alt.fahrerRev;
+    if (veraltet_(roh, alt.fahrerRev)) (tabelle === 'touren' ? FAHRER_TOURFELDER : FAHRER_STOPPFELDER).forEach(function (f) {
+      if (f === 'notiz') neu.notiz = notizenZusammen_(neu.notiz, alt.notiz);
+      else if (f !== 'status' || neu.status !== 'STORNIERT') neu[f] = alt[f];
+    });
+  }
   if (tabelle === 'belege') neu.nummer = eindeutigeBelegnummer_(d, neu, alt);
   neu.rev = ++d.rev;
+  if ((tabelle === 'touren' || tabelle === 'stopps') && ZUGANG_.rolle === 'FAHRER') neu.fahrerRev = neu.rev;
   d[tabelle][neu.id] = neu;
 }
 

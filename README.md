@@ -96,3 +96,4 @@ direkt verteilt.)
 - E-Mail: Konten mit Pflicht-Anmeldung über OAuth (z. B. Microsoft 365) werden nicht unterstützt; manche
   Anbieter verlangen ein App-Passwort.
 - Abgleich: Ändern zwei Geräte denselben Datensatz fast gleichzeitig, gilt die spätere Änderung des ganzen Datensatzes.
+  Ausnahme: Meldungen der Fahrer an Touren und Stopps überschreibt kein Gerät, das sie noch nicht kannte.
