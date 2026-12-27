@@ -1,0 +1,39 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import AyseCRM
+@testable import AyseKern
+
+/// Öffnet jeden Bereich mit Daten in einem unsichtbaren Fenster. Mit BILDER=<Ordner> entstehen Bildschirmfotos, mit AYSE_PROBE=<Ordner> aus einem eigenen Stand.
+@MainActor final class AnsichtTests: XCTestCase {
+  func testAlleBereicheLassenSichZeigen() async throws {
+    _ = NSApplication.shared; let u = ProcessInfo.processInfo.environment
+    var o = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    if let p = u["AYSE_PROBE"] { o = URL(fileURLWithPath: p) } else {
+      var j = try JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "betrieb", withExtension: "json")))) as! [String: Any]
+      j["rolle"] = "ADMIN"; j["einstellungen"] = ["apiUrl": "http://127.0.0.1:9/exec"]; try FileManager.default.createDirectory(at: o, withIntermediateDirectories: true); try JSONSerialization.data(withJSONObject: j).write(to: o.appendingPathComponent("stand.json"))
+    }
+    let s = Stand(ordner: o, token: "T:probe") { _ in }, a = Ansicht(), p = Postfach(s) { _ in "" }; a.tag = u["AYSE_PROBE"] == nil ? "2025-03-05" : heute()
+    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua)
+    w.contentView = NSHostingView(rootView: Hauptfenster().environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))); w.setContentSize(NSSize(width: 1280, height: 820))
+    let nur = u["NUR"]?.split(separator: ",").map(String.init)
+    for (b, t) in [(Bereich.uebersicht, ""), (.kalender, ""), (.aufgaben, "aufgabenIntern"), (.postfach, ""), (.touren, "touren"), (.faelle, "faelle"), (.firmen, "auftraggeber"), (.personal, "mitarbeiter"), (.zeiten, "mitarbeiter"), (.fuhrpark, "fahrzeuge"), (.lager, "lager"), (.belege(.offen), "belege"), (.eingang, "eingang"), (.abrechnung, ""), (.tanken, ""), (.statistik, "")] where nur?.contains(b.titel) ?? true {
+      a.bereich = b; try await Task.sleep(for: .milliseconds(150)); let erster = s.alle(t).filter { t != "touren" || $0.text("datum") == a.tag }.map(\.id).sorted().first
+      if case .belege = b { a.auswahl = erster } else { a.satz = erster }
+      try await Task.sleep(for: .milliseconds(u["BILDER"] == nil ? 100 : 300)); let v = w.contentView!; v.layoutSubtreeIfNeeded(); XCTAssertEqual(a.bereich, b)
+      let r = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r)
+      if let z = u["BILDER"] { try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: z).appendingPathComponent(b.titel + ".png")) }
+    }
+    w.close()
+    guard nur == nil || nur!.contains("Dialoge") else { return }
+    let f = s.alle("auftraggeber")[0], fall = s.alle("faelle")[0]; var mail = MailEntwurf(); mail.an = "a@example.de"; mail.text = "Guten Tag"
+    let boegen: [(String, AnyView)] = [("Fall", AnyView(FallBogen(f: fall))), ("Aufgabe", AnyView(AufgabeBogen(a: s.neueAufgabe(bezug: ("firma", f.id))))), ("Lager", AnyView(LagerBogen(x: s.neuesLager()))), ("Eingang", AnyView(EingangBogen(Datensatz(["id": .text("e1"), "datum": .text(heute())]), betraege: (10000, 1900)))),
+      ("Extern", AnyView(ExterneRechnung())), ("AusTouren", AnyView(AusTouren(firma: "f0000001", von: plusTage(a.tag, -20), bis: plusTage(a.tag, 20)))), ("Mail", AnyView(MailBogen(e: mail, konto: "SCHADEN"))), ("Schreiben", AnyView(SchreibenBogen(s: Schreiben(an: "a@example.de", betreff: "Betreff", text: "Text"), anschrift: ["Firma", "Weg 1"]))),
+      ("Firma", AnyView(SatzBogen("Firma", firmaFelder, f) { _ in })), ("Einstellungen", AnyView(EinstellungenAnsicht()))]
+    for (n, b) in boegen {
+      let h = NSHostingView(rootView: b.environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))), g = h.fittingSize, x = NSWindow(contentRect: NSRect(origin: .zero, size: g), styleMask: [.titled], backing: .buffered, defer: false)
+      x.isReleasedWhenClosed = false; x.appearance = NSAppearance(named: .aqua); x.contentView = h; try await Task.sleep(for: .milliseconds(100)); XCTAssertGreaterThan(g.width, 300, n); XCTAssertLessThan(g.height, 800, "\(n) passt nicht auf kleine Bildschirme")
+      let r = try XCTUnwrap(h.bitmapImageRepForCachingDisplay(in: h.bounds)); h.cacheDisplay(in: h.bounds, to: r); if let z = u["BILDER"] { try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: z).appendingPathComponent("Dialog-\(n).png")) }; x.close()
+    }
+  }
+}

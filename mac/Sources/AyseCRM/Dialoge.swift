@@ -5,6 +5,7 @@ import SwiftUI
 struct Bogen<Inhalt: View>: View {
   let titel: String, knopf: String
   var gesperrt = false
+  var breite = 460.0
   let ok: () -> Void
   @ViewBuilder let inhalt: Inhalt
   @Environment(\.dismiss) private var zu
@@ -13,7 +14,7 @@ struct Bogen<Inhalt: View>: View {
       Text(titel).font(.headline).padding([.horizontal, .top], 20)
       Form { inhalt }.formStyle(.grouped)
       HStack { Spacer(); Button("Abbrechen", role: .cancel) { zu() }.keyboardShortcut(.cancelAction); Button(knopf, action: ok).keyboardShortcut(.defaultAction).disabled(gesperrt) }.padding([.horizontal, .bottom], 20)
-    }.frame(width: 460)
+    }.frame(width: breite)
   }
 }
 
@@ -161,7 +162,10 @@ struct Berichtigen: View {
 
 struct EinstellungenAnsicht: View {
   @Environment(Stand.self) private var stand
+  @Environment(Postfach.self) private var postfach
   @State private var warnen = false
+  /// Mail-Passwörter und Mails gehören zur Anmeldung und gehen mit ihr.
+  private func vergissMails() { for k in postfach.konten { Schluesselbund.merke("", "postfach-" + k.art) }; postfach.vergiss() }
   var body: some View {
     TabView {
       Form {
@@ -174,17 +178,26 @@ struct EinstellungenAnsicht: View {
           ("finanzAb", "Umsatz zählt ab (JJJJ-MM-TT)", "alles"), ("fuss", "Zusatz in der Fußzeile", "")])
       }.formStyle(.grouped).tabItem { Label("Rechnungen", systemImage: "doc.text") }
       Form {
+        Section("Planung und Zeiten") {
+          Picker("Bundesland (Feiertage)", selection: Binding(get: { stand.einstellung("bundesland", "NW") }, set: { stand.einstellungen["bundesland"] = $0 })) { ForEach(bundeslaender) { Text($0.l).tag($0.k) } }
+          Picker("Arbeitswoche", selection: Binding(get: { stand.sechsTageWoche ? "6" : "5" }, set: { stand.einstellungen["arbeitstageWoche"] = $0 })) { Text("5 Tage").tag("5"); Text("6 Tage").tag("6") }
+          felder([("tagesbeginn", "Üblicher Beginn", "07:00"), ("tagesdauer", "Übliche Arbeitszeit in Stunden", "8,5"), ("mindestlohn", "Mindestlohn (€)", "gesetzlich")])
+        }
+        Section("Kostenannahmen für die Statistik") { felder([("kostenPersonalTag", "Person je Tag (€)", "200"), ("kostenFahrzeugTag", "Fahrzeug je Tag (€)", "90"), ("kostenZuschlag", "Arbeitgeberanteil (%)", "30"), ("kostenGemein", "Gemeinkosten vom Umsatz (%)", "0"), ("kostenSelbstbeteiligung", "Selbstbeteiligung je Schaden (€)", "keine")]) }
+        Section("Lager") { felder([("lagerKapazitaet", "Kapazität in m³", "")]) }
+      }.formStyle(.grouped).tabItem { Label("Betrieb", systemImage: "truck.box") }
+      Form {
         if stand.token.isEmpty { Text("Nicht angemeldet"); felder([("apiUrl", "Cloud-Adresse", "Standard")]) }
         else {
           LabeledContent("Angemeldet als", value: "\(stand.name) (\(stand.rolle == "DISPO" ? "Disposition" : "Admin"))")
-          Button("Abmelden") { Task { warnen = !(await stand.abmelden()) } }
+          Button("Abmelden") { Task { if await stand.abmelden() { vergissMails() } else { warnen = true } } }
           Text("Beim Abmelden werden die Firmendaten von diesem Mac entfernt. In der Cloud bleibt alles erhalten.").font(.callout).foregroundStyle(.secondary)
         }
       }.formStyle(.grouped).tabItem { Label("Cloud", systemImage: "icloud") }
     }
     .frame(width: 520, height: 520)
     .alert("Es gibt Änderungen, die noch nicht in der Cloud sind", isPresented: $warnen) {
-      Button("Trotzdem abmelden", role: .destructive) { Task { _ = await stand.abmelden(trotzdem: true) } }
+      Button("Trotzdem abmelden", role: .destructive) { Task { if await stand.abmelden(trotzdem: true) { vergissMails() } } }
       Button("Abbrechen", role: .cancel) {}
     } message: { Text("Beim Abmelden gehen sie verloren.") }
   }

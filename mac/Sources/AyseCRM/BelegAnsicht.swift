@@ -98,7 +98,7 @@ struct BelegAnsicht: View {
   }
   @ViewBuilder private func mehr(_ b: Datensatz) -> some View {
     let rechnung = b.art == "RECHNUNG", verbucht = !["ENTWURF", "STORNIERT"].contains(b.status)
-    if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
+    if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (ZUGFeRD-PDF) sichern …") { sichereZugferd(b) }; Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
     if stand.istUeberfaellig(b), !b.wahr("extern") { Button("\(mahnstufen[min(b.cent("mahnstufe"), 3)]) per E-Mail …") { Task { await sendeMail(b, mahnung: true) } } }
     if rechnung, verbucht { Button("Gutschrift schreiben …") { ansicht.blatt = .gutschrift(id) } }
     if b.art == "GUTSCHRIFT", b.status == "OFFEN" { Button("Als ausgezahlt / verrechnet markieren") { stand.ausgezahlt(b) } }
@@ -117,15 +117,23 @@ struct BelegAnsicht: View {
     guard let ziel = frageZiel(stand.dateiname(b) + ".pdf", .pdf) else { return }
     Task { do { try await Drucker.pdf(stand.belegHtml(b), nach: ziel) } catch { ansicht.meldung = error.localizedDescription } }
   }
+  /// PDF mit eingebetteter E-Rechnung: lesbar für Menschen und Buchhaltungsprogramme.
+  private func sichereZugferd(_ b: Datensatz) {
+    let fehlt = stand.eRechnungLuecken(b)
+    guard fehlt.isEmpty else { ansicht.meldung = "Für eine gültige E-Rechnung fehlt noch:\n" + fehlt.map { "• " + $0 }.joined(separator: "\n"); return }
+    guard let ziel = frageZiel(stand.dateiname(b) + "_ZUGFeRD.pdf", .pdf) else { return }
+    Task {
+      do {
+        let roh = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf"); defer { try? FileManager.default.removeItem(at: roh) }
+        try await Drucker.pdf(stand.belegHtml(b), nach: roh); try stand.zugferdPdf(Data(contentsOf: roh), b).write(to: ziel, options: .atomic)
+      } catch { ansicht.meldung = error.localizedDescription }
+    }
+  }
   private func sichereXml(_ b: Datensatz) {
     let fehlt = stand.eRechnungLuecken(b)
     guard fehlt.isEmpty else { ansicht.meldung = "Für eine gültige E-Rechnung fehlt noch:\n" + fehlt.map { "• " + $0 }.joined(separator: "\n"); return }
     guard let ziel = frageZiel(stand.dateiname(b) + "_XRechnung.xml", .xml) else { return }
     do { try Data(stand.eRechnungXml(b).utf8).write(to: ziel) } catch { ansicht.meldung = error.localizedDescription }
-  }
-  private func frageZiel(_ name: String, _ typ: UTType) -> URL? {
-    let p = NSSavePanel(); p.nameFieldStringValue = name; p.allowedContentTypes = [typ]
-    return p.runModal() == .OK ? p.url : nil
   }
   /// Öffnet die fertige E-Mail mit PDF (und E-Rechnung) im Mailprogramm des Macs.
   private func sendeMail(_ b: Datensatz, mahnung: Bool) async {

@@ -8,6 +8,6 @@ let package = Package(
   targets: [
     .target(name: "AyseKern"),
     .executableTarget(name: "AyseCRM", dependencies: ["AyseKern"]),
-    .testTarget(name: "AyseTests", dependencies: ["AyseKern", "AyseCRM"], resources: [.copy("paritaet.json")]),
+    .testTarget(name: "AyseTests", dependencies: ["AyseKern", "AyseCRM"], resources: [.copy("paritaet.json"), .copy("betrieb.json")]),
   ]
 )

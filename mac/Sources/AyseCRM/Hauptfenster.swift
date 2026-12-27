@@ -15,27 +15,20 @@ struct Marke: View {
 struct Hauptfenster: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
+  @Environment(Postfach.self) private var postfach
 
   var body: some View {
     @Bindable var ansicht = ansicht
     NavigationSplitView {
-      List(selection: $ansicht.filter) {
-        Section("Finanzen") {
-          ForEach(BelegFilter.allCases) { f in
-            Label(f.rawValue, systemImage: symbol(f)).badge([.offen, .ueberfaellig, .entwuerfe].contains(f) ? stand.belege(f).count : 0).tag(f)
-          }
-        }
+      List(selection: $ansicht.bereich) {
+        Section("Alltag") { ForEach([Bereich.uebersicht, .kalender, .aufgaben, .postfach], id: \.self, content: punkt) }
+        Section("Betrieb") { ForEach([Bereich.touren, .faelle, .firmen, .personal, .zeiten, .fuhrpark, .lager], id: \.self, content: punkt) }
+        Section("Finanzen") { ForEach(BelegFilter.allCases) { punkt(.belege($0)) }; ForEach([Bereich.eingang, .abrechnung, .tanken, .statistik], id: \.self, content: punkt) }
       }
-      .navigationSplitViewColumnWidth(min: 170, ideal: 200)
-      .safeAreaInset(edge: .bottom) { AbgleichZeile().padding(10) }
-    } content: {
-      BelegListe().navigationSplitViewColumnWidth(min: 290, ideal: 350)
-    } detail: {
-      if let b = ansicht.auswahl.flatMap(stand.beleg) { BelegAnsicht(id: b.id).id(b.id) }
-      else { ContentUnavailableView("Kein Beleg ausgewählt", systemImage: "doc.text", description: Text("Wähle links einen Beleg oder lege mit ⌘N eine Rechnung an.")) }
-    }
-    .onChange(of: ansicht.filter) { ansicht.suche = "" }
-    .onChange(of: stand.token.isEmpty, initial: true) { if stand.token.isEmpty { ansicht.auswahl = nil; ansicht.blatt = .anmeldung } }
+      .navigationSplitViewColumnWidth(min: 190, ideal: 215)
+      .safeAreaInset(edge: .bottom) { AbgleichZeile().padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
+    } detail: { inhalt.id(gruppe) }
+    .onChange(of: stand.token.isEmpty, initial: true) { if stand.token.isEmpty { ansicht.auswahl = nil; ansicht.satz = nil; ansicht.blatt = .anmeldung } }
     .sheet(item: $ansicht.blatt) { blatt in
       switch blatt {
       case .anmeldung: Anmeldung()
@@ -46,12 +39,48 @@ struct Hauptfenster: View {
       case .berichtigen(let id): if let b = stand.beleg(id) { Berichtigen(b: b, stand: stand) }
       }
     }
+    .sheet(item: $ansicht.bogen) { $0.inhalt }
+    .alert(ansicht.rueckfrage?.titel ?? "", isPresented: Binding(get: { ansicht.rueckfrage != nil }, set: { if !$0 { ansicht.rueckfrage = nil } }), presenting: ansicht.rueckfrage) { f in
+      Button(f.knopf, role: .destructive, action: f.los); Button("Abbrechen", role: .cancel) {}
+    } message: { Text($0.text) }
     .alert(ansicht.meldung ?? "", isPresented: Binding(get: { ansicht.meldung != nil }, set: { if !$0 { ansicht.meldung = nil } })) {}
   }
-  private func symbol(_ f: BelegFilter) -> String {
-    switch f {
-    case .offen: "tray"; case .ueberfaellig: "exclamationmark.circle"; case .bezahlt: "checkmark.circle"; case .entwuerfe: "pencil"
-    case .angebote: "doc.plaintext"; case .gutschriften: "arrow.uturn.backward.circle"; case .alle: "doc.on.doc"; case .storniert: "xmark.bin"
+  /// Alle Beleglisten sind eine Ansicht; sonst verlöre der Wechsel des Filters die Auswahl.
+  private var gruppe: String { if case .belege = ansicht.bereich { "belege" } else { ansicht.bereich?.titel ?? "" } }
+  private func punkt(_ b: Bereich) -> some View { Label(b.titel, systemImage: b.bild).badge(anzahl(b)).tag(b) }
+  private func anzahl(_ b: Bereich) -> Int {
+    switch b {
+    case .belege(let f): [.offen, .ueberfaellig, .entwuerfe].contains(f) ? stand.belege(f).count : 0
+    case .uebersicht: stand.termine().filter { $0.datum <= heute() }.count
+    case .faelle: stand.faelle(.faellig).count
+    case .fuhrpark: stand.fahrzeuge.filter(stand.brauchtAufmerksamkeit).count
+    case .eingang: stand.eingangsrechnungen().filter(stand.eingangFaellig).count
+    case .postfach: postfach.ungelesen
+    default: 0
+    }
+  }
+  @ViewBuilder private var inhalt: some View {
+    switch ansicht.bereich ?? .uebersicht {
+    case .uebersicht: UebersichtAnsicht()
+    case .kalender: KalenderAnsicht()
+    case .aufgaben: AufgabenAnsicht()
+    case .postfach: PostfachAnsicht()
+    case .touren: TourenAnsicht()
+    case .faelle: FaelleAnsicht()
+    case .lager: LagerAnsicht()
+    case .firmen: FirmenAnsicht()
+    case .personal: PersonalAnsicht()
+    case .zeiten: ZeitenAnsicht()
+    case .fuhrpark: FuhrparkAnsicht()
+    case .statistik: StatistikAnsicht()
+    case .eingang: EingangAnsicht()
+    case .abrechnung: AbrechnungAnsicht()
+    case .tanken: TankAnsicht()
+    case .belege:
+      Geteilt { BelegListe() } rechts: {
+        if let b = ansicht.auswahl.flatMap(stand.beleg) { BelegAnsicht(id: b.id).id(b.id) }
+        else { ContentUnavailableView("Kein Beleg ausgewählt", systemImage: "doc.text", description: Text("Wähle links einen Beleg oder lege mit ⌘N eine Rechnung an.")).frame(maxWidth: .infinity, maxHeight: .infinity) }
+      }
     }
   }
 }
@@ -94,7 +123,7 @@ struct BelegListe: View {
     .searchable(text: $ansicht.suche, prompt: "Nummer, Firma, Leistung")
     .navigationTitle(ansicht.suche.isEmpty ? (ansicht.filter ?? .offen).rawValue : "Suche")
     .toolbar {
-      Menu { Button("Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }; Button("Angebot …") { ansicht.blatt = .neu("ANGEBOT") } } label: { Label("Neu", systemImage: "plus") }
+      Menu { Button("Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }; Button("Angebot …") { ansicht.blatt = .neu("ANGEBOT") }; Divider(); Button("Externe Rechnung erfassen …") { ansicht.oeffneBogen { ExterneRechnung() } }; Button("Rechnung aus Touren …") { ansicht.oeffneBogen { AusTouren() } } } label: { Label("Neu", systemImage: "plus") }
         .disabled(stand.token.isEmpty)
     }
   }

@@ -53,7 +53,7 @@ public enum BelegFilter: String, CaseIterable, Identifiable, Sendable {
     return [f.text("name"), f.text("rechtsform")].filter { !$0.isEmpty }.joined(separator: " ")
   }
   var firmen: [Datensatz] { alle("auftraggeber").sorted { $0.text("name").localizedStandardCompare($1.text("name")) == .orderedAscending } }
-  func vonFirma(_ tabelle: String, _ id: String) -> [Datensatz] { alle(tabelle).filter { $0.text("firmaId") == id } }
+  func vonFirma(_ tabelle: String, _ id: String) -> [Datensatz] { mitFeld(tabelle, "firmaId", id) }
   func einstellung(_ k: String, _ vorgabe: String = "") -> String { let w = einstellungen[k] ?? ""; return w.isEmpty ? vorgabe : w }
 
   func gutschriftenZu(_ r: Datensatz) -> [Datensatz] {
@@ -178,7 +178,7 @@ public enum BelegFilter: String, CaseIterable, Identifiable, Sendable {
     for var t in alle("touren") where t.text("belegId") == von { t.setze("belegId", nach); merke("touren", t) }
   }
   /// Eintrag in der Kontakthistorie der Firma.
-  private func vermerke(_ b: Datensatz, _ text: String, am: String = heute()) {
+  func vermerke(_ b: Datensatz, _ text: String, am: String = heute()) {
     merke("aktivitaeten", Datensatz(["id": .text(UUID().uuidString.lowercased()), "firmaId": .text(b.text("firmaId")), "datum": .text(am), "art": .text("SONSTIGES"), "kontakt": .text(""), "text": .text(text)]))
   }
 

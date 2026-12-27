@@ -13,8 +13,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
 /// Alles, was die App weiß: die Tabellen der Cloud, Einstellungen dieses Macs und der Abgleich.
 @MainActor @Observable public final class Stand {
   public private(set) var tabellen: [String: [String: Datensatz]] = [:]
-  public var einstellungen: [String: String] = [:] { didSet { planeSpeichern() } }
-  public private(set) var rolle = ""
+  public var einstellungen: [String: String] = [:] { didSet { puffer = [:]; planeSpeichern() } }
+  public internal(set) var rolle = ""
   public private(set) var name = ""
   public private(set) var laeuft = false
   public private(set) var fehler = ""
@@ -33,9 +33,15 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   @ObservationIgnored private let datei: URL
   @ObservationIgnored private let tokenMerken: (String) -> Void
   @ObservationIgnored var gutschriftenJeRechnung: [String: [Datensatz]]?
+  /// Zwischenergebnisse teurer Auswertungen; jede Datenänderung verwirft sie.
+  @ObservationIgnored private var puffer: [String: Any] = [:]
+  /// Tagesstände für „Rückgängig“ in der Tourenplanung.
+  @ObservationIgnored var tourSchritte: [(tag: String, touren: [Datensatz])] = []
+  /// Ordner der App auf diesem Mac (Anlagen, Postfach).
+  @ObservationIgnored public let ordner: URL
 
   public init(ordner: URL, token: String, tokenMerken: @escaping (String) -> Void) {
-    datei = ordner.appendingPathComponent("stand.json"); self.token = token; self.tokenMerken = tokenMerken
+    self.ordner = ordner; datei = ordner.appendingPathComponent("stand.json"); self.token = token; self.tokenMerken = tokenMerken
     try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     lade()
   }
@@ -54,10 +60,30 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   }
   /// Löschvermerk – das Löschen muss auch bei den anderen Geräten ankommen.
   public func entferne(_ tabelle: String, _ d: Datensatz) {
-    merke(tabelle, Datensatz(["id": .text(d.id), "firmaId": .text(d.text("firmaId")), "geloescht": .bool(true)]))
+    var weg = Datensatz(["id": .text(d.id), "firmaId": .text(d.text("firmaId")), "geloescht": .bool(true)])
+    for k in ["fallId", "tourId", "fahrzeugId"] where !d.text(k).isEmpty { weg.setze(k, d.text(k)) } // daran prüft die Cloud, wozu der Eintrag gehört
+    merke(tabelle, weg)
   }
+  /// Vermerk der Cloud übernehmen, ohne ihn als eigene Änderung hochzuladen.
+  func uebernimmStill(_ tabelle: String, _ d: Datensatz) { lege(tabelle, d.id, d); planeSpeichern() }
+  /// Nur hier entfernen – die Cloud löscht den Eintrag selbst mit (Verlauf eines Falls, Einträge einer Firma).
+  func vergiss(_ tabelle: String, _ id: String) { lege(tabelle, id, nil); planeSpeichern() }
+
+  /// Ergebnis merken, bis sich Daten, Einstellungen oder der Tag ändern.
+  func gepuffert<T>(_ k: String, _ rechne: () -> T) -> T {
+    _ = tabellen.count; _ = einstellungen.count // auch bei gefülltem Puffer lesen, sonst bemerkt SwiftUI Änderungen nicht
+    let k = heute() + k
+    if let w = puffer[k] as? T { return w }
+    let w = rechne(); puffer[k] = w; return w
+  }
+  /// Einträge einer Tabelle, deren Feld k den Wert w hat.
+  func mitFeld(_ tabelle: String, _ k: String, _ w: String) -> [Datensatz] {
+    gepuffert("feld:\(tabelle):\(k)") { Dictionary(grouping: alle(tabelle)) { $0.text(k) } }[w] ?? []
+  }
+
   private func lege(_ tabelle: String, _ id: String, _ d: Datensatz?) {
     tabellen[tabelle, default: [:]][id] = d
+    puffer = [:]
     if tabelle == "belege" { gutschriftenJeRechnung = nil }
   }
 
@@ -113,10 +139,11 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   }
   /// Abmelden entfernt auch die Firmendaten von diesem Mac. @return false, wenn noch Änderungen auf den Abgleich warten
   public func abmelden(trotzdem: Bool = false) async -> Bool {
-    if !trotzdem { await abgleichen(); if wartend > 0 { return false } }
+    if !trotzdem { await abgleichen(); if wartend > 0 || !anlagenOhneCloud.isEmpty { return false } }
     abgleichAufgabe?.cancel()
     _ = try? await cloudAufruf(adresse, "abmelden", [token])
-    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""
+    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; puffer = [:]; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""; tourSchritte = []
+    for k in ["Anlagen", "Postfach"] { try? FileManager.default.removeItem(at: ordner.appendingPathComponent(k)) }
     speichere(); return true
   }
 
@@ -131,7 +158,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   /// Hat ein anderes Gerät etwas geändert? (schnelle Nachfrage ohne die ganzen Daten)
   public func pruefeStand() async {
     guard !token.isEmpty, !laeuft else { return }
-    if wartend > 0 || zuletzt == nil || !fehler.isEmpty { await abgleichen(); return }
+    if wartend > 0 || !anlagenOhneCloud.isEmpty || zuletzt == nil || !fehler.isEmpty { await abgleichen(); return }
     guard let r = try? await cloudAufruf(adresse, "stand", [token]) as? [String: Any] else { return }
     if r["rev"] as? Double != seit || r["kennung"] as? String != kennung { await abgleichen() }
   }
@@ -167,6 +194,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
       } else { seit = r["rev"] as? Double ?? seit; neuAngelegt = 0 }
       sichtRolle = neueRolle; rolle = neueRolle; kennung = neueKennung
       fehler = ""; zuletzt = Date(); speichere()
+      try await ladeAnlagenHoch()
     } catch let e as URLError { fehler = e.code == .timedOut ? "Die Cloud braucht zu lange" : "Offline" }
     catch {
       let m = error.localizedDescription

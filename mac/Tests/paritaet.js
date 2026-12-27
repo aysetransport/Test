@@ -4,6 +4,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
 const { starteWebseite } = require('../../cloud/test/mock-server');
+const { betriebsdaten, tankbons, betriebAuswerten } = require('./betrieb');
 
 const einstellungen = { name: 'Muster & Söhne Transport', strasse: 'Musterstraße 1', plzOrt: '12345 Musterstadt', telefon: '0123 456789', email: 'info@example.de', steuer: '126/5000/1234', ustId: 'DE 987654321',
   iban: 'DE89 3704 0044 0532 0130 00', bic: 'COBADEFFXXX', bank: 'Musterbank', geschaeftsfuehrer: 'Gerda <Chefin>', bearbeiter: 'Max Mustermann', fuss: 'HRB 1', finanzAb: '2021-01-01' };
@@ -46,7 +47,11 @@ const mengen = ['1.234', '1,5', '1.27', '3', '1.234,5', '-2'];
       nummern: ['RECHNUNG', 'ANGEBOT', 'GUTSCHRIFT'].map(a => naechsteBelegNummer(a, 2026)), geld: geldTexte.map(t => [t, geldLesen(t)]), mengen: mengen.map(t => [t, mengeLesen(t)]),
     };
   }, { einstellungen, tabellen, geldTexte, mengen });
+  await s.reload(); await s.waitForFunction(() => window.__appBereit); // leerer Stand für den Betrieb
+  const betrieb = { tabellen: betriebsdaten(), tankbons };
+  betrieb.web = await s.evaluate(`(${betriebAuswerten})(${JSON.stringify(betrieb.tabellen)}, ${JSON.stringify(tankbons)})`);
   await browser.close(); await seite.schliessen();
+  fs.writeFileSync(path.join(__dirname, 'AyseTests/betrieb.json'), JSON.stringify(betrieb, null, 1) + '\n');
   fs.writeFileSync(path.join(__dirname, 'AyseTests/paritaet.json'), JSON.stringify({ einstellungen, tabellen, web }, null, 1) + '\n');
   console.log(Object.keys(web.belege).length, 'Belege,', web.nummern.join(' '));
 })();
