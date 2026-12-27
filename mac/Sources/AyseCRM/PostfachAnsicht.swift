@@ -22,11 +22,14 @@ struct PostfachAnsicht: View {
       if postfach.konten.isEmpty {
         ContentUnavailableView { Label("Noch kein Postfach eingerichtet", systemImage: "envelope") } description: { Text("Mails bleiben auf diesem Mac. Das Passwort liegt nur im Schlüsselbund.") } actions: { Button("Postfach einrichten …") { ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: "SCHADEN")) } } }.frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        Geteilt {
+        HSplitView {
+          List(selection: Binding(get: { ordner }, set: { if let o = $0 { ordner = o } })) {
+            ForEach(postfach.ordner(k)) { o in Label(o.titel, systemImage: ordnerBilder[o.spezial] ?? "folder").badge(postfach.ungelesen(k, o.pfad)).tag(o.pfad).contextMenu { ordnerMenue(k, o) } }
+          }.listStyle(.sidebar).frame(minWidth: 130, idealWidth: 160, maxWidth: 180)
           VStack(spacing: 0) {
             HStack {
               if postfach.konten.count > 1 { Picker("Postfach", selection: Binding(get: { k }, set: { konto = $0; ordner = "INBOX"; ansicht.satz = nil })) { ForEach(postfach.konten) { Text($0.adresse).tag($0.art) } }.labelsHidden() }
-              Picker("Ordner", selection: $ordner) { ForEach(postfach.ordner(k)) { o in Text(o.titel + (postfach.ungelesen(k, o.pfad) > 0 ? " (\(postfach.ungelesen(k, o.pfad)))" : "")).tag(o.pfad) } }.labelsHidden()
+              Text(offen?.titel ?? "").font(.headline).lineLimit(1); Spacer()
               Menu {
                 Picker("Zeigen", selection: $nur) { Text("Alle").tag(""); Text("Ungelesen").tag("ungelesen"); Text("Markiert").tag("markiert"); Text("Mit Anhang").tag("anhang"); Text("Zurückgestellt").tag("zurueck") }.pickerStyle(.inline)
                 Picker("Kategorie", selection: $kategorie) { Text("Jede Kategorie").tag(""); ForEach(postfach.kategorien) { Text($0.name).tag($0.id) } }.pickerStyle(.inline)
@@ -48,38 +51,62 @@ struct PostfachAnsicht: View {
                     HStack { Text(m.eingehend ? (m.vonName.isEmpty ? m.von : m.vonName) : "An: " + m.an).fontWeight(neu ? .semibold : .regular).lineLimit(1); if anzahl > 1 { Text("\(anzahl)").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 5).background(.quaternary, in: Capsule()).accessibilityLabel("\(anzahl) Mails in dieser Unterhaltung") }; Spacer(); if postfach.istAngeheftet(m) { Image(systemName: "pin.fill").foregroundStyle(.secondary).accessibilityLabel("angeheftet") }; if !m.anhaenge.isEmpty { Image(systemName: "paperclip").foregroundStyle(.secondary).accessibilityLabel("mit Anhang") }; if m.markiert { Image(systemName: "star.fill").foregroundStyle(Farbe.gelb.farbe).accessibilityLabel("markiert") }; Text(zeitText(m.zeitpunkt)).font(.caption).foregroundStyle(.secondary) }
                     Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).lineLimit(1); HStack { if !wo.isEmpty { Text(wo).font(.caption).modifier(Ampel(farbe: .blau)) }; ForEach(postfach.kategorien(m)) { Marke(marke: ($0.name, $0.ton)) } }
                   }
-                }.padding(.vertical, 2).tag(m.id)
+                }.padding(.vertical, 2).tag(m.id).contextMenu { MailKontext(m: m) }
               }
             }.overlay { if l.isEmpty { Leer(titel: postfach.laeuft ? "Lädt …" : "Keine E-Mails", bild: "envelope").allowsHitTesting(false) } }
-          }
-        } rechts: { if let m = ansicht.satz.flatMap(postfach.mail) { MailDetail(m: m).id(m.id) } else { Leer(titel: "Keine E-Mail ausgewählt", bild: "envelope") } }
-        .searchable(text: $ansicht.suche, prompt: "Betreff, Absender, Text")
+          }.frame(minWidth: 270, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
+          Group { if let m = ansicht.satz.flatMap(postfach.mail) { MailDetail(m: m).id(m.id) } else { Leer(titel: "Keine E-Mail ausgewählt", bild: "envelope") } }.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+        }
       }
     }
-    .navigationTitle("Postfach")
     .onChange(of: ordner) { ansicht.satz = nil; mehr = []; Task { await postfach.rufeAb(auch: (k, ordner)) } }
-    .toolbar {
+    .onChange(of: ansicht.mailTaste) { if let t = ansicht.mailTaste?.tat { tu(t, k, zeilen.map(\.0.id)) } }
+    .seitenkopf("Postfach", suche: $ansicht.suche, hilfe: "Betreff, Absender, Text", haupt: postfach.konten.isEmpty ? nil : ("Neue E-Mail", { ansicht.schreibe(postfach, konto: k) })) {
+      Button("Senden/Empfangen", systemImage: "arrow.clockwise") { Task { await postfach.rufeAb(auch: (k, ordner)) } }.disabled(postfach.laeuft || postfach.konten.isEmpty)
+      Button("Serienmail …") { ansicht.oeffneBogen { SerienmailBogen() } }
       Menu {
         ForEach(postfach.konten) { k in Button("\(k.adresse) bearbeiten …") { ansicht.oeffneBogen { KontoBogen(k: k) } }; Button("\(k.adresse) entfernen …", role: .destructive) { ansicht.frage("Postfach von diesem Mac entfernen?", "Die Mails bleiben beim Anbieter, nur die Kopie auf diesem Mac wird gelöscht.", "Entfernen") { postfach.entferne(k); Schluesselbund.merke("", "postfach-" + k.art); ansicht.satz = nil } } }
         ForEach(["SCHADEN", "ALLGEMEIN"].filter { a in !postfach.konten.contains { $0.art == a } }, id: \.self) { a in Button(a == "SCHADEN" ? "Schadens-Postfach einrichten …" : "Allgemeines Postfach einrichten …") { ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: a)) } } }
         Button("Weiteres Postfach einrichten …") { let art = "WEITERES" + kennung().prefix(8); ansicht.oeffneBogen { KontoBogen(k: MailKonto(art: art)) } }
         Divider(); Button("Regeln, Vorlagen und Abwesenheit …") { ansicht.oeffneBogen { MailEinstellungen() } }
-      } label: { Label("Postfächer", systemImage: "gearshape") }
+      } label: { Label("E-Mail-Einstellungen", systemImage: "gearshape") }
       if !postfach.konten.isEmpty {
-        Menu {
-          Button("Neuer Ordner …") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Ordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n) { ansicht.meldung = postfach.fehler } } } } }
-          if let o = offen, o.spezial.isEmpty {
-            Button("Unterordner in „\(o.name)“ …") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Unterordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n, in: o.pfad) { ansicht.meldung = postfach.fehler } } } } }
-            Button("„\(o.name)“ umbenennen …") { ansicht.oeffneBogen { FreitextBogen(titel: "Ordner umbenennen", hilfe: "Name", text: o.name) { n in Task { if await postfach.benenneOrdner(k, o, n) { ordner = "INBOX" } else { ansicht.meldung = postfach.fehler } } } } }
-            Button("„\(o.name)“ löschen …", role: .destructive) { ansicht.frage("Ordner „\(o.name)“ löschen?", "Der Ordner und alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Löschen") { Task { if await postfach.loescheOrdner(k, o) { ordner = "INBOX" } else { ansicht.meldung = postfach.fehler } } } }
-          }
-          if let o = offen, ["TRASH", "JUNK"].contains(o.spezial) { Button("\(o.titel) leeren …", role: .destructive) { ansicht.frage("\(o.titel) leeren?", "Alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Leeren") { Task { if await !postfach.leereOrdner(k, o) { ansicht.meldung = postfach.fehler } } } } }
-          Button("Alle hier als gelesen markieren") { Task { for m in l where !m.gelesen { await postfach.setze(m, gelesen: true) } } }
-        } label: { Label("Ordner", systemImage: "folder") }
+        Button("Neuer Ordner …", systemImage: "folder.badge.plus") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Ordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n) { ansicht.meldung = postfach.fehler } } } } }
         if !postfach.geplant.isEmpty { Button("Ausgang (\(postfach.geplant.count))", systemImage: "clock.arrow.circlepath") { ansicht.oeffneBogen { AusgangBogen() } } }
       }
-      Button("Abrufen", systemImage: "arrow.clockwise") { Task { await postfach.rufeAb(auch: (k, ordner)) } }.disabled(postfach.laeuft || postfach.konten.isEmpty)
-      Button("Neue E-Mail", systemImage: "square.and.pencil") { var e = MailEntwurf(); e.text = "\n\n" + postfach.signatur(k); ansicht.oeffneBogen { MailBogen(e: e, konto: k) } }.disabled(postfach.konten.isEmpty)
+    }
+  }
+  /// Rechtsklick auf einen Ordner, Reihenfolge wie in der Windows-App
+  @ViewBuilder private func ordnerMenue(_ k: String, _ o: MailOrdner) -> some View {
+    Button("Öffnen") { ordner = o.pfad }
+    Button("Alle als gelesen markieren") { Task { for m in postfach.liste(k, o.pfad) where !m.gelesen { await postfach.setze(m, gelesen: true) } } }
+    Button("Jetzt abgleichen") { Task { await postfach.rufeAb(auch: (k, o.pfad)) } }
+    Divider()
+    if ["TRASH", "JUNK"].contains(o.spezial) { Button("Ordner leeren …", role: .destructive) { ansicht.frage("\(o.titel) leeren?", "Alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Leeren") { Task { if await !postfach.leereOrdner(k, o) { ansicht.meldung = postfach.fehler } } } } }
+    if o.spezial.isEmpty {
+      Button("Neuer Unterordner …") { ansicht.oeffneBogen { FreitextBogen(titel: "Neuer Unterordner", hilfe: "Name") { n in Task { if await !postfach.legeOrdnerAn(k, n, in: o.pfad) { ansicht.meldung = postfach.fehler } } } } }
+      Button("Umbenennen …") { ansicht.oeffneBogen { FreitextBogen(titel: "Ordner umbenennen", hilfe: "Name", text: o.name) { n in Task { if await postfach.benenneOrdner(k, o, n) { if ordner == o.pfad { ordner = "INBOX" } } else { ansicht.meldung = postfach.fehler } } } } }
+      Button("Ordner löschen …", role: .destructive) { ansicht.frage("Ordner „\(o.name)“ löschen?", "Der Ordner und alle Mails darin werden auf dem Mailserver endgültig gelöscht.", "Löschen") { Task { if await postfach.loescheOrdner(k, o) { if ordner == o.pfad { ordner = "INBOX" } } else { ansicht.meldung = postfach.fehler } } } }
+    }
+  }
+  /// Tasten wie in Outlook; ohne Mehrfachauswahl gilt die offene Mail, danach öffnet sich die nächste.
+  private func tu(_ t: MailTat, _ k: String, _ l: [String]) {
+    let ziel = (mehr.count > 1 ? Array(mehr) : [ansicht.satz].compactMap { $0 }).compactMap(postfach.mail), m = ansicht.satz.flatMap(postfach.mail), i = ansicht.satz.flatMap(l.firstIndex)
+    func weg(_ los: @escaping (Mail) async -> Void) {
+      let naechste = i.flatMap { i in (l[i...] + l[..<i].reversed()).first { id in !ziel.contains { $0.id == id } } }
+      mehr = []; ansicht.satz = naechste; Task { for m in ziel { await los(m) } }
+    }
+    switch t {
+    case .neu: ansicht.schreibe(postfach, konto: k)
+    case .antworten: if let m { ansicht.antworte(m, postfach) }
+    case .allen: if let m { ansicht.antworte(m, postfach, alle: true) }
+    case .weiterleiten: if let m { ansicht.leiteWeiter(m, postfach) }
+    case .gelesen: Task { for m in ziel { await postfach.setze(m, gelesen: true) } }
+    case .ungelesen: Task { for m in ziel { await postfach.setze(m, gelesen: false) } }
+    case .loeschen: weg { await postfach.loesche($0) }
+    case .archivieren: if let p = postfach.spezial(k, "ARCHIVE") { weg { await postfach.verschiebe($0, nach: p) } } else { ansicht.meldung = "Dieses Postfach hat keinen Ordner „Archiv“." }
+    case .verschieben: if !ziel.isEmpty { ansicht.oeffneBogen { VerschiebenBogen(l: postfach.ordner(k).filter { $0.pfad != ordner }) { p in weg { await postfach.verschiebe($0, nach: p) } } } }
+    case .naechste, .vorige: if !l.isEmpty { ansicht.satz = l[min(max((i ?? (t == .naechste ? -1 : 1)) + (t == .naechste ? 1 : -1), 0), l.count - 1)] }
     }
   }
   /// Aktionen für mehrere gewählte Mails.
@@ -136,21 +163,18 @@ private struct MailDetail: View {
       if m.eingehend {
         HStack { Menu("Vorlage") { ForEach(postfach.bausteine) { b in Button(b.titel) { kurz = b.text } } }.fixedSize(); TextField("Schnell antworten …", text: $kurz, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder); Button(sendet ? "Sendet …" : "Senden") { antworteKurz() }.disabled(sendet || kurz.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
       }
-      HStack {
+      Umbruch {
         Button("Papierkorb", systemImage: "trash") { Task { await postfach.loesche(m); if postfach.mail(m.id) == nil { ansicht.satz = nil } } }
         Menu("Verschieben") { ForEach(postfach.ordner(m.konto).filter { $0.pfad != m.ordner }) { o in Button(o.titel) { Task { await postfach.verschiebe(m, nach: o.pfad); if postfach.mail(m.id) == nil { ansicht.satz = nil } } } } }.fixedSize()
         mehrMenue
-        Spacer(); if postfach.spezial(m.konto, "DRAFTS") == m.ordner { Button("Weiterschreiben …") { ansicht.oeffneBogen { MailBogen(e: postfach.entwurf(aus: m), konto: m.konto, zu: postfach.zuordnung(m), alt: m) } } }; Button("Weiterleiten …") { weiter() }; Button("Allen antworten …") { antworte(true) }; Button("Antworten …") { antworte(false) }.buttonStyle(.borderedProminent)
+        if postfach.spezial(m.konto, "DRAFTS") == m.ordner { Button("Weiterschreiben …") { ansicht.oeffneBogen { MailBogen(e: postfach.entwurf(aus: m), konto: m.konto, zu: postfach.zuordnung(m), alt: m) } } }; Button("Weiterleiten …") { ansicht.leiteWeiter(m, postfach) }; Button("Allen antworten …") { ansicht.antworte(m, postfach, alle: true) }; Button("Antworten …") { ansicht.antworte(m, postfach) }.buttonStyle(.borderedProminent)
       }
-      }.padding(12).background(.bar)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.bar)
     }
   }
   private var mehrMenue: some View {
     Menu("Mehr") {
-      Button(m.markiert ? "Markierung entfernen" : "Markieren") { Task { await postfach.setze(m, markiert: !m.markiert) } }; Button("Als ungelesen markieren") { Task { await postfach.setze(m, gelesen: false); ansicht.satz = nil } }
-      Button(postfach.istAngeheftet(m) ? "Nicht mehr anheften" : "Anheften") { postfach.hefte(m, !postfach.istAngeheftet(m)) }
-      Menu("Kategorie") { let da = postfach.kategorien(m).map(\.id); ForEach(postfach.kategorien) { c in Toggle(c.name, isOn: Binding(get: { da.contains(c.id) }, set: { postfach.setzeKategorie(m, c.id, $0) })) } }
-      Menu("Zurückstellen") { let h = heute(); Button("Bis morgen") { stelle(plusTage(h, 1)) }; Button("Bis nächsten Montag") { stelle(plusTage(montag(h), 7)) }; Button("Bis zu einem Tag …") { ansicht.oeffneBogen { TagBogen(titel: "Zurückstellen", knopf: "Zurückstellen", tag: plusTage(h, 2)) { stelle($0) } } }; if !postfach.zurueckBis(m).isEmpty { Button("Wieder anzeigen") { stelle("") } } }
+      MailEinordnen(m: m)
       if !postfach.schritte.isEmpty { Menu("QuickSteps") { ForEach(postfach.schritte) { q in Button(q.name) { Task { await postfach.fuehreAus(q.tut, m); if postfach.mail(m.id) == nil { ansicht.satz = nil } } } } } }
       Divider()
       if m.eingehend {
@@ -166,7 +190,6 @@ private struct MailDetail: View {
       Button("Quelltext ansehen …") { let t = String(decoding: (postfach.quelle(m) ?? Data()).prefix(60000), as: UTF8.self); ansicht.oeffneBogen { Einblick(titel: "Quelltext", breite: 720) { Text(t).font(.caption.monospaced()).textSelection(.enabled) } } }
     }.fixedSize()
   }
-  private func stelle(_ t: String) { postfach.stelleZurueck(m, bis: t); ansicht.satz = nil }
   private func ab(_ p: String) { Task { await postfach.verschiebe(m, nach: p); if postfach.mail(m.id) == nil { ansicht.satz = nil } } }
   private func bestelleAb(_ a: String) {
     if a.hasPrefix("https://") { ansicht.frage("Abmeldeseite im Browser öffnen?", a, "Öffnen") { if let u = URL(string: a) { NSWorkspace.shared.open(u) } }; return }
@@ -175,10 +198,6 @@ private struct MailDetail: View {
   private func antworteKurz() {
     var e = postfach.antwort(auf: m); let name = m.vonName; e.text = "Guten Tag\(name.isEmpty ? "" : " " + name),\n\n\(kurz)" + e.text; sendet = true; let neu = e
     Task { do { try await postfach.sende(neu, konto: m.konto, zu: postfach.zuordnung(m)); kurz = ""; ansicht.meldung = "Antwort gesendet." } catch { ansicht.meldung = error.localizedDescription }; sendet = false }
-  }
-  private func antworte(_ alle: Bool) { ansicht.oeffneBogen { MailBogen(e: postfach.antwort(auf: m, alle: alle), konto: m.konto, zu: postfach.zuordnung(m)) } }
-  private func weiter() {
-    let e = postfach.weiterleitung(m); ansicht.oeffneBogen { MailBogen(e: e, konto: m.konto) }
   }
   private func neuerFall() {
     // Mail erst zuordnen, wenn der Fall wirklich angelegt ist
@@ -207,7 +226,7 @@ struct MailHtml: NSViewRepresentable {
   }
   func updateNSView(_ w: WKWebView, context: Context) {}
 }
-private struct Zuordnen: View {
+struct Zuordnen: View {
   let m: Mail
   @State private var fall = ""
   @State private var firma = ""
@@ -268,8 +287,8 @@ struct MailBogen: View {
         }.fixedSize()
         Button("Datei anhängen …", systemImage: "paperclip") { for u in waehleDateien() { if let d = try? Data(contentsOf: u) { e.anhaenge.append(MailAnhang(name: u.lastPathComponent, typ: UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream", daten: d)) } } }
         if !mehr, e.cc.isEmpty { Button("Cc/Bcc") { mehr = true } }
-        Spacer(); Button("Abbrechen", role: .cancel) { schliesse() }.keyboardShortcut(.cancelAction); Button("Als Entwurf sichern") { entwurf() }.disabled(laeuft)
-        Button(laeuft ? "Sendet …" : am == nil ? "Senden" : "Planen") { sende() }.buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(e.an).isEmpty)
+        Spacer(); Button("Abbrechen", role: .cancel) { schliesse() }.keyboardShortcut(.cancelAction); Button("Als Entwurf sichern") { entwurf() }.keyboardShortcut("s").disabled(laeuft)
+        Button(laeuft ? "Sendet …" : am == nil ? "Senden" : "Planen") { sende() }.keyboardShortcut(.return).buttonStyle(.borderedProminent).disabled(laeuft || mailAdressen(e.an).isEmpty)
       }
     }.textFieldStyle(.roundedBorder).padding(20).frame(width: 860)
   }

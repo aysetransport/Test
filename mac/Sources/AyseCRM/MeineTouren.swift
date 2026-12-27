@@ -29,8 +29,8 @@ struct MeineTourenAnsicht: View {
           }
         }
       }
-    }.formStyle(.grouped).navigationTitle("Meine Touren")
-    .toolbar { Button("Notfall", systemImage: "sos") { let t = stand.meineTouren(ich, von: h, bis: h).first; ansicht.oeffneBogen { NotfallBogen(t: t) } } }
+    }.formStyle(.grouped)
+    .seitenkopf("Meine Touren") { Button("Notfall", systemImage: "sos") { let t = stand.meineTouren(ich, von: h, bis: h).first; ansicht.oeffneBogen { NotfallBogen(t: t) } } }
   }
   @ViewBuilder private func uhr(_ m: Datensatz) -> some View {
     let h = heute(), z = stand.zeiten(m.id, h, h).filter(zeitZaehlt), s = stand.stempel.flatMap { $0.id == m.id ? $0 : nil }

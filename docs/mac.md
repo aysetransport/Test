@@ -5,7 +5,7 @@ Sie gleicht über dasselbe Cloud-Skript ab wie alle anderen Apps und arbeitet au
 
 | Bereich | Inhalt |
 |---|---|
-| Alltag | Übersicht (Karten wählbar, Vorschläge, Monatsziel, Tagesbriefing, Datenqualität, Notfall), Suche und Befehle (⌘K, `>` Befehle, `=` Rechner, Favoriten), Kalender (Monat/Woche, Ebenen, Export, Druck), Aufgaben (Schnelleingabe, Wiederholung, Mehrfachauswahl) |
+| Heute | Übersicht (Karten wählbar, Vorschläge, Monatsziel, Tagesbriefing, Datenqualität, Notfall), Suche und Befehle (⌘K, `>` Befehle, `=` Rechner, Favoriten), Kalender (Monat/Woche, Ebenen, Export, Druck), Termine, Aufgaben (Schnelleingabe, Wiederholung, Mehrfachauswahl) |
 | Postfach | IMAP/SMTP, Unterhaltungen, Relevant/Sonstige, formatierter Text, mehrere Signaturen, Mails kommen automatisch an Fall oder Firma; Ordner, Regeln, QuickSteps, Kategorien, Vorlagen, Abwesenheitsantwort, später senden und zurückholen, Entwürfe, Zurückstellen, Einladungen, Lesebestätigung, Aufräumen, Suche auf dem Server |
 | Meine Touren | Arbeitstag einer Person: Stempeluhr, eigene Touren, Abfahrtskontrolle, Losfahren, Abliefern, Nachnahme, Problem, Belege, Urlaub, Krankmeldung, Nachweise |
 | Touren | Tagesplan mit Hinweisen (Fahrzeug, Team, Führerschein), Stopps, Rollkarten-PDF einlesen, Nachricht ans Team mit Bestätigungslink, Abliefern mit Unterschrift und Fotos, Ablieferungsnachweis, Begleitschein, Tour-Nr. ändern, kopieren, Tag übernehmen, zurücknehmen (⌥⌘Z) |
@@ -16,6 +16,12 @@ Sie gleicht über dasselbe Cloud-Skript ab wie alle anderen Apps und arbeitet au
 | Finanzen | Angebote, Rechnungen, Gutschriften, Zahlungen, Korrekturrechnung, Storno, Mahnung, PDF, XRechnung, ZUGFeRD; Eingangsrechnungen (liest E-Rechnungen), externe Rechnungen, Rechnung aus Touren, Monatsabrechnung, Buchhaltungs-CSV, Tankbelege mit Texterkennung |
 | Statistik | Ergebnis je Monat, Vergleiche, Bestenlisten, Baukasten |
 | Einstellungen | Firmendaten, Rechnungen, Betrieb, Sicherung (täglich automatisch, drei Stände), Änderungsprotokoll, Mitteilungen, Cloud-Skript aktualisieren, Bereiche ausblenden, Sprache (13), Update-Hinweis, Benutzer und Logins (nur Admins) |
+
+Bedienung wie in der Windows-App: gleiche Gruppen und Reihenfolge in der Seitenleiste, „Finanzen“ als ein Bereich mit
+Filterknöpfen, Titel und beschriftete Knöpfe über dem Inhalt, „Neu“-Menü und Rechtsklick-Menüs (Firma, Fall, Beleg, Mail,
+Mail-Ordner) in derselben Folge, Zurück/Vor, zuletzt geöffneter Bereich beim Start, Zahl ungelesener Mails am Dock-Symbol.
+Tasten: F5, Alt+Pfeil, Alt+1 … 9, N, T, K, G, im Postfach R, V, E, Entf …; statt ⌘ geht bei den üblichen Kürzeln auch
+Strg. Alle stehen in der App unter „Tastenkürzel“ (`?`). Nicht dabei: mehrere Fenster und Zoom mit Strg +/−.
 
 Sprachen: Übersetzt sind Seitenleiste, „Meine Touren“ und die Texte, die auch in `web/sprachen.json` stehen; der Rest erscheint
 deutsch. Was nach außen geht (Mails, Belege, Briefe), bleibt immer deutsch. Die Menüleiste wechselt beim nächsten Start.
@@ -46,7 +52,7 @@ geplante Mails und der Fahrerkarten-Ordner arbeiten nur, solange die App läuft.
 | `Sources/AyseKern/Postfachwerkzeug.swift` | Regeln, QuickSteps, Ordner, geplante Mails, Einladungen |
 | `Sources/AyseKern/Betriebswerkzeug.swift`, `Geraet.swift` | Werkzeuge der Bereiche; Sicherung, Protokoll, Stempeluhr, Fahrerkarten-Ordner |
 | `Sources/AyseKern/Aktualisierung.swift` | Update-Hinweis |
-| `Sources/AyseCRM/` | Oberfläche |
+| `Sources/AyseCRM/` | Oberfläche; `Kopfleiste.swift` (Gruppen, Seitenkopf, Finanzen), `Tasten.swift`, `Kontextmenues.swift` folgen `web/index.html` |
 | `sprachen/` | `erzeuge.py` baut die Sprachdateien aus `web/sprachen.json` und `fahrer.json` (Ergänzungen für den Mac); `--fehlt <Datei>` zeigt Lücken |
 | `bauen.sh`, `VERSION` | Baut `dist/Ayse-CRM-<Version>.dmg` (braucht einen Mac mit Xcode; sonst Workflow *Mac-App*) |
 

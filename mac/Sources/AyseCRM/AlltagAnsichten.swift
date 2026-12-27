@@ -46,8 +46,8 @@ struct KalenderAnsicht: View {
           }
         }
       }.listStyle(.inset).frame(minHeight: 160)
-    }.padding(16).navigationTitle("Kalender").onAppear { monat = String(ansicht.tag.prefix(7)) }.onChange(of: woche) { monat = String(ansicht.tag.prefix(7)) }
-    .toolbar {
+    }.padding(16).onAppear { monat = String(ansicht.tag.prefix(7)) }.onChange(of: woche) { monat = String(ansicht.tag.prefix(7)) }
+    .seitenkopf("Kalender") {
       Menu { ForEach(Ebene.allCases, id: \.self) { e in Toggle(e.rawValue, isOn: Binding(get: { zeigt(e) }, set: { an in ohne = Ebene.allCases.filter { $0 == e ? !an : !zeigt($0) }.map(\.rawValue).joined(separator: ",") })) } } label: { Label("Einblenden", systemImage: "line.3.horizontal.decrease.circle") }
       Button("Termine exportieren", systemImage: "square.and.arrow.up") { ansicht.sichere("Termine_\(heute()).ics", .calendarEvent) { Data(stand.termineIcs().utf8) } }.help("Als Kalenderdatei für Apple Kalender oder Outlook")
       DruckMenue(titel: "Drucken", name: "Kalender_\(monat)", blatt: .quer) { stand.kalenderHtml(monat) }
@@ -113,13 +113,12 @@ struct AufgabenAnsicht: View {
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Aufgaben", bild: "checklist").allowsHitTesting(false) } }
     }
-    .searchable(text: $ansicht.suche, prompt: "Aufgabe, Person").navigationTitle("Aufgaben").onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
-    .toolbar {
+    .onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
+    .seitenkopf("Aufgaben", suche: $ansicht.suche, hilfe: "Aufgabe, Person", haupt: ("Aufgabe", { bearbeite(stand.neueAufgabe()) })) {
       let a = ansicht.satz.flatMap { stand.satz("aufgabenIntern", $0) }
       Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Aufgaben_\(h)", stand.aufgabenCsv()) }
       Button("Löschen", systemImage: "trash") { if let a { loesche(a) } }.disabled(a == nil)
       Button("Bearbeiten", systemImage: "pencil") { if let a { bearbeite(a) } }.disabled(a == nil)
-      Button("Neu", systemImage: "plus") { bearbeite(stand.neueAufgabe()) }
     }
   }
   private func aendere(_ wie: (Datensatz) -> Void) { for id in mehr { if let a = stand.satz("aufgabenIntern", id) { wie(a) } } }
@@ -171,8 +170,7 @@ struct LagerAnsicht: View {
         VStack { Kacheln { Kachel(titel: "Einträge", wert: "\(da.count)"); Kachel(titel: "Volumen" + (kap.map { " von \(zahlText($0)) m³" } ?? ""), wert: dezimal(Double(v) / 1000) + " m³"); Kachel(titel: "Lagergeld je Monat", wert: geld(da.reduce(0) { $0 + $1.cent("satzCent") })) }; Stellplaetze(da: da) }.padding(20)
       }
     }
-    .searchable(text: $ansicht.suche, prompt: "Artikel, Kunde, Platz").navigationTitle("Lager")
-    .toolbar { DruckMenue(titel: "Etiketten", name: "Lageretiketten") { stand.lagerEtiketten(l) }.disabled(l.isEmpty); DruckMenue(titel: "Inventurliste", name: "Inventur_\(heute())", blatt: .quer) { stand.inventurliste() }; Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lager_\(heute())", stand.lagerCsv()) }; Button("Einlagern", systemImage: "plus") { ansicht.oeffneBogen { LagerBogen(x: stand.neuesLager()) } } }
+    .seitenkopf("Lager", suche: $ansicht.suche, hilfe: "Artikel, Kunde, Platz", haupt: ("Einlagerung", { ansicht.oeffneBogen { LagerBogen(x: stand.neuesLager()) } })) { DruckMenue(titel: "Etiketten", name: "Lageretiketten") { stand.lagerEtiketten(l) }.disabled(l.isEmpty); DruckMenue(titel: "Inventurliste", name: "Inventur_\(heute())", blatt: .quer) { stand.inventurliste() }; Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Lager_\(heute())", stand.lagerCsv()) } }
   }
 }
 /// Lagerplan: belegte und freie Plätze aus den Einstellungen; Klick öffnet die Ware oder lagert auf dem Platz ein.

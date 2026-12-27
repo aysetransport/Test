@@ -9,10 +9,10 @@ struct TourenAnsicht: View {
   var body: some View {
     let tag = ansicht.tag, l = stand.touren(am: tag)
     Group { if art == .tag { plan } else { WochenplanTabelle(personal: art == .personal) { ansicht.tag = $0; art = .tag } } }
-    .navigationTitle("Touren").onChange(of: tag) { if ansicht.satz.flatMap({ stand.satz("touren", $0) })?.text("datum") != tag { ansicht.satz = nil } }
+    .onChange(of: tag) { if ansicht.satz.flatMap({ stand.satz("touren", $0) })?.text("datum") != tag { ansicht.satz = nil } }
     .onChange(of: ansicht.satz) { if ansicht.satz != nil { art = .tag } }
-    .toolbar {
-      Picker("Ansicht", selection: $art) { ForEach(Art.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+    .seitenkopf("Tourenplanung", haupt: ("Tour", { art = .tag; ansicht.satz = stand.neueTour(tag) })) {
+      Picker("Ansicht", selection: $art) { ForEach(Art.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
       Button("An alle senden", systemImage: "paperplane") { ansicht.oeffneBogen { ReiheSenden(titel: "Touren \(datumText(tag)) an alle", l: stand.tagesSendungen(tag), csv: "Touren_\(tag)") } }.disabled(l.isEmpty).help("Jeder Person ihre eigene Tour schicken")
       Menu {
         Button("Rollkarte (PDF) einlesen …") { RollkarteBogen.waehle(ansicht) }
@@ -27,8 +27,7 @@ struct TourenAnsicht: View {
         Divider()
         Button("Berichte …") { ansicht.oeffneBogen { Berichte(tag: tag) } }
       } label: { Label("Plan", systemImage: "ellipsis.circle") }
-      Button("Zurücknehmen", systemImage: "arrow.uturn.backward") { if let d = stand.tourRueckgaengig() { ansicht.tag = d } }.disabled(!stand.kannRueckgaengig).help("Letzte Änderung am Tourenplan zurücknehmen (⌥⌘Z)")
-      Button("Neue Tour", systemImage: "plus") { art = .tag; ansicht.satz = stand.neueTour(tag) }
+      Button("Rückgängig", systemImage: "arrow.uturn.backward") { if let d = stand.tourRueckgaengig() { ansicht.tag = d } }.disabled(!stand.kannRueckgaengig).help("Letzte Änderung am Tourenplan zurücknehmen (⌥⌘Z)")
     }
   }
   private var plan: some View {

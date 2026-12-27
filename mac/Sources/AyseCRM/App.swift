@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Was gerade angezeigt wird – gemeinsam für Fenster und Menüleiste.
 @MainActor @Observable final class Ansicht {
-  var bereich: Bereich? = .uebersicht { didSet { if bereich != oldValue { satz = nil; suche = "" } } }
+  /// Beim Start wieder der zuletzt geöffnete Bereich
+  var bereich: Bereich? = Bereich.alleEinfachen.first { $0.naviTitel == UserDefaults.standard.string(forKey: "bereich") } ?? .uebersicht { didSet { if bereich != oldValue { satz = nil; suche = ""; UserDefaults.standard.set(bereich?.naviTitel, forKey: "bereich") } } }
   var filter: BelegFilter? {
     get { if case .belege(let f) = bereich { f } else { nil } }
     set { if let newValue { bereich = .belege(newValue) } }
@@ -20,6 +21,14 @@ import SwiftUI
   var meldung: String?
   /// Gerade abgeschickte Mail, die sich noch zurückholen lässt
   var ausgang: String?
+  /// Zuletzt im Postfach gedrückte Taste
+  var mailTaste: MailTaste?
+  /// Verlauf für Zurück und Vor; `springt` ist das Ziel eines laufenden Sprungs
+  var rueckwaerts: [Ort] = []
+  var vorwaerts: [Ort] = []
+  @ObservationIgnored var springt: Ort?
+  /// Ein offener Dialog darf nicht durch einen anderen ersetzt werden, sonst ist die Eingabe weg.
+  var belegt: Bool { bogen != nil || blatt != nil }
 
   func zeige(_ b: Bereich, _ id: String) { bereich = b; satz = id }
   func zeigeBeleg(_ b: Datensatz) { bereich = .belege(b.status == "ENTWURF" ? .entwuerfe : .alle); auswahl = b.id }
@@ -31,20 +40,20 @@ import SwiftUI
 struct Bogenblatt: Identifiable { let id = UUID(); let inhalt: AnyView }
 struct Rueckfrage { let titel: String, text: String, knopf: String; let los: () -> Void }
 enum Bereich: Hashable {
-  case uebersicht, kalender, aufgaben, postfach, fahrer, touren, faelle, lager, firmen, personal, zeiten, fuhrpark, statistik, belege(BelegFilter), eingang, abrechnung, tanken
+  case uebersicht, kalender, termine, aufgaben, postfach, fahrer, touren, faelle, lager, firmen, personal, zeiten, fuhrpark, statistik, belege(BelegFilter), eingang, abrechnung, tanken
   var titel: String {
     switch self {
-    case .uebersicht: "Übersicht"; case .kalender: "Kalender"; case .aufgaben: "Aufgaben"; case .postfach: "Postfach"; case .fahrer: "Meine Touren"; case .touren: "Touren"; case .faelle: "Schäden"; case .lager: "Lager"; case .firmen: "Firmen"
+    case .uebersicht: "Übersicht"; case .kalender: "Kalender"; case .termine: "Termine"; case .aufgaben: "Aufgaben"; case .postfach: "Postfach"; case .fahrer: "Meine Touren"; case .touren: "Touren"; case .faelle: "Schäden"; case .lager: "Lager"; case .firmen: "Firmen"
     case .personal: "Personal"; case .zeiten: "Zeiten"; case .fuhrpark: "Fuhrpark"; case .statistik: "Statistik"; case .belege(let f): f.rawValue; case .eingang: "Eingangsrechnungen"; case .abrechnung: "Abrechnung"; case .tanken: "Tankbelege"
     }
   }
   var bild: String {
     switch self {
-    case .uebersicht: "house"; case .kalender: "calendar"; case .aufgaben: "checklist"; case .postfach: "envelope"; case .fahrer: "person.crop.circle"; case .touren: "map"; case .faelle: "exclamationmark.shield"; case .lager: "shippingbox"; case .firmen: "building.2"
-    case .personal: "person.2"; case .zeiten: "clock"; case .fuhrpark: "truck.box"; case .statistik: "chart.bar"; case .eingang: "tray.and.arrow.down"; case .abrechnung: "calendar.badge.checkmark"; case .tanken: "fuelpump"
+    case .uebersicht: "house"; case .kalender: "calendar"; case .termine: "calendar.badge.clock"; case .aufgaben: "checkmark.circle"; case .postfach: "envelope"; case .fahrer: "location"; case .touren: "truck.box"; case .faelle: "exclamationmark.triangle"; case .lager: "shippingbox"; case .firmen: "building.2"
+    case .personal: "person.2"; case .zeiten: "stopwatch"; case .fuhrpark: "steeringwheel"; case .statistik: "chart.bar"; case .eingang: "tray.and.arrow.down"; case .abrechnung: "calendar.badge.checkmark"; case .tanken: "fuelpump"
     case .belege(let f):
       switch f {
-      case .offen: "tray"; case .ueberfaellig: "exclamationmark.circle"; case .bezahlt: "checkmark.circle"; case .entwuerfe: "pencil"
+      case .offen: "eurosign.circle"; case .ueberfaellig: "exclamationmark.circle"; case .bezahlt: "checkmark.circle"; case .entwuerfe: "pencil"
       case .angebote: "doc.plaintext"; case .gutschriften: "arrow.uturn.backward.circle"; case .alle: "doc.on.doc"; case .storniert: "xmark.bin"
       }
     }
@@ -60,7 +69,10 @@ enum Blatt: Identifiable, Equatable {
   @State private var ansicht = Ansicht()
   @AppStorage("sprache") private var sprache = "de"
   /// Menüleiste und Systemdialoge richten sich danach, wirksam ab dem nächsten Start.
-  init() { UserDefaults.standard.set([aktuelleSprache()], forKey: "AppleLanguages") }
+  init() {
+    UserDefaults.standard.set([aktuelleSprache()], forKey: "AppleLanguages")
+    UserDefaults.standard.set(0, forKey: "AppleAccentColor") // Rot für Auswahl und Schalter, nur in dieser App
+  }
 
   var body: some Scene {
     Window("Ayse CRM", id: "haupt") {
@@ -68,26 +80,36 @@ enum Blatt: Identifiable, Equatable {
     }
     .defaultSize(width: 1280, height: 820)
     .commands {
+      let stand = delegat.stand, zu = stand.token.isEmpty || ansicht.belegt
       CommandGroup(replacing: .newItem) {
-        Button("Neue Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }.keyboardShortcut("n").disabled(delegat.stand.token.isEmpty)
-        Button("Neues Angebot …") { ansicht.blatt = .neu("ANGEBOT") }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(delegat.stand.token.isEmpty)
+        Button("Neue Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }.keyboardShortcut("n").disabled(zu)
+        Button("Neues Angebot …") { ansicht.blatt = .neu("ANGEBOT") }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(zu)
       }
       CommandGroup(after: .newItem) {
-        Menu("Neu anlegen") { let l = ansicht.neues(delegat.stand); ForEach(l.indices, id: \.self) { i in Button(l[i].titel, action: l[i].los) } }.disabled(delegat.stand.token.isEmpty)
-        Divider(); Button("Sicherung speichern …") { ansicht.sichereAlles(delegat.stand) }
+        Menu("Neu anlegen") { NeuListe().environment(stand).environment(ansicht).environment(delegat.postfach) }.disabled(zu)
+        Divider(); Button("Sicherung speichern …") { ansicht.sichereAlles(stand) }
       }
-      CommandGroup(replacing: .textEditing) { Button("Suchen und Befehle …") { ansicht.oeffneBogen { SucheBogen() } }.keyboardShortcut("k").disabled(delegat.stand.token.isEmpty) }
+      CommandGroup(replacing: .textEditing) { Button("Suchen und Befehle …") { ansicht.oeffneBogen { SucheBogen() } }.keyboardShortcut("k").disabled(zu) }
       CommandGroup(replacing: .printItem) {
-        Button("Drucken …") { mitBeleg { Drucker.drucken(delegat.stand.belegHtml($0)) } }.keyboardShortcut("p").disabled(ansicht.filter == nil || ansicht.auswahl == nil)
+        Button("Drucken …") { mitBeleg { Drucker.drucken(stand.belegHtml($0)) } }.keyboardShortcut("p").disabled(ansicht.filter == nil || ansicht.auswahl == nil)
       }
       CommandGroup(replacing: .undoRedo) {
         Button("Widerrufen") { NSApp.sendAction(Selector(("undo:")), to: nil, from: nil) }.keyboardShortcut("z")
         Button("Wiederholen") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }.keyboardShortcut("z", modifiers: [.command, .shift])
-        Button("Tourenplan zurücknehmen") { if let tag = delegat.stand.tourRueckgaengig() { ansicht.bereich = .touren; ansicht.tag = tag } }.keyboardShortcut("z", modifiers: [.command, .option]).disabled(!delegat.stand.kannRueckgaengig)
+        Button("Tourenplan zurücknehmen") { if let tag = stand.tourRueckgaengig() { ansicht.bereich = .touren; ansicht.tag = tag } }.keyboardShortcut("z", modifiers: [.command, .option]).disabled(!stand.kannRueckgaengig)
       }
-      CommandGroup(after: .toolbar) {
-        Button("Jetzt abgleichen") { Task { await delegat.stand.abgleichen(sofort: true) } }.keyboardShortcut("r").disabled(delegat.stand.token.isEmpty)
+      CommandMenu("Gehe zu") {
+        Button("Zurück") { ansicht.geheZurueck() }.keyboardShortcut("[").disabled(zu || ansicht.rueckwaerts.isEmpty)
+        Button("Vor") { ansicht.geheVor() }.keyboardShortcut("]").disabled(zu || ansicht.vorwaerts.isEmpty)
+        let l = sichtbareBereiche()
+        ForEach(Bereich.gruppen, id: \.titel) { g in
+          Section(ui(g.titel)) { ForEach(l.filter(g.bereiche.contains), id: \.self) { b in
+            Button(ui(b.naviTitel)) { ansicht.bereich = b }.keyboardShortcut(l.firstIndex(of: b).flatMap { $0 < 9 ? KeyboardShortcut(KeyEquivalent(Character("\($0 + 1)"))) : nil }).disabled(zu)
+          } }
+        }
       }
+      CommandGroup(after: .toolbar) { Button("Jetzt abgleichen") { gleicheAb(stand, delegat.postfach) }.keyboardShortcut("r").disabled(stand.token.isEmpty) }
+      CommandGroup(replacing: .help) { Button("Tastenkürzel") { ansicht.oeffneBogen { TastenBogen() } }.disabled(zu) }
     }
     Settings { EinstellungenAnsicht().environment(delegat.stand).environment(delegat.postfach).modifier(InSprache()) }
   }

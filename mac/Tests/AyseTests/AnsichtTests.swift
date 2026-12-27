@@ -15,6 +15,21 @@ import XCTest
       XCTAssertGreaterThanOrEqual((l[1] + 0.05) / (l[0] + 0.05), 4.5, "\(f) auf \(String(g, radix: 16))")
     } } }
   }
+  func testTastenWieInDerWindowsApp() {
+    func t(_ z: String, _ c: UInt16 = 0, _ f: NSEvent.ModifierFlags = [], text: Bool = false, frei: Bool = true, _ b: Bereich = .firmen) -> Tat? { tat(z, code: c, f, text: text, frei: frei, bereich: b) }
+    XCTAssertEqual(t("", 96, .function), .abgleichen); XCTAssertEqual(t("k"), .kalender); XCTAssertEqual(t("k", 0, [], .postfach), .mail(.vorige)); XCTAssertEqual(t("R", 0, .shift, .postfach), .mail(.allen)); XCTAssertEqual(t("", 117, .function, .postfach), .mail(.loeschen))
+    XCTAssertEqual(t("", 123, [.option, .function, .numericPad]), .zurueck); XCTAssertEqual(t("2", 0, .option), .bereich(1)); XCTAssertEqual(t("f", 0, .control), .suchen); XCTAssertEqual(t("f", 0, .control, .postfach), .mail(.weiterleiten))
+    // In Eingabefeldern und Dialogen bleiben Buchstaben, Alt (Sonderzeichen) und Entf normale Eingabe
+    for (z, c, f) in [("n", 0, []), ("5", 0, .option), ("", 117, .function), ("", 123, .option)] as [(String, UInt16, NSEvent.ModifierFlags)] { XCTAssertNil(t(z, c, f, text: true, .postfach)); XCTAssertNil(t(z, c, f, frei: false, .postfach)) }
+    XCTAssertEqual(t("c", 0, .control, text: true), .alsBefehl("c", .command)); XCTAssertEqual(t("y", 0, .control, text: true, frei: false), .alsBefehl("z", [.command, .shift])); XCTAssertNil(t("w", 0, .control)); XCTAssertNil(t("q", 0, .control)); XCTAssertNil(t("c", 0, .command))
+  }
+  func testZurueckUndVor() {
+    let a = Ansicht(); a.bereich = .uebersicht
+    func geh(_ los: () -> Void) { let alt = a.ort; los(); if a.ort != alt { a.merke(alt, neu: a.ort) } }
+    geh { a.zeige(.firmen, "f1") }; geh { a.zeige(.faelle, "x") }; geh { a.geheZurueck() }
+    XCTAssertEqual(a.bereich, .firmen); XCTAssertEqual(a.satz, "f1"); geh { a.geheVor() }; XCTAssertEqual(a.satz, "x"); geh { a.geheZurueck() }; geh { a.geheZurueck() }; XCTAssertEqual(a.bereich, .uebersicht)
+    geh { a.bereich = .lager }; XCTAssertTrue(a.vorwaerts.isEmpty); XCTAssertEqual(a.rueckwaerts.count, 1)
+  }
   /// ImageKit meldet Geräte noch nach dem Schließen; das Feld darf dann nicht weg sein.
   func testScannerSchliessenWaehrendDerSuche() async throws {
     _ = NSApplication.shared
@@ -25,7 +40,7 @@ import XCTest
     try await Task.sleep(for: .seconds(1))
   }
   func testAlleBereicheLassenSichZeigen() async throws {
-    _ = NSApplication.shared; let u = ProcessInfo.processInfo.environment
+    UserDefaults.standard.set(0, forKey: "AppleAccentColor"); _ = NSApplication.shared; let u = ProcessInfo.processInfo.environment
     NSApp.appearance = NSAppearance(named: u["DUNKEL"] == nil ? .aqua : .darkAqua)
     var o = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     if let p = u["AYSE_PROBE"] { o = URL(fileURLWithPath: p) } else {
@@ -39,7 +54,7 @@ import XCTest
     let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSApp.appearance
     w.contentView = NSHostingView(rootView: Hauptfenster().environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))); w.setContentSize(NSSize(width: u["BREITE"].flatMap(Double.init) ?? 1280, height: 820))
     let nur = u["NUR"]?.split(separator: ",").map(String.init)
-    for (b, t) in [(Bereich.uebersicht, ""), (.kalender, ""), (.aufgaben, "aufgabenIntern"), (.postfach, ""), (.fahrer, ""), (.touren, "touren"), (.faelle, "faelle"), (.firmen, "auftraggeber"), (.personal, "mitarbeiter"), (.zeiten, "mitarbeiter"), (.fuhrpark, "fahrzeuge"), (.lager, "lager"), (.belege(.offen), "belege"), (.eingang, "eingang"), (.abrechnung, ""), (.tanken, ""), (.statistik, "")] where nur?.contains(b.titel) ?? true {
+    for (b, t) in [(Bereich.uebersicht, ""), (.kalender, ""), (.termine, ""), (.aufgaben, "aufgabenIntern"), (.postfach, ""), (.fahrer, ""), (.touren, "touren"), (.faelle, "faelle"), (.firmen, "auftraggeber"), (.personal, "mitarbeiter"), (.zeiten, "mitarbeiter"), (.fuhrpark, "fahrzeuge"), (.lager, "lager"), (.belege(.offen), "belege"), (.eingang, "eingang"), (.abrechnung, ""), (.tanken, ""), (.statistik, "")] where nur?.contains(b.titel) ?? true {
       a.bereich = b; try await Task.sleep(for: .milliseconds(150)); let erster = s.alle(t).filter { t != "touren" || $0.text("datum") == a.tag }.map(\.id).sorted().first
       if case .belege = b { a.auswahl = erster } else { a.satz = b == .postfach ? "SCHADEN|INBOX|2" : erster }
       try await Task.sleep(for: .milliseconds(u["BILDER"] == nil ? 100 : 300)); let v = w.contentView!; v.layoutSubtreeIfNeeded(); XCTAssertEqual(a.bereich, b)
@@ -60,7 +75,7 @@ import XCTest
     s.einstellungen["lagerPlaetze"] = "A1-A12, Halle"; var ware = s.neuesLager(); ware.setze("platz", "A2"); ware.setze("artikel", "Sofa Oslo")
     let plan = [("Lagerplan", AnyView(VStack { Stellplaetze(da: [ware]) }.padding(20).frame(width: 700, height: 300)))]
     let einer = AnyView(NotfallBogen(t: tour)); var ablage = MailRegel(); ablage.von = "x"; let kontrolle = s.fahrzeuge[0]
-    let betrieb: [(String, AnyView)] = [("Notfall", einer), ("Unfall", AnyView(UnfallBogen(t: tour))), ("Kontrolle", AnyView(KontrolleBogen(z: kontrolle, t: tour))), ("Suche", AnyView(SucheBogen())), ("Karten", AnyView(KartenBogen())), ("Datenqualität", AnyView(DatenqualitaetBogen())), ("Einreichen", AnyView(EinreichenBogen(m: m))), ("Nachweis", AnyView(NachweisBogen(a: s.neueAufgabe("✍ Unterweisung Ladungssicherung")))),
+    let betrieb: [(String, AnyView)] = [("Notfall", einer), ("Unfall", AnyView(UnfallBogen(t: tour))), ("Kontrolle", AnyView(KontrolleBogen(z: kontrolle, t: tour))), ("Suche", AnyView(SucheBogen())), ("Neu", AnyView(SucheBogen(s: ">"))), ("Tasten", AnyView(TastenBogen())), ("Karten", AnyView(KartenBogen())), ("Datenqualität", AnyView(DatenqualitaetBogen())), ("Einreichen", AnyView(EinreichenBogen(m: m))), ("Nachweis", AnyView(NachweisBogen(a: s.neueAufgabe("✍ Unterweisung Ladungssicherung")))),
       ("Protokoll", AnyView(ProtokollBogen())), ("Daten", AnyView(DatenEinstellungen().frame(width: 640, height: 580))), ("Darstellung", AnyView(DarstellungEinstellungen().frame(width: 640, height: 580))), ("Regel", AnyView(RegelBogen(r: ablage))), ("QuickStep", AnyView(QuickStepBogen(q: QuickStep()))), ("Regeln", AnyView(MailEinstellungen(seite: "Regeln"))), ("Postvorlagen", AnyView(MailEinstellungen(seite: "Vorlagen"))), ("Abwesend", AnyView(MailEinstellungen(seite: "Abwesenheit"))), ("Ausgang", AnyView(AusgangBogen())),
       ("Eingereicht", AnyView(EingereichteBogen())), ("Stapel", AnyView(EingangStapel(urls: []))), ("Aushilfen", AnyView(AushilfenBogen())), ("Anwesenheit", AnyView(AnwesenheitBogen())), ("Fristenmatrix", AnyView(FristenmatrixBogen())), ("Ausrüstung", AnyView(AusruestungBogen())), ("Abwesenheiten", AnyView(AbwesenheitenBogen())), ("Abwesenheit", AnyView(AbwesenheitBogen(x: neueAbwesenheit("")))),
       ("Interessent", AnyView(InteressentBogen())), ("Anruf", AnyView(AnrufBogen(f: f))), ("Serienmail", AnyView(SerienmailBogen())), ("Vorschüsse", AnyView(VorschuesseBogen(l: [Datensatz(["id": .text("v1"), "mitarbeiterId": .text(m.id), "art": .text("VORSCHUSS"), "weg": .text("BAR"), "datum": .text("2025-03-04"), "betragCent": .zahl(50000)])]))), ("Vorschuss", AnyView(VorschussBogen(d: Datensatz(["id": .text("v2"), "art": .text("VORSCHUSS"), "weg": .text("BAR"), "datum": .text("2025-03-04")]), neu: true, l: []))), ("Scanner", AnyView(ScannerBogen { _ in })), ("Signatur", AnyView(SignaturBogen(s: MailSignatur()))), ("Preise", AnyView(PreiseBogen(f: f))), ("Name", AnyView(NameBogen(titel: "Name", name: "x") { _ in })), ("Status", AnyView(StatusBogen(f: fall)))]

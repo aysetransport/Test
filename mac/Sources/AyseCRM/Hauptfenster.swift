@@ -24,6 +24,12 @@ struct Marke: View {
   }
 }
 
+/// Eintrag der Seitenleiste mit rotem Symbol; auf der roten Auswahl wird es weiß.
+struct NaviLabel: View {
+  let titel: String, bild: String
+  @Environment(\.backgroundProminence) private var grund
+  var body: some View { Label { Text(titel) } icon: { Image(systemName: bild).foregroundStyle(grund == .increased ? .white : Color.marke) } }
+}
 struct Hauptfenster: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
@@ -31,25 +37,40 @@ struct Hauptfenster: View {
   @AppStorage("thema") private var thema = ""
   @AppStorage("bereicheAus") private var aus = ""
   private func leiste(_ t: String, _ zurueck: @escaping () -> Void) -> some View { HStack { Text(t); Button("Rückgängig", action: zurueck) }.padding(10).frame(maxWidth: .infinity).background(.bar) }
-  private func sichtbar(_ l: [Bereich]) -> [Bereich] { let weg = aus.split(separator: ",").map(String.init); return l.filter { !weg.contains($0.titel) } }
+  @AppStorage("navZu") private var navZu = ""
+  private func offen(_ g: String) -> Binding<Bool> { Binding(get: { !navZu.split(separator: ",").contains(Substring(g)) }, set: { an in let l = navZu.split(separator: ",").map(String.init).filter { $0 != g }; navZu = (an ? l : l + [g]).joined(separator: ",") }) }
 
   var body: some View {
     @Bindable var ansicht = ansicht
     NavigationSplitView {
-      List(selection: $ansicht.bereich) {
-        Section("Alltag") { ForEach(sichtbar([.uebersicht, .kalender, .aufgaben, .postfach, .fahrer]), id: \.self, content: punkt) }
-        Section("Betrieb") { ForEach(sichtbar([.touren, .faelle, .firmen, .personal, .zeiten, .fuhrpark, .lager]), id: \.self, content: punkt) }
-        Section("Finanzen") { ForEach(BelegFilter.allCases) { punkt(.belege($0)) }; ForEach(sichtbar([.eingang, .abrechnung, .tanken, .statistik]), id: \.self, content: punkt) }
-      }
+      let weg = aus.split(separator: ",").map(String.init)
+      List(selection: Binding(get: { ansicht.bereich?.navi }, set: { if let b = $0, b != ansicht.bereich?.navi { ansicht.bereich = b } })) {
+        ForEach(Bereich.gruppen, id: \.titel) { g in Section(ui(g.titel), isExpanded: offen(g.titel)) { ForEach(g.bereiche.filter { !weg.contains($0.titel) }, id: \.self, content: punkt) } }
+        Section {
+          SettingsLink { NaviLabel(titel: ui("Einstellungen"), bild: "gearshape") }
+          Button { thema = thema == "" ? "hell" : thema == "hell" ? "dunkel" : "" } label: { NaviLabel(titel: "Darstellung: " + (thema.isEmpty ? "automatisch" : thema), bild: thema == "hell" ? "sun.max" : thema == "dunkel" ? "moon" : "circle.lefthalf.filled") }
+          Button { ansicht.oeffneBogen { TastenBogen() } } label: { NaviLabel(titel: ui("Tastenkürzel"), bild: "keyboard") }
+        }.buttonStyle(.plain)
+      }.listStyle(.sidebar)
       .navigationSplitViewColumnWidth(min: 190, ideal: 215)
       .safeAreaInset(edge: .bottom) { VStack(alignment: .leading, spacing: 8) { if let n = stand.neueApp { Button("Update \(n.version) laden", systemImage: "arrow.down.circle") { NSWorkspace.shared.open(n.adresse) }.help("Lädt das neue DMG im Browser. App beenden, dann nach „Programme“ ziehen.") }; AbgleichZeile() }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.bar) }
     } detail: { inhalt.id(gruppe) }
     .toolbar {
       ToolbarItemGroup(placement: .navigation) {
-        Button("Suchen", systemImage: "magnifyingglass") { ansicht.oeffneBogen { SucheBogen() } }.help("Überall suchen (⌘K)").disabled(stand.token.isEmpty)
-        NeuMenue().disabled(stand.token.isEmpty); FavoritKnopf()
+        Button("Zurück", systemImage: "chevron.left") { ansicht.geheZurueck() }.help("Zurück (Alt+←)").disabled(ansicht.rueckwaerts.isEmpty)
+        Button("Vor", systemImage: "chevron.right") { ansicht.geheVor() }.help("Vor (Alt+→)").disabled(ansicht.vorwaerts.isEmpty)
+      }
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button { ansicht.oeffneBogen { SucheBogen() } } label: { Label("Suchen: Firma, Fall, Tour, Fahrzeug … (⌘K)", systemImage: "magnifyingglass").labelStyle(.titleAndIcon) }.help("Überall suchen, „>“ für Befehle").disabled(stand.token.isEmpty)
+        FavoritKnopf(); NeuMenue().disabled(stand.token.isEmpty)
+        Button("Abgleichen", systemImage: "arrow.triangle.2.circlepath") { gleicheAb(stand, postfach) }.help("Abgleichen und Mails abrufen (F5)").disabled(stand.token.isEmpty || stand.laeuft)
+        SettingsLink { Label("Einstellungen", systemImage: "gearshape") }.help("Einstellungen (⌘,)")
       }
     }
+    .tint(.marke)
+    .onAppear { Tasten.hoere(ansicht, stand, postfach) }
+    .onChange(of: ansicht.ort) { alt, neu in ansicht.merke(alt, neu: neu) }
+    .onChange(of: postfach.ungelesen, initial: true) { let n = postfach.ungelesen; NSApp.dockTile.badgeLabel = n == 0 ? nil : n > 99 ? "99+" : "\(n)" }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if let id = ansicht.ausgang { leiste("Die E-Mail wird gesendet …") { ansicht.holeZurueck(id, postfach) } }
       else if let g = stand.geloescht.last { leiste(stand.geloescht.count == 1 ? "\(tabellenTitel[g.tabelle] ?? "Eintrag") gelöscht" : "\(stand.geloescht.count) Einträge gelöscht") { stand.holeZurueck() } }
@@ -75,14 +96,12 @@ struct Hauptfenster: View {
   }
   /// Alle Beleglisten sind eine Ansicht; sonst verlöre der Wechsel des Filters die Auswahl.
   private var gruppe: String { if case .belege = ansicht.bereich { "belege" } else { ansicht.bereich?.titel ?? "" } }
-  private func punkt(_ b: Bereich) -> some View { Label(ui(b.titel), systemImage: b.bild).badge(anzahl(b)).tag(b) }
+  private func punkt(_ b: Bereich) -> some View { NaviLabel(titel: ui(b.naviTitel), bild: b.bild).badge(anzahl(b)).tag(b) }
   private func anzahl(_ b: Bereich) -> Int {
     switch b {
-    case .belege(let f): [.offen, .ueberfaellig, .entwuerfe].contains(f) ? stand.belege(f).count : 0
-    case .uebersicht: stand.termine().filter { $0.datum <= heute() }.count
+    case .termine: stand.termine().filter { $0.datum <= heute() }.count
     case .faelle: stand.faelle(.faellig).count
     case .fuhrpark: stand.fahrzeuge.filter(stand.brauchtAufmerksamkeit).count
-    case .eingang: stand.eingangsrechnungen().filter(stand.eingangFaellig).count
     case .postfach: postfach.ungelesen
     default: 0
     }
@@ -91,6 +110,7 @@ struct Hauptfenster: View {
     switch ansicht.bereich ?? .uebersicht {
     case .uebersicht: UebersichtAnsicht()
     case .kalender: KalenderAnsicht()
+    case .termine: TermineAnsicht()
     case .aufgaben: AufgabenAnsicht()
     case .postfach: PostfachAnsicht()
     case .fahrer: MeineTourenAnsicht()
@@ -102,14 +122,14 @@ struct Hauptfenster: View {
     case .zeiten: ZeitenAnsicht()
     case .fuhrpark: FuhrparkAnsicht()
     case .statistik: StatistikAnsicht()
-    case .eingang: EingangAnsicht()
-    case .abrechnung: AbrechnungAnsicht()
-    case .tanken: TankAnsicht()
+    case .eingang: FinanzKopf { EingangAnsicht() }
+    case .abrechnung: FinanzKopf { AbrechnungAnsicht() }
+    case .tanken: FinanzKopf { TankAnsicht() }
     case .belege:
-      Geteilt { BelegListe() } rechts: {
+      FinanzKopf { Geteilt { BelegListe() } rechts: {
         if let b = ansicht.auswahl.flatMap(stand.beleg) { BelegAnsicht(id: b.id).id(b.id) }
         else { ContentUnavailableView("Kein Beleg ausgewählt", systemImage: "doc.text", description: Text("Wähle links einen Beleg oder lege mit ⌘N eine Rechnung an.")).frame(maxWidth: .infinity, maxHeight: .infinity) }
-      }
+      } }
     }
   }
 }
@@ -144,17 +164,10 @@ struct BelegListe: View {
     let liste = stand.belege(ansicht.filter ?? .offen, suche: ansicht.suche)
     List(selection: $ansicht.auswahl) {
       Kennzahlen().listRowSeparator(.hidden).selectionDisabled()
-      ForEach(liste) { b in zeile(b).tag(b.id) }
+      ForEach(liste) { b in zeile(b).tag(b.id).contextMenu { BelegKontext(b: b) } }
     }
     .overlay(alignment: .center) {
       if liste.isEmpty { ContentUnavailableView(ansicht.suche.isEmpty ? "Keine Belege" : "Keine Treffer", systemImage: "doc.text.magnifyingglass").allowsHitTesting(false) }
-    }
-    .searchable(text: $ansicht.suche, prompt: "Nummer, Firma, Leistung")
-    .navigationTitle(ansicht.suche.isEmpty ? (ansicht.filter ?? .offen).rawValue : "Suche")
-    .toolbar {
-      FinanzMenue().disabled(stand.token.isEmpty)
-      Menu { Button("Rechnung …") { ansicht.blatt = .neu("RECHNUNG") }; Button("Angebot …") { ansicht.blatt = .neu("ANGEBOT") }; Divider(); Button("Externe Rechnung erfassen …") { ansicht.oeffneBogen { ExterneRechnung() } }; Button("Rechnung aus Touren …") { ansicht.oeffneBogen { AusTouren() } } } label: { Label("Neu", systemImage: "plus") }
-        .disabled(stand.token.isEmpty)
     }
   }
   private func zeile(_ b: Datensatz) -> some View {

@@ -10,7 +10,7 @@ enum Merkliste {
   static func wechsle(_ k: String, _ w: String) { let l = lies(k); UserDefaults.standard.set(l.contains(w) ? l.filter { $0 != w } : l + [w], forKey: k) }
 }
 extension Bereich {
-  static let alleEinfachen: [Bereich] = [.uebersicht, .kalender, .aufgaben, .postfach, .fahrer, .touren, .faelle, .firmen, .personal, .zeiten, .fuhrpark, .lager, .belege(.offen), .eingang, .abrechnung, .tanken, .statistik]
+  static let alleEinfachen: [Bereich] = gruppen.flatMap(\.bereiche) + [.eingang, .abrechnung, .tanken]
   /// Bereiche, deren Einträge sich als Favorit merken lassen, mit ihrer Tabelle.
   var tabelle: String? { switch self { case .faelle: "faelle"; case .firmen: "auftraggeber"; case .personal: "mitarbeiter"; case .fuhrpark: "fahrzeuge"; case .touren: "touren"; case .lager: "lager"; default: nil } }
 }
@@ -35,26 +35,48 @@ extension Ansicht {
     }
   }
   /// Was sich überall neu anlegen lässt; im Neu-Menü und als Befehl in der Suche.
-  func neues(_ stand: Stand) -> [(titel: String, bild: String, los: () -> Void)] {
-    [("Neue Rechnung", "doc.text", { self.blatt = .neu("RECHNUNG") }), ("Neues Angebot", "doc.plaintext", { self.blatt = .neu("ANGEBOT") }),
-      ("Neue Tour", "map", { self.bereich = .touren; self.satz = stand.neueTour(self.tag) }), ("Neuer Schadensfall", "exclamationmark.shield", { self.oeffneBogen { FallBogen(f: stand.neuerFall()) } }),
-      ("Neue Aufgabe", "checklist", { self.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe()) } }), ("Neue Firma", "building.2", { self.oeffneBogen { SatzBogen("Neue Firma", firmaFelder, Datensatz(["id": .text(kennung()), "status": .text("AKTIV")])) { let id = stand.speichereFirma($0); self.zeige(.firmen, id) } } }),
-      ("Neuer Interessent", "person.crop.circle.badge.plus", { self.oeffneBogen { InteressentBogen() } }), ("Neues Personal", "person.2", { self.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } }),
-      ("Neues Fahrzeug", "truck.box", { self.oeffneBogen { FahrzeugBogen(z: Datensatz(["id": .text(kennung()), "status": .text("AKTIV"), "art": .text("TRANSPORTER")])) } }), ("Neue Abwesenheit", "calendar.badge.minus", { self.oeffneBogen { AbwesenheitBogen(x: neueAbwesenheit("")) } })]
+  /// Reihenfolge und Gruppen wie „＋ Neu“ in der Windows-App; was zum offenen Bereich passt, steht oben.
+  func neues(_ stand: Stand, _ postfach: Postfach) -> [(titel: String, bild: String, gruppe: Int, los: () -> Void)] {
+    let liste: [(Bereich, String, String, Int, () -> Void)] = [
+      (.faelle, "Neuer Schadensfall", "exclamationmark.triangle", 0, { self.oeffneBogen { FallBogen(f: stand.neuerFall()) } }),
+      (.touren, "Neue Tour", "truck.box", 0, { self.bereich = .touren; self.satz = stand.neueTour(self.tag) }),
+      (.firmen, "Neue Firma", "building.2", 0, { self.neueFirma(stand) }),
+      (.uebersicht, "Neuer Interessent", "person.crop.circle.badge.plus", 1, { self.oeffneBogen { InteressentBogen() } })]
+      + (postfach.konten.isEmpty ? [] : [(.postfach, "Neue E-Mail", "square.and.pencil", 1, { self.schreibe(postfach) })]) + [
+      (.uebersicht, "Brief schreiben", "envelope", 1, { self.oeffneBogen { BriefBogen() } }),
+      (.aufgaben, "Neue Aufgabe", "checkmark.circle", 1, { self.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe()) } }),
+      (.personal, "Neues Personal", "person.2", 2, { self.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } }),
+      (.kalender, "Neue Abwesenheit", "calendar.badge.minus", 2, { self.oeffneBogen { AbwesenheitBogen(x: neueAbwesenheit("")) } }),
+      (.zeiten, "Fahrerkarte einlesen", "person.text.rectangle", 2, { FahrerkartenBogen.waehle(stand, self) }),
+      (.fuhrpark, "Neues Fahrzeug", "steeringwheel", 2, { self.oeffneBogen { FahrzeugBogen(z: Datensatz(["id": .text(kennung()), "status": .text("AKTIV"), "art": .text("TRANSPORTER")])) } }),
+      (.belege(.offen), "Neue Rechnung", "doc.text", 3, { self.blatt = .neu("RECHNUNG") }),
+      (.uebersicht, "Neues Angebot", "doc.plaintext", 3, { self.blatt = .neu("ANGEBOT") }),
+      (.uebersicht, "Rechnung aus Touren", "doc.badge.gearshape", 3, { self.oeffneBogen { AusTouren() } }),
+      (.uebersicht, "Preis kalkulieren", "plus.forwardslash.minus", 3, { self.oeffneBogen { KalkulatorBogen(k: stand.neueKalkulation()) } }),
+      (.uebersicht, "Monatsabrechnung", "calendar.badge.checkmark", 3, { self.bereich = .abrechnung }),
+      (.uebersicht, "Tour aus Rollkarte (PDF)", "doc.viewfinder", 3, { RollkarteBogen.waehle(self) })]
+    let passt = { (b: Bereich) in b != .uebersicht && b == self.bereich?.navi }
+    return (liste.filter { passt($0.0) } + liste.filter { !passt($0.0) }).map { ($0.1, $0.2, passt($0.0) ? 0 : $0.3, $0.4) }
   }
+  func neueFirma(_ stand: Stand) { oeffneBogen { SatzBogen("Neue Firma", firmaFelder, Datensatz(["id": .text(kennung()), "status": .text("AKTIV")])) { let id = stand.speichereFirma($0); self.zeige(.firmen, id) } } }
 }
-struct NeuMenue: View {
+struct NeuListe: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
-  var body: some View { let l = ansicht.neues(stand); Menu { ForEach(l.indices, id: \.self) { i in Button(l[i].titel, systemImage: l[i].bild, action: l[i].los) } } label: { Label("Neu anlegen", systemImage: "plus.square") }.help("In jedem Bereich etwas neu anlegen") }
+  @Environment(Postfach.self) private var postfach
+  var body: some View { let l = ansicht.neues(stand, postfach); ForEach(l.indices, id: \.self) { i in if i > 0, l[i].gruppe != l[i - 1].gruppe { Divider() }; Button(ui(l[i].titel), systemImage: l[i].bild, action: l[i].los) } }
+}
+struct NeuMenue: View {
+  var body: some View { Menu { NeuListe() } label: { Label("Neu", systemImage: "plus").labelStyle(.titleAndIcon) }.menuStyle(.button).buttonStyle(.borderedProminent).tint(.markeFlaeche).help("In jedem Bereich etwas neu anlegen") }
 }
 struct SucheBogen: View {
   private struct Punkt: Identifiable { let id: Int; let gruppe: String, text: String, unten: String, bild: String; let los: () -> Void }
-  @State private var s = ""
+  @State var s = ""
   @State private var wahl: Int?
   @FocusState private var feld: Bool
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
+  @Environment(Postfach.self) private var postfach
   @Environment(\.openSettings) private var einstellungen
   @Environment(\.dismiss) private var zu
   var body: some View {
@@ -90,13 +112,12 @@ struct SucheBogen: View {
     if !q.hasPrefix(">") { for t in stand.sucheUeberall(q) { treffer(t.gruppe, t) } }
     let passt = { (t: String) in suche.isEmpty || t.localizedCaseInsensitiveContains(suche) }
     guard q.hasPrefix(">") || q.count > 1 else { return l }
-    for n in ansicht.neues(stand) where passt(n.titel) { dazu("Befehle", n.titel, "", n.bild, n.los) }
-    if passt("Fahrerkarte einlesen") { dazu("Befehle", "Fahrerkarte einlesen", "", "person.text.rectangle") { FahrerkartenBogen.waehle(stand, ansicht) } }
+    for n in ansicht.neues(stand, postfach) where passt(n.titel) { dazu("Befehle", n.titel, "", n.bild, n.los) }
     if passt("Sicherung speichern") { dazu("Befehle", "Sicherung speichern", "", "externaldrive") { ansicht.sichereAlles(stand) } }
     if passt("Notfall") { dazu("Befehle", "Notfall", "", "sos") { ansicht.oeffneBogen { NotfallBogen() } } }
     if passt("Datenqualität prüfen") { dazu("Befehle", "Datenqualität prüfen", "", "stethoscope") { ansicht.oeffneBogen { DatenqualitaetBogen() } } }
     if passt("Einstellungen") { dazu("Befehle", "Einstellungen", "", "gearshape") { einstellungen() } }
-    for b in Bereich.alleEinfachen where passt("Gehe zu " + b.titel) { dazu("Befehle", "Gehe zu " + b.titel, "", b.bild) { ansicht.bereich = b } }
+    for b in Bereich.alleEinfachen { let t = b == .belege(.offen) ? b.naviTitel : b.titel; if passt("Gehe zu " + t) { dazu("Befehle", "Gehe zu " + t, "", b.bild) { ansicht.bereich = b } } }
     return l
   }
 }

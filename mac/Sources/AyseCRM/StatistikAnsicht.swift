@@ -18,7 +18,7 @@ struct StatistikAnsicht: View {
         Text("\(datumText(g.von)) – \(datumText(g.bis))" + (stand.einstellung("finanzAb") > g.von ? " · Finanzzahlen ab \(datumText(stand.einstellung("finanzAb")))" : "")).font(.caption).foregroundStyle(.secondary)
       }
       switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis); quoten(g.von, g.bis); case .geld: GeldUebersicht(jahr: String(g.bis.prefix(4))); case .baukasten: BaukastenAnsicht(von: g.von, bis: g.bis) }
-    }.formStyle(.grouped).navigationTitle("Statistik")
+    }.formStyle(.grouped).seitenkopf("Statistik") {}
   }
   @ViewBuilder private func ergebnis(_ von: String, _ bis: String) -> some View {
     let m = stand.guv(von, bis), erloes = m.reduce(0) { $0 + $1.erloes }, erg = m.reduce(0) { $0 + $1.ergebnis }, touren = m.reduce(0) { $0 + $1.touren }, geschaetzt = m.reduce(0) { $0 + $1.geschaetzt }

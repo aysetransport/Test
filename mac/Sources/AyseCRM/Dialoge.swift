@@ -15,7 +15,7 @@ struct Bogen<Inhalt: View>: View {
     VStack(alignment: .leading, spacing: 0) {
       Text(ui(titel)).font(.headline).padding([.horizontal, .top], 20)
       Form { inhalt }.formStyle(.grouped)
-      HStack { Spacer(); if !nurFertig { Button("Abbrechen", role: .cancel) { zu() }.keyboardShortcut(.cancelAction) }; Button(ui(knopf), action: ok).keyboardShortcut(.defaultAction).disabled(gesperrt) }.padding([.horizontal, .bottom], 20)
+      HStack { Spacer(); if !nurFertig { Button("Abbrechen", role: .cancel) { zu() }.keyboardShortcut(.cancelAction) }; Button(ui(knopf), action: ok).keyboardShortcut(.defaultAction).disabled(gesperrt).background { Button("", action: ok).keyboardShortcut(.return, modifiers: .command).disabled(gesperrt).opacity(0).accessibilityHidden(true) } }.padding([.horizontal, .bottom], 20)
     }.frame(width: breite)
   }
 }

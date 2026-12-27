@@ -58,8 +58,7 @@ struct BelegAnsicht: View {
       }
     }
     .formStyle(.grouped)
-    .navigationTitle("\(b.artName) \(b.nummer)")
-    .toolbar { werkzeuge(b) }
+    .knopfleiste(werkzeuge(b))
     .confirmationDialog(frageTitel, isPresented: Binding(get: { frage != nil }, set: { if !$0 { frage = nil } }), presenting: frage) { f in
       switch f {
       case .storno: Button("Stornieren", role: .destructive) { stand.setzeStatus(b, "STORNIERT") }
@@ -84,8 +83,8 @@ struct BelegAnsicht: View {
 
   // MARK: Aktionen
 
-  @ToolbarContentBuilder private func werkzeuge(_ b: Datensatz) -> some ToolbarContent {
-    ToolbarItemGroup {
+  @ViewBuilder private func werkzeuge(_ b: Datensatz) -> some View {
+    Group {
       if !b.wahr("extern") {
         Button { sicherePdf(b) } label: { Label("PDF sichern", systemImage: "arrow.down.doc") }.help("Als PDF sichern")
         Button { Drucker.drucken(stand.belegHtml(b)) } label: { Label("Drucken", systemImage: "printer") }.help("Drucken")

@@ -19,21 +19,18 @@ struct FirmenAnsicht: View {
         if !worte.isEmpty { Picker("Schlagwort", selection: $wort) { Text("Alle").tag(""); ForEach(worte, id: \.self) { Text($0).tag($0) } }.selectionDisabled() }
         Picker("Sortieren", selection: $nachUmsatz) { Text("Name").tag(false); Text("Umsatz").tag(true) }.selectionDisabled()
         ForEach(l) { f in
-          Zeile(titel: stand.voll(f), rechts: wert[f.id].map { $0.umsatz > 0 ? geld($0.umsatz) : "" } ?? "", unten: ansicht.suche.isEmpty ? zeile(stand.schlagworte(f) + [stand.langeKeinKontakt(f) ? "lange kein Kontakt" : ""]) : stand.fundstelle(f, ansicht.suche) ?? "", marke: f.status.isEmpty || f.status == "AKTIV" ? nil : (firmenStatus.wort(f.status).l, firmenStatus.wort(f.status).farbe)).tag(f.id)
+          Zeile(titel: stand.voll(f), rechts: wert[f.id].map { $0.umsatz > 0 ? geld($0.umsatz) : "" } ?? "", unten: ansicht.suche.isEmpty ? zeile(stand.schlagworte(f) + [stand.langeKeinKontakt(f) ? "lange kein Kontakt" : ""]) : stand.fundstelle(f, ansicht.suche) ?? "", marke: f.status.isEmpty || f.status == "AKTIV" ? nil : (firmenStatus.wort(f.status).l, firmenStatus.wort(f.status).farbe)).tag(f.id).contextMenu { FirmaKontext(f: f) }
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Firmen", bild: "building.2").allowsHitTesting(false) } }
     } rechts: { if mehr.count > 1 { mehrere } else if let f = ansicht.satz.flatMap(stand.firma) { FirmaDetail(f: f).id(f.id) } else { Leer(titel: "Keine Firma ausgewählt", bild: "building.2") } }
-    .searchable(text: $ansicht.suche, prompt: "Name, Kontakt, Ort, Schlagwort").navigationTitle("Firmen").onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
-    .toolbar {
+    .onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
+    .seitenkopf("Firmen", suche: $ansicht.suche, hilfe: "Name, Kontakt, Ort, Schlagwort", haupt: ("Firma", { ansicht.neueFirma(stand) })) {
       AnsichtenMenue(art: "firmen", werte: [status, ansicht.suche, wort]) { w in status = w[0]; ansicht.suche = w[1]; wort = w[2] }
-      Menu {
         let liste = stand.anrufliste()
-        Button("Neuer Interessent …") { ansicht.oeffneBogen { InteressentBogen() } }
-        Button("Anrufliste (\(liste.count)) …") { if let f = liste.first { ansicht.oeffneBogen { AnrufBogen(f: f, rest: Array(liste.dropFirst())) } } }.disabled(liste.isEmpty).help("Interessenten ohne Kontakt in den letzten 3 Tagen")
-        Button("Serienmail …") { let w = mehr; ansicht.oeffneBogen { SerienmailBogen(wahl: w) } }
-        Divider(); Button("Firmen aus CSV einlesen …") { importiere() }; Button("Alle Firmendaten sichern (ZIP) …") { ansicht.sichere("CRM_\(heute()).zip", .zip) { stand.crmZip() } }
-      } label: { Label("Vertrieb", systemImage: "phone") }
-      Button("Neue Firma", systemImage: "plus") { ansicht.oeffneBogen { SatzBogen("Neue Firma", firmaFelder, Datensatz(["id": .text(kennung()), "status": .text("AKTIV")])) { ansicht.satz = stand.speichereFirma($0) } } }
+        Button("Interessent …", systemImage: "target") { ansicht.oeffneBogen { InteressentBogen() } }
+        Button("Anrufliste (\(liste.count)) …", systemImage: "phone") { if let f = liste.first { ansicht.oeffneBogen { AnrufBogen(f: f, rest: Array(liste.dropFirst())) } } }.disabled(liste.isEmpty).help("Interessenten ohne Kontakt in den letzten 3 Tagen")
+        Button("Serienmail …", systemImage: "envelope") { let w = mehr; ansicht.oeffneBogen { SerienmailBogen(wahl: w) } }
+        Button("Liste importieren (CSV) …", systemImage: "square.and.arrow.down") { importiere() }; Button("Alle Firmendaten sichern (ZIP) …") { ansicht.sichere("CRM_\(heute()).zip", .zip) { stand.crmZip() } }
     }
   }
   private func passt(_ f: Datensatz) -> Bool { status.isEmpty || (status == "PAUSE" ? stand.langeKeinKontakt(f) : firmenStatus.wort(f.status).k == status) }
@@ -66,7 +63,7 @@ private struct FirmaDetail: View {
         HStack {
           Button("Anruf …", systemImage: "phone") { ansicht.oeffneBogen { AnrufBogen(f: f) } }.help("Anrufen und Ergebnis festhalten")
           if let u = webseite { Link(destination: u) { Label("Website", systemImage: "safari") } }
-          Menu("Wiedervorlage") { ForEach([("Morgen", 1), ("In einer Woche", 7), ("In zwei Wochen", 14), ("In einem Monat", 30)], id: \.1) { t, n in Button(t) { stand.merke("aufgaben", Datensatz(["id": .text(kennung()), "firmaId": .text(f.id), "faelligAm": .text(plusTage(heute(), n)), "text": .text("Nachfassen"), "kontakt": .text(""), "erledigt": .bool(false)])) } } }.fixedSize()
+          WiedervorlageMenue(f: f).fixedSize()
         }
       }
       FelderAnzeige(abschnitte: firmaFelder, d: f, ohne: ["name", "rechtsform"])

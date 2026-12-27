@@ -20,8 +20,8 @@ struct UebersichtAnsicht: View {
   @State private var schnell = ""
   var body: some View {
     Form { ForEach(Karte.lies(karten).filter(\.an).map(\.karte)) { karte($0) } }
-      .formStyle(.grouped).navigationTitle("Übersicht")
-      .toolbar {
+      .formStyle(.grouped)
+      .seitenkopf("Übersicht") {
         Button("Notfall", systemImage: "sos") { ansicht.oeffneBogen { NotfallBogen() } }.help("Notrufnummern und Unfall-Checkliste")
         Menu { Button("Tagesbriefing kopieren") { ansicht.kopiere(stand.tagesbriefing()) }; Button("Tagesbriefing per WhatsApp …") { whatsapp("", stand.tagesbriefing()) }; Divider(); Button("Datenqualität prüfen …") { ansicht.oeffneBogen { DatenqualitaetBogen() } }; Button("Übersicht anpassen …") { ansicht.oeffneBogen { KartenBogen() } } } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
       }

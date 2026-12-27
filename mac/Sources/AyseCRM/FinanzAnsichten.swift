@@ -5,6 +5,7 @@ import Vision
 
 // MARK: Eingangsrechnungen
 
+@MainActor func neueEingangsrechnung() -> Datensatz { Datensatz(["id": .text(kennung()), "art": .text("RECHNUNG"), "datum": .text(heute()), "status": .text("OFFEN"), "kategorie": .text("SONSTIGES")]) }
 struct EingangAnsicht: View {
   @Environment(Stand.self) private var stand
   @Environment(Ansicht.self) private var ansicht
@@ -22,22 +23,19 @@ struct EingangAnsicht: View {
     } rechts: {
       if let e = ansicht.satz.flatMap({ stand.satz("eingangsrechnungen", $0) }) { detail(e) } else { vorschlag }
     }
-    .searchable(text: $ansicht.suche, prompt: "Lieferant, Nummer").navigationTitle("Eingangsrechnungen")
-    .toolbar {
+    .knopfleiste(Group {
       Button("E-Rechnung einlesen …", systemImage: "square.and.arrow.down") { liesEin() }.help("XRechnung (XML) oder ZUGFeRD-PDF")
       let n = stand.eingereichteBelege().count
       if n > 0 { Button("Belege der Fahrer (\(n))", systemImage: "camera") { ansicht.oeffneBogen { EingereichteBogen() } }.help("Von Fahrern eingereichte Belege prüfen") }
       Button("Scans einlesen …", systemImage: "doc.viewfinder") { let u = waehleDateien([.pdf, .image]); if !u.isEmpty { ansicht.oeffneBogen { EingangStapel(urls: u) } } }.help("Mehrere gescannte Rechnungen auf einmal erfassen")
       Button("Scannen …", systemImage: "scanner") { ansicht.oeffneBogen { ScannerBogen { u in ansicht.oeffneBogen { EingangStapel(urls: u) } } } }.help("Rechnungen mit dem Scanner erfassen")
-      Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { EingangBogen(neu()) } }
-    }
+    })
     .dropDestination(for: URL.self) { l, _ in l.forEach(lies); return !l.isEmpty }
   }
-  private func neu() -> Datensatz { Datensatz(["id": .text(kennung()), "art": .text("RECHNUNG"), "datum": .text(heute()), "status": .text("OFFEN"), "kategorie": .text("SONSTIGES")]) }
   private func liesEin() { waehleDateien([.pdf, .xml]).forEach(lies) }
   private func lies(_ u: URL) {
     do {
-      let d = try Data(contentsOf: u), r = try eRechnungLesen(d); var e = neu()
+      let d = try Data(contentsOf: u), r = try eRechnungLesen(d); var e = neueEingangsrechnung()
       if stand.alle("eingangsrechnungen").contains(where: { normal($0.nummer) == normal(r.nummer) && normal($0.text("lieferant")) == normal(r.verkaeufer.name) }) { ansicht.meldung = "Die Rechnung \(r.nummer) von \(r.verkaeufer.name) ist schon erfasst."; return }
       e.setze("art", r.gutschrift ? "GUTSCHRIFT" : "RECHNUNG"); e.setze("lieferant", r.verkaeufer.name); e.setze("nummer", r.nummer); e.setzeDatum("datum", r.datum); e.setzeDatum("faelligAm", r.faellig); e.setze("iban", r.iban); e.felder["eRechnung"] = .bool(true)
       e.setze("notiz", r.posten.prefix(20).map(\.bez).filter { !$0.isEmpty }.joined(separator: "\n"))
@@ -214,7 +212,7 @@ struct AbrechnungAnsicht: View {
         Button("Buchhaltungs-CSV sichern …") { ansicht.sichereCsv("Buchhaltung_\(monat)", stand.buchhaltungCsv(von: von, bis: bis)) }
         Button("Paket für das Steuerbüro (ZIP) …") { Task { let p = await stand.steuerberaterPaket(von: von, bis: bis); ansicht.sichere("Steuerberater_\(monat).zip", .zip) { p.daten }; if p.fehlt > 0 { ansicht.meldung = "\(p.fehlt) Belegdateien konnten nicht geladen werden und fehlen im Paket." } } }.help("Ausgangsbuch, Eingangsrechnungen und Tankbelege mit allen Belegdateien")
       }
-    }.formStyle(.grouped).navigationTitle("Abrechnung").onChange(of: monat) { ohne = [] }
+    }.formStyle(.grouped).onChange(of: monat) { ohne = [] }
   }
 }
 
@@ -277,7 +275,7 @@ struct TankAnsicht: View {
         Spacer(); Text("\(voll.count) Belege · \(geld(summe))").monospacedDigit(); Button("Alle sichern") { sichere() }.buttonStyle(.borderedProminent).disabled(voll.isEmpty || liest > 0)
       }
       Text("Orange = vom Foto gelesen, bitte prüfen. Rot = fehlt oder passt nicht.").font(.caption).foregroundStyle(.secondary)
-    }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).navigationTitle("Tankbelege")
+    }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .dropDestination(for: URL.self) { u, _ in lies(u); return !u.isEmpty }
   }
   private func feld(_ t: String, _ w: Binding<String>, _ b: Double, _ falsch: Bool, _ unsicher: Bool) -> some View {

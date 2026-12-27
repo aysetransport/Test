@@ -14,20 +14,18 @@ struct PersonalAnsicht: View {
         ForEach(l) { m in let s = stand.tagesstatus(m), f = stand.fristen(mitarbeiter: m).first { $0.tage <= fristVorlauf }; Zeile(titel: m.text("name"), unten: zeile([maRollen.wort(m.text("rolle")).l, f.map { $0.titel + " " + $0.text } ?? ""]), marke: (s.text, s.farbe)).tag(m.id) }
       }.overlay { if l.isEmpty { Leer(titel: "Kein Personal", bild: "person.2").allowsHitTesting(false) } }
     } rechts: { if let m = ansicht.satz.flatMap(stand.mitarbeiter) { MaDetail(m: m).id(m.id) } else { Leer(titel: "Niemand ausgewählt", bild: "person.2") } }
-    .searchable(text: $ansicht.suche, prompt: "Name, Telefon, Personalnummer").navigationTitle("Personal")
-    .toolbar {
+    .seitenkopf("Personal", suche: $ansicht.suche, hilfe: "Name, Telefon, Personalnummer", haupt: ("Mitarbeiter", { ansicht.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } })) {
+      Button("Abwesenheiten …") { ansicht.oeffneBogen { AbwesenheitenBogen() } }; Button("Anwesenheitsliste …") { ansicht.oeffneBogen { AnwesenheitBogen() } }
+      Button("Fristen-Matrix …") { ansicht.oeffneBogen { FristenmatrixBogen() } }; if stand.istAdmin { Button("Aushilfen abrechnen …") { ansicht.oeffneBogen { AushilfenBogen() } } }
+      Button("Rundnachricht …") { ansicht.oeffneBogen { RundnachrichtBogen() } }; Button("Ausrüstung …") { ansicht.oeffneBogen { AusruestungBogen() } }
       Menu {
         Button("Fahrerkarten einlesen …") { FahrerkartenBogen.waehle(stand, ansicht) }
         Button("Personal-Datei einlesen …") { PersonalImportBogen.waehle(stand, ansicht) }
         Button("Doppelte suchen …") { ansicht.oeffneBogen { DoppelteBogen() } }
         Divider()
-        Button("Abwesenheiten aller …") { ansicht.oeffneBogen { AbwesenheitenBogen() } }; Button("Anwesenheitsliste …") { ansicht.oeffneBogen { AnwesenheitBogen() } }
-        Button("Fristen- und Schulungsmatrix …") { ansicht.oeffneBogen { FristenmatrixBogen() } }; Button("Ausgegebene Ausrüstung …") { ansicht.oeffneBogen { AusruestungBogen() } }
-        if stand.istAdmin { Button("Vorschüsse …") { ansicht.oeffneBogen { VorschuesseBogen() } }; Button("Aushilfen abrechnen …") { ansicht.oeffneBogen { AushilfenBogen() } } }
-        Button("Rundnachricht …") { ansicht.oeffneBogen { RundnachrichtBogen() } }
-        Divider(); Button("Personal als CSV …") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }
+        if stand.istAdmin { Button("Vorschüsse …") { ansicht.oeffneBogen { VorschuesseBogen() } } }
+        Button("Personal als CSV …") { ansicht.sichereCsv("Personal_\(heute())", stand.personalCsv()) }
       } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
-      Button("Neu", systemImage: "plus") { ansicht.oeffneBogen { MaBogen(m: Datensatz(["id": .text(kennung()), "aktiv": .bool(true), "rolle": .text("BEIDES")])) } }
     }
   }
 }
@@ -119,8 +117,7 @@ struct ZeitenAnsicht: View {
         }
       }
     } rechts: { if let m = ansicht.satz.flatMap(stand.mitarbeiter) { detail(m) } else { Leer(titel: "Niemand ausgewählt", bild: "clock") } }
-    .navigationTitle("Zeiten")
-    .toolbar {
+    .seitenkopf("Zeiterfassung") {
       DruckMenue(titel: "Stundenzettel", name: "Stundenzettel_\(monat)") { stand.stundenzettelHtml(ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l, monat) }
       Button("Excel", systemImage: "tablecells.badge.ellipsis") { let p = ansicht.satz.flatMap(stand.mitarbeiter).map { [$0] } ?? l; ansicht.sichere("Zeiten_\(monat).xlsx", .xlsx) { stand.zeitenXlsx(p, monat) } }.help("Arbeitszeiten als Excel-Mappe")
       Button("Lohnbüro-CSV", systemImage: "tablecells") {

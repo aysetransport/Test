@@ -18,12 +18,12 @@ struct FaelleAnsicht: View {
           VStack(alignment: .leading, spacing: 3) {
             Zeile(titel: stand.anzeigeName(f), rechts: zeile([f.text("kundeName"), f.text("kundeFirma")]).isEmpty ? "" : f.text("fallnummer"), unten: zeile([f.text("auftraggeber"), schadensarten.text(f.text("schadensart"))]), marke: (fallStatus.wort(f.status).l, fallStatus.wort(f.status).farbe))
             if stand.fallOffen(f) { Text(d.text).font(.caption).modifier(Ampel(farbe: d.farbe)) }
-          }.tag(f.id)
+          }.tag(f.id).contextMenu { FallKontext(f: f) }
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Fälle", bild: "exclamationmark.shield").allowsHitTesting(false) } }
     } rechts: { if mehr.count > 1 { mehrere } else if let f = ansicht.satz.flatMap({ stand.satz("faelle", $0) }) { FallDetail(f: f).id(f.id) } else { Leer(titel: "Kein Fall ausgewählt", bild: "exclamationmark.shield") } }
-    .searchable(text: $ansicht.suche, prompt: "Fallnummer, Name, Auftraggeber").navigationTitle("Schäden").onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
-    .toolbar { AnsichtenMenue(art: "faelle", werte: [filter.rawValue, ansicht.suche]) { w in filter = FallFilter(rawValue: w[0]) ?? .offen; ansicht.suche = w[1] }; Button("Excel", systemImage: "tablecells.badge.ellipsis") { ansicht.sichere("Schadens-Tracker_\(heute()).xlsx", .xlsx) { stand.schadenTrackerXlsx() } }.help("Schadens-Tracker als Excel-Mappe"); Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Schadensfaelle_\(heute())", stand.faelleCsv()) }; Button("Neuer Fall", systemImage: "plus") { ansicht.oeffneBogen { FallBogen(f: stand.neuerFall()) } } }
+    .onChange(of: ansicht.satz) { if mehr.count > 1 { mehr = [] } }
+    .seitenkopf("Schadensfälle", suche: $ansicht.suche, hilfe: "Fallnummer, Name, Auftraggeber", haupt: ("Neuer Fall", { ansicht.oeffneBogen { FallBogen(f: stand.neuerFall()) } })) { AnsichtenMenue(art: "faelle", werte: [filter.rawValue, ansicht.suche]) { w in filter = FallFilter(rawValue: w[0]) ?? .offen; ansicht.suche = w[1] }; Button("Excel", systemImage: "tablecells.badge.ellipsis") { ansicht.sichere("Schadens-Tracker_\(heute()).xlsx", .xlsx) { stand.schadenTrackerXlsx() } }.help("Schadens-Tracker als Excel-Mappe"); Button("CSV", systemImage: "tablecells") { ansicht.sichereCsv("Schadensfaelle_\(heute())", stand.faelleCsv()) } }
   }
   private var mehrere: some View {
     let l = mehr.compactMap { stand.satz("faelle", $0) }

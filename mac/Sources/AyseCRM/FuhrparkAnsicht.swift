@@ -20,8 +20,8 @@ struct FuhrparkAnsicht: View {
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Fahrzeuge", bild: "truck.box").allowsHitTesting(false) } }
     } rechts: { if let z = ansicht.satz.flatMap({ stand.satz("fahrzeuge", $0) }) { FahrzeugDetail(z: z).id(z.id) } else { Leer(titel: "Kein Fahrzeug ausgewählt", bild: "truck.box") } }
-    .searchable(text: $ansicht.suche, prompt: "Kennzeichen, Marke, Fahrer").navigationTitle("Fuhrpark")
-    .toolbar {
+    .seitenkopf("Fuhrpark", suche: $ansicht.suche, hilfe: "Kennzeichen, Marke, Fahrer", haupt: ("Fahrzeug", { ansicht.oeffneBogen { FahrzeugBogen(z: Datensatz(["id": .text(kennung()), "status": .text("AKTIV"), "art": .text("TRANSPORTER")])) } })) {
+      Button("Tankbelege", systemImage: "fuelpump") { ansicht.bereich = .tanken }
       Menu {
         Button("Bußgeld-Anhörung beantworten …") { ansicht.oeffneBogen { BussgeldBogen(kz: ansicht.satz.flatMap { stand.satz("fahrzeuge", $0) }?.text("kennzeichen") ?? "") } }
         Button("Fahrzeuge als CSV …") { ansicht.sichereCsv("Fahrzeuge_\(heute())", stand.fahrzeugeCsv()) }; Button("Fahrzeugakten als CSV …") { ansicht.sichereCsv("Fahrzeugakten_\(heute())", stand.fahrzeugakteCsv()) }
@@ -29,7 +29,6 @@ struct FuhrparkAnsicht: View {
         let d = stand.doppelteFahrzeuge()
         if !d.isEmpty { Menu("Mögliche Doppelte (\(d.count))") { ForEach(d.indices, id: \.self) { i in Button("\(d[i].1.text("kennzeichen")) in \(d[i].0.text("kennzeichen")) überführen …") { fuehreZusammen(d[i].1, d[i].0) } } } }
       } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
-      Button("Neues Fahrzeug", systemImage: "plus") { ansicht.oeffneBogen { FahrzeugBogen(z: Datensatz(["id": .text(kennung()), "status": .text("AKTIV"), "art": .text("TRANSPORTER")])) } }
     }
   }
   private func importiere() {
@@ -90,13 +89,12 @@ private struct FahrzeugDetail: View {
       AnlagenTeil(id: z.id, arten: fahrzeugDokumente)
     }.formStyle(.grouped)
     .safeAreaInset(edge: .bottom) {
-      HStack {
+      Umbruch {
         Button("Löschen …", role: .destructive) { ansicht.frage("„\(z.text("kennzeichen"))“ löschen?", "Die Fahrzeugakte und alle Dokumente werden auf allen Geräten gelöscht. Verkaufte Fahrzeuge besser auf „Abgemeldet / verkauft“ setzen.", "Löschen") { ansicht.satz = nil; stand.loescheFahrzeug(z) } }
         DruckMenue(titel: "QR-Aufkleber", name: "QR_\(z.text("kennzeichen"))") { stand.fahrzeugQrHtml(z) }.fixedSize().help("Ins Fahrzeug kleben: Fahrer scannen ihn mit dem Handy zum Tanken, für Schäden und den km-Stand")
-        Spacer()
         Menu("Eintragen") { Button("Abfahrtskontrolle …") { ansicht.oeffneBogen { KontrolleBogen(z: z) } }; Divider(); ForEach(["TANKEN", "KM", "SCHADEN"], id: \.self) { a in Button(fahrzeugEintraege.text(a) + " …") { bearbeite(Datensatz(["id": .text(kennung()), "fahrzeugId": .text(z.id), "art": .text(a), "datum": .text(heute())])) } } }.fixedSize()
         Button("Bußgeld …") { ansicht.oeffneBogen { BussgeldBogen(kz: z.text("kennzeichen")) } }; Button("Aufgabe …") { ansicht.oeffneBogen { AufgabeBogen(a: stand.neueAufgabe(bezug: ("fahrzeug", z.id))) } }; Button("Bearbeiten …") { ansicht.oeffneBogen { FahrzeugBogen(z: z) } }.buttonStyle(.borderedProminent)
-      }.padding(12).background(.bar)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.bar)
     }
   }
   private func bearbeite(_ x: Datensatz) {
