@@ -18,12 +18,12 @@ struct UebersichtAnsicht: View {
     let h = heute(), t = stand.termine(), touren = stand.touren(am: h), offen = stand.alle("belege").filter(stand.istOffen), bis = plusTage(h, 14)
     Form {
       Section {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 10), count: 3), spacing: 10) {
           knopf(.touren) { Kachel(titel: "Touren heute", wert: "\(touren.count)") }
           knopf(.faelle) { Kachel(titel: "Offene Schadensfälle", wert: "\(stand.faelle(.offen).count)") }
           knopf(.belege(.offen)) { Kachel(titel: "Offene Rechnungen", wert: geld(offen.reduce(0) { $0 + stand.offen($1) })) }
-          knopf(.belege(.ueberfaellig)) { let u = offen.filter(stand.istUeberfaellig); Kachel(titel: "Überfällig (\(u.count))", wert: geld(u.reduce(0) { $0 + stand.offen($1) }), farbe: u.isEmpty ? .primary : .red) }
-          Kachel(titel: "Umsatz \(monatText(h)) (netto)", wert: geld(stand.alle("belege").filter { $0.text("datum").hasPrefix(h.prefix(7)) }.reduce(0) { $0 + stand.umsatz($1) }))
+          knopf(.belege(.ueberfaellig)) { let u = offen.filter(stand.istUeberfaellig); Kachel(titel: "Überfällig (\(u.count))", wert: geld(u.reduce(0) { $0 + stand.offen($1) }), farbe: u.isEmpty ? .primary : Farbe.rot.farbe) }
+          Kachel(titel: "Umsatz Monat (netto)", wert: geld(stand.alle("belege").filter { $0.text("datum").hasPrefix(h.prefix(7)) }.reduce(0) { $0 + stand.umsatz($1) }))
           knopf(.personal) { Kachel(titel: "Heute abwesend", wert: "\(stand.aktivesPersonal.filter { stand.abwesend($0.id, h) != nil }.count)") }
         }
       }
@@ -55,16 +55,16 @@ struct KalenderAnsicht: View {
           ForEach(weg, id: \.0.id) { m, a in Label("\(m.text("name")): \(a.text("grund"))", systemImage: "person.slash").foregroundStyle(.secondary) }
           if l.isEmpty && touren.isEmpty && weg.isEmpty { Text("Keine Einträge").foregroundStyle(.secondary) }
         }
-      }.frame(minHeight: 160)
-    }.padding(16).navigationTitle("Kalender")
+      }.listStyle(.inset).frame(minHeight: 160)
+    }.padding(16).navigationTitle("Kalender").onAppear { monat = String(ansicht.tag.prefix(7)) }
   }
   private func feld(_ tag: String, _ termine: [String: [Termin]]) -> some View {
     let drin = tag.hasPrefix(monat), n = stand.touren(am: tag).count, t = termine[tag] ?? [], frei = stand.feiertag(tag)
     return Button { ansicht.tag = tag } label: {
       VStack(alignment: .leading, spacing: 2) {
-        Text("\(Int(tag.suffix(2)) ?? 0)").fontWeight(tag == heute() ? .bold : .regular).foregroundStyle(tag == heute() ? Color.accentColor : frei.isEmpty && wochentagNr(tag) != 0 ? .primary : .red)
+        Text("\(Int(tag.suffix(2)) ?? 0)").fontWeight(tag == heute() ? .bold : .regular).padding(.horizontal, tag == heute() ? 6 : 0).background(tag == heute() ? Color.accentColor : .clear, in: Capsule()).foregroundStyle(tag == heute() ? .white : frei.isEmpty && wochentagNr(tag) != 0 ? .primary : Farbe.rot.farbe)
         if n > 0 { Text("\(n) Tour\(n == 1 ? "" : "en")").font(.caption).foregroundStyle(.secondary) }
-        if !t.isEmpty { Text("\(t.count) Termin\(t.count == 1 ? "" : "e")").font(.caption).foregroundStyle(tag < heute() ? .red : .orange) }
+        if !t.isEmpty { Text("\(t.count) Termin\(t.count == 1 ? "" : "e")").font(.caption).foregroundStyle((tag < heute() ? Farbe.rot : .gelb).farbe) }
         Spacer(minLength: 0)
       }.lineLimit(1).padding(6).frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading).background(tag == ansicht.tag ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.4)), in: RoundedRectangle(cornerRadius: 6)).opacity(drin ? 1 : 0.45)
     }.buttonStyle(.plain).help(frei).accessibilityLabel("\(datumMitTag(tag)), \(n) Touren, \(t.count) Termine")
@@ -137,8 +137,8 @@ struct LagerAnsicht: View {
     } rechts: {
       if let x = ansicht.satz.flatMap({ stand.satz("lager", $0) }) {
         Form {
-          LabeledContent("Auftraggeber", value: stand.firma(x.text("firmaId"))?.text("name") ?? "–")
-          FelderAnzeige(abschnitte: [Abschnitt("Ware", lagerFelder + [Feld("ausgang", "Ausgang", .datum), Feld("abgerechnetBis", "Lagergeld abgerechnet bis", .datum)])], d: x)
+          Kopf(titel: x.text("artikel")); LabeledContent("Auftraggeber", value: stand.firma(x.text("firmaId"))?.text("name") ?? "–")
+          FelderAnzeige(abschnitte: [Abschnitt("Ware", lagerFelder + [Feld("ausgang", "Ausgang", .datum), Feld("abgerechnetBis", "Lagergeld abgerechnet bis", .datum)])], d: x, ohne: ["artikel"])
           LabeledContent("Im Lager", value: "\(stand.lagerTage(x)) Tage")
           if x.status != "AUSGELAGERT" {
             Section("Auslagern") {
@@ -151,7 +151,7 @@ struct LagerAnsicht: View {
         }.formStyle(.grouped)
       } else {
         let da = stand.lager(im: true), v = da.reduce(0) { $0 + $1.cent("volumenL") }, kap = mengeLesen(stand.einstellung("lagerKapazitaet"))
-        VStack { HStack { Kachel(titel: "Einträge", wert: "\(da.count)"); Kachel(titel: "Volumen" + (kap.map { " von \(zahlText($0)) m³" } ?? ""), wert: dezimal(Double(v) / 1000) + " m³"); Kachel(titel: "Lagergeld je Monat", wert: geld(da.reduce(0) { $0 + $1.cent("satzCent") })) }; Stellplaetze(da: da) }.padding(20)
+        VStack { Kacheln { Kachel(titel: "Einträge", wert: "\(da.count)"); Kachel(titel: "Volumen" + (kap.map { " von \(zahlText($0)) m³" } ?? ""), wert: dezimal(Double(v) / 1000) + " m³"); Kachel(titel: "Lagergeld je Monat", wert: geld(da.reduce(0) { $0 + $1.cent("satzCent") })) }; Stellplaetze(da: da) }.padding(20)
       }
     }
     .searchable(text: $ansicht.suche, prompt: "Artikel, Kunde, Platz").navigationTitle("Lager")

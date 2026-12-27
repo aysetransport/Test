@@ -28,8 +28,9 @@ private struct FirmaDetail: View {
     let belege = stand.vonFirma("belege", f.id).sorted { $0.text("datum") > $1.text("datum") }, offen = belege.filter(stand.istOffen), faelle = stand.alle("faelle").filter { stand.gehoert($0, zu: f) }, touren = stand.tourenVonFirma(f), w = stand.kundenwerte[f.id]
     Form {
       Section {
-        HStack { Kachel(titel: "Umsatz" + (w.map { " · Klasse " + $0.klasse } ?? ""), wert: geld(w?.umsatz ?? 0)); Kachel(titel: "Offen (\(offen.count))", wert: geld(offen.reduce(0) { $0 + stand.offen($1) }), farbe: offen.contains(where: stand.istUeberfaellig) ? .red : .primary); Kachel(titel: "Touren", wert: "\(touren.count)"); Kachel(titel: "Schadensfälle", wert: "\(faelle.count)") }
-        if stand.langeKeinKontakt(f) { Label("Seit über \(kontaktPauseTage) Tagen kein Kontakt eingetragen", systemImage: "phone.badge.waveform").foregroundStyle(.orange) }
+        Kopf(titel: stand.voll(f))
+        Kacheln { Kachel(titel: "Umsatz" + (w.map { " · Klasse " + $0.klasse } ?? ""), wert: geld(w?.umsatz ?? 0)); Kachel(titel: "Offen (\(offen.count))", wert: geld(offen.reduce(0) { $0 + stand.offen($1) }), farbe: offen.contains(where: stand.istUeberfaellig) ? Farbe.rot.farbe : .primary); Kachel(titel: "Touren", wert: "\(touren.count)"); Kachel(titel: "Schadensfälle", wert: "\(faelle.count)") }
+        if stand.langeKeinKontakt(f) { Label("Seit über \(kontaktPauseTage) Tagen kein Kontakt eingetragen", systemImage: "phone.badge.waveform").foregroundStyle(Farbe.gelb.farbe) }
       }
       FelderAnzeige(abschnitte: firmaFelder, d: f, ohne: ["name", "rechtsform"])
       ForEach(firmenteile) { teil in

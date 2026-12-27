@@ -31,7 +31,7 @@ struct Anmeldung: View {
       Picker("Anmelden mit", selection: $mitPin) { Text("Benutzername").tag(false); Text("Cloud-PIN").tag(true) }.pickerStyle(.segmented)
       if !mitPin { TextField("Benutzername", text: $login).textContentType(.username) }
       SecureField(mitPin ? "PIN" : "Passwort", text: $passwort).textContentType(.password)
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.red) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       if laeuft { Text("Der erste Abgleich lädt alle Daten und kann eine Minute dauern.").font(.callout).foregroundStyle(.secondary) }
     }
   }
@@ -147,7 +147,7 @@ struct Berichtigen: View {
     Bogen(titel: "\(b.artName) \(b.nummer) berichtigen", knopf: "Übernehmen", gesperrt: (cent ?? -1) < 0, ok: {
       if let x = stand.beleg(b.id) { stand.berichtigen(x, status: status, bezahlt: cent ?? 0, am: isoTag(am), mahnstufe: mahnstufe, grund: grund) }; zu()
     }) {
-      if let ersetzt { Text("Ersetzt durch \(ersetzt.nummer). Um diese Rechnung wieder gültig zu machen, zuerst die Korrekturrechnung stornieren.").foregroundStyle(.orange) }
+      if let ersetzt { Text("Ersetzt durch \(ersetzt.nummer). Um diese Rechnung wieder gültig zu machen, zuerst die Korrekturrechnung stornieren.").foregroundStyle(Farbe.gelb.farbe) }
       Picker("Status", selection: $status) { ForEach(wahl, id: \.0) { Text($0.1).tag($0.0) } }.disabled(ersetzt != nil)
       if b.art == "RECHNUNG", status != "ENTWURF" {
         TextField("Bereits bezahlt (€)", text: $bezahlt)

@@ -15,7 +15,7 @@ struct FaelleAnsicht: View {
           let d = stand.faelligkeit(f)
           VStack(alignment: .leading, spacing: 3) {
             Zeile(titel: stand.anzeigeName(f), rechts: zeile([f.text("kundeName"), f.text("kundeFirma")]).isEmpty ? "" : f.text("fallnummer"), unten: zeile([f.text("auftraggeber"), schadensarten.text(f.text("schadensart"))]), marke: (fallStatus.wort(f.status).l, fallStatus.wort(f.status).farbe))
-            if stand.fallOffen(f) { Text(d.text).font(.caption).foregroundStyle(d.farbe.farbe) }
+            if stand.fallOffen(f) { Text(d.text).font(.caption).modifier(Ampel(farbe: d.farbe)) }
           }.tag(f.id)
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Fälle", bild: "exclamationmark.shield").allowsHitTesting(false) } }
@@ -43,7 +43,7 @@ private struct FallDetail: View {
     let d = stand.faelligkeit(f)
     Form {
       Section {
-        LabeledContent("Fall \(f.text("fallnummer"))") { Marke(marke: (fallStatus.wort(f.status).l, fallStatus.wort(f.status).farbe)) }
+        Kopf(titel: "Fall \(f.text("fallnummer"))", marke: (fallStatus.wort(f.status).l, fallStatus.wort(f.status).farbe))
         if stand.fallOffen(f) { LabeledContent("Wiedervorlage") { VStack(alignment: .trailing) { Text(d.text).foregroundStyle(d.farbe.farbe); if !f.text("wiedervorlageNotiz").isEmpty { Text(f.text("wiedervorlageNotiz")).font(.caption).foregroundStyle(.secondary) } } } }
         if let t = stand.satz("touren", f.text("tourId")) { LabeledContent("Tour") { Button(datumText(t.text("datum")) + " · " + stand.tourText(t)) { ansicht.zeigeTour(t) }.buttonStyle(.link) } }
         if let x = stand.firma(f.text("auftraggeberUuid")) { LabeledContent("Auftraggeber") { Button(stand.voll(x)) { ansicht.zeige(.firmen, x.id) }.buttonStyle(.link) } }

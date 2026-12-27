@@ -13,7 +13,8 @@ struct StatistikAnsicht: View {
     let g = zeitraum.grenzen()
     Form {
       Section {
-        HStack { Picker("Ansicht", selection: $seite) { ForEach(Seite.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize(); Spacer(); Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }.fixedSize() }
+        Picker("Ansicht", selection: $seite) { ForEach(Seite.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+        Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }
         Text("\(datumText(g.von)) – \(datumText(g.bis))" + (stand.einstellung("finanzAb") > g.von ? " · Finanzzahlen ab \(datumText(stand.einstellung("finanzAb")))" : "")).font(.caption).foregroundStyle(.secondary)
       }
       switch seite { case .guv: ergebnis(g.von, g.bis); case .vergleich: vergleich(g.von, g.bis); case .besten: besten(g.von, g.bis); case .baukasten: BaukastenAnsicht(von: g.von, bis: g.bis) }
@@ -22,7 +23,7 @@ struct StatistikAnsicht: View {
   @ViewBuilder private func ergebnis(_ von: String, _ bis: String) -> some View {
     let m = stand.guv(von, bis), erloes = m.reduce(0) { $0 + $1.erloes }, erg = m.reduce(0) { $0 + $1.ergebnis }, touren = m.reduce(0) { $0 + $1.touren }, geschaetzt = m.reduce(0) { $0 + $1.geschaetzt }
     Section {
-      HStack { Kachel(titel: "Erlös (netto)", wert: geld(erloes)); Kachel(titel: "Kosten (kalkuliert)", wert: geld(erloes - erg)); Kachel(titel: "Ergebnis", wert: geld(erg), farbe: erg < 0 ? .red : .primary); Kachel(titel: "Gefahrene Touren", wert: "\(touren)") }
+      Kacheln { Kachel(titel: "Erlös (netto)", wert: geld(erloes)); Kachel(titel: "Kosten (kalkuliert)", wert: geld(erloes - erg)); Kachel(titel: "Ergebnis", wert: geld(erg), farbe: erg < 0 ? Farbe.rot.farbe : .primary); Kachel(titel: "Gefahrene Touren", wert: "\(touren)") }
       if geschaetzt > 0 { Text("Darin \(geld(geschaetzt)) geschätzt nach Preisliste, weil die Touren noch nicht abgerechnet sind.").font(.callout).foregroundStyle(.secondary) }
       if !m.isEmpty {
         Chart {
@@ -39,7 +40,7 @@ struct StatistikAnsicht: View {
     Section("Abgleich mit gebuchten Zahlen") {
       LabeledContent("Umsatz aus Rechnungen", value: geld(ist.umsatz)); if stand.istAdmin { LabeledContent("Lohnabrechnungen", value: geld(ist.lohn)) }; LabeledContent("Fahrzeugakten", value: geld(ist.fahrzeugakte)); LabeledContent("Eingangsrechnungen (netto)", value: geld(ist.eingang)); LabeledContent("Schäden", value: geld(ist.schaeden))
       if stand.istAdmin { LabeledContent("Ergebnis gebucht") { Text(geld(ist.ergebnis)).bold() } }
-      if !ist.entwuerfe.isEmpty { Text("\(ist.entwuerfe.count) Beleg\(ist.entwuerfe.count == 1 ? "" : "e") noch im Entwurf – nicht mitgezählt.").foregroundStyle(.orange) }
+      if !ist.entwuerfe.isEmpty { Text("\(ist.entwuerfe.count) Beleg\(ist.entwuerfe.count == 1 ? "" : "e") noch im Entwurf – nicht mitgezählt.").foregroundStyle(Farbe.gelb.farbe) }
       Text("Werkstatt- oder Tankrechnungen nur einmal erfassen: in der Fahrzeugakte oder als Eingangsrechnung.").font(.caption).foregroundStyle(.secondary)
     }.monospacedDigit()
     if !ist.ausgaben.isEmpty { Section("Ausgaben nach Kategorie") { ForEach(ist.ausgaben, id: \.0) { LabeledContent($0.0, value: geld($0.1)) } }.monospacedDigit() }

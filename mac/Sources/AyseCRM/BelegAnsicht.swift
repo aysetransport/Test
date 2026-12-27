@@ -17,13 +17,13 @@ struct BelegAnsicht: View {
     let b = b, frei = stand.bearbeitbar(b), s = b.summen, extern = b.wahr("extern")
     Form {
       Section {
+        Kopf(titel: "\(b.artName) \(b.nummer)", marke: stand.marke(b))
         LabeledContent("Firma", value: stand.firmaName(firmaId))
         verweise
-        LabeledContent("Status") { Marke(marke: stand.marke(b)) }
         if extern { Text(b.wahr("gutschriftverfahren") ? "Gutschrift des Auftraggebers (Gutschriftverfahren) – nicht im System erstellt" : "Externe Rechnung – nicht im System erstellt").foregroundStyle(.secondary) }
         else if !frei { Text("Versendete Belege sind geschützt. Änderungen laufen über „Korrigieren“.").font(.callout).foregroundStyle(.secondary) }
         if stand.einstellung("name").isEmpty, !extern {
-          HStack { Label("Eigene Firmendaten fehlen – sie stehen auf jeder Rechnung.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange); Spacer(); SettingsLink { Text("Eintragen …") } }
+          HStack { Label("Eigene Firmendaten fehlen – sie stehen auf jeder Rechnung.", systemImage: "exclamationmark.triangle").foregroundStyle(Farbe.gelb.farbe); Spacer(); SettingsLink { Text("Eintragen …") } }
         }
       }
       Section("Angaben") {
@@ -223,7 +223,7 @@ struct ZahlFeld: View {
   @State private var text = ""
   @FocusState private var aktiv: Bool
   var body: some View {
-    TextField(titel, text: $text).focused($aktiv).multilineTextAlignment(.trailing).foregroundStyle(aktiv && lesen(text) == nil ? .red : .primary)
+    TextField(titel, text: $text).focused($aktiv).multilineTextAlignment(.trailing).foregroundStyle(aktiv && lesen(text) == nil ? Farbe.rot.farbe : .primary)
       .onAppear { text = schreiben(wert) }
       .onChange(of: text) { if aktiv, let w = lesen(text) { wert = w } }
       .onChange(of: wert) { if !aktiv { text = schreiben(wert) } }

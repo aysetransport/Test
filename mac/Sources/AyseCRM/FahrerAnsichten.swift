@@ -46,7 +46,7 @@ struct RollkarteBogen: View {
               HStack { TextField("Name", text: $s.kundeName, prompt: Text("Name")); TextField("Auftrag", text: $s.auftragNr, prompt: Text("Auftrag")).frame(width: 110); TextField("Zeitfenster", text: $s.zeitfenster, prompt: Text("Zeitfenster")).frame(width: 130) }
               HStack { TextField("Adresse", text: $s.adresse, prompt: Text("Adresse")); TextField("Telefon", text: $s.kundeTelefon, prompt: Text("Telefon")).frame(width: 150) }
               let mehr = zeile([s.betragCent.map { "Nachnahme " + geld($0) } ?? "", s.eta.isEmpty ? "" : "Ankunft ca. " + s.eta]); if !mehr.isEmpty { Text(mehr).font(.caption).foregroundStyle(.secondary) }
-              if !p.isEmpty { Text(p.joined(separator: " · ")).font(.caption).foregroundStyle(.orange) }
+              if !p.isEmpty { Text(p.joined(separator: " · ")).font(.caption).foregroundStyle(Farbe.gelb.farbe) }
             }.labelsHidden().textFieldStyle(.roundedBorder)
           }
         }
@@ -99,7 +99,7 @@ struct AbliefernBogen: View {
   var body: some View {
     Bogen(titel: stopp.map { "Stopp \($0.cent("reihenfolge")) abliefern" } ?? "Tour abliefern", knopf: "Abgeliefert", breite: 560, ok: sichere) {
       Text(stopp.map { zeile([$0.text("kundeName"), $0.text("adresse")]) } ?? stand.tourText(t)).foregroundStyle(.secondary)
-      if let c = stopp?.cent("betragCent"), c > 0 { Label("Nachnahme kassieren: \(geld(c))", systemImage: "eurosign.circle").foregroundStyle(.orange) }
+      if let c = stopp?.cent("betragCent"), c > 0 { Label("Nachnahme kassieren: \(geld(c))", systemImage: "eurosign.circle").foregroundStyle(Farbe.gelb.farbe) }
       TextField("Empfänger", text: $empfaenger)
       Section("Unterschrift des Empfängers") { UnterschriftFeld(striche: $striche); if !striche.isEmpty { Button("Unterschrift löschen") { striche = [] } } }
       if stopp == nil { ZahlText(titel: "km-Stand am Ende", wert: $km, lesen: { mengeLesen($0)?.rounded() }, schreiben: zahlText) }
@@ -144,7 +144,7 @@ struct FahrerkartenBogen: View {
             LabeledContent(k.name, value: "Karte \(k.kartenNr), gültig bis \(datumText(k.gueltigBis))")
             LabeledContent("Zeitraum", value: k.tage.isEmpty ? "keine Tage" : "\(datumText(k.tage[0].datum)) – \(datumText(k.tage[k.tage.count - 1].datum)) (\(k.tage.count) Tage)")
             Picker("Gehört zu", selection: $d.person) { Text("– nicht einlesen –").tag(""); ForEach(stand.personal) { Text($0.text("name")).tag($0.id) } }
-          } else { Label(d.fehler, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+          } else { Label(d.fehler, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.rot.farbe) }
         }
       }
       if !fremd.isEmpty {
@@ -180,7 +180,7 @@ struct FahrerkartenTeil: View {
         MonatWahl(monat: Binding(get: { monat }, set: { self.monat = $0 }))
         if l.isEmpty { Text("Keine Kartendaten in diesem Monat.").foregroundStyle(.secondary) } else {
           let t = tabelle(l); TextTabelle(kopf: t.kopf, zeilen: t.zeilen.map(\.werte))
-          ForEach(v, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout) }
+          ForEach(v, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.rot.farbe).font(.callout) }
           HStack {
             Button("Excel …") { if let d = stand.tachoXlsx([m], monat) { ansicht.sichere("Fahrerkarte_\(m.text("name"))_\(monat).xlsx", .xlsx) { d } } }
             DruckMenue(titel: "Bericht", name: "Fahrerkarte_\(m.text("name"))_\(monat)", blatt: .quer) { stand.auswertungHtml("Fahrerkarte \(m.text("name")) – \(monatText(von))", tabelle(l)) }.fixedSize()

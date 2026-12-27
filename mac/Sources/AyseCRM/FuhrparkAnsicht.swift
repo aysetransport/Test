@@ -15,7 +15,7 @@ struct FuhrparkAnsicht: View {
           let f = stand.fristen(z).filter { $0.tage <= fristVorlauf }.min { $0.datum < $1.datum }
           VStack(alignment: .leading, spacing: 3) {
             Zeile(titel: z.text("kennzeichen"), rechts: z.zahl("kmStand") == nil ? "" : mitEinheit(z.cent("kmStand"), "km"), unten: zeile([z.text("bezeichnung"), z.text("marke"), z.text("fahrer")]), marke: (fahrzeugStatus.wort(z.status).l, fahrzeugStatus.wort(z.status).farbe))
-            if let f { Text("\(f.titel) \(f.text)").font(.caption).foregroundStyle(f.farbe.farbe) } else if stand.wartungFaellig(z) { Text("Wartung nach km fällig").font(.caption).foregroundStyle(.orange) }
+            if let f { Text("\(f.titel) \(f.text)").font(.caption).modifier(Ampel(farbe: f.farbe)) } else if stand.wartungFaellig(z) { Text("Wartung nach km fällig").font(.caption).modifier(Ampel(farbe: .gelb)) }
           }.tag(z.id)
         }
       }.overlay { if l.isEmpty { Leer(titel: "Keine Fahrzeuge", bild: "truck.box").allowsHitTesting(false) } }
@@ -60,18 +60,18 @@ private struct FahrzeugDetail: View {
     let k = stand.kosten(z), akte = stand.eintraege(z), auffaellig = stand.auffaelligeTankungen(z), touren = stand.touren(fahrzeug: z).sorted { $0.text("datum") > $1.text("datum") }, schaeden = stand.schaeden(fahrzeug: z), l = akte.filter { art.isEmpty || $0.art == art }
     Form {
       Section {
-        LabeledContent(zeile([z.text("kennzeichen"), z.text("bezeichnung")])) { Marke(marke: (fahrzeugStatus.wort(z.status).l, fahrzeugStatus.wort(z.status).farbe)) }
-        HStack { Kachel(titel: "Kosten \(heute().prefix(4))", wert: geld(k.jahr)); Kachel(titel: "Tanken", wert: geld(k.tankenJahr)); Kachel(titel: "Werkstatt", wert: geld(k.werkstattJahr)); Kachel(titel: "Verbrauch / 100 km", wert: k.verbrauch.map { dezimal($0) + " l" } ?? "–"); Kachel(titel: "je km", wert: k.proKm.map { geld(rundeCent($0)) } ?? "–") }
+        Kopf(titel: zeile([z.text("kennzeichen"), z.text("bezeichnung")]), marke: (fahrzeugStatus.wort(z.status).l, fahrzeugStatus.wort(z.status).farbe))
+        Kacheln { Kachel(titel: "Kosten \(heute().prefix(4))", wert: geld(k.jahr)); Kachel(titel: "Tanken", wert: geld(k.tankenJahr)); Kachel(titel: "Werkstatt", wert: geld(k.werkstattJahr)); Kachel(titel: "Verbrauch / 100 km", wert: k.verbrauch.map { dezimal($0) + " l" } ?? "–"); Kachel(titel: "je km", wert: k.proKm.map { geld(rundeCent($0)) } ?? "–") }
       }
       if !stand.fristen(z).isEmpty || stand.wartungFaellig(z) { Section("Fristen") {
         ForEach(stand.fristen(z)) { f in LabeledContent(f.titel) { Text(f.text).foregroundStyle(f.farbe == .grau ? .primary : f.farbe.farbe) } }
         if !z.text("massenspeicherBis").isEmpty { Button("Massenspeicher heute ausgelesen") { stand.massenspeicherAusgelesen(z) }.help("Eintrag in der Fahrzeugakte, nächste Frist in 90 Tagen") }
-        if stand.wartungFaellig(z) { Label("Wartung fällig: \(mitEinheit(z.cent("kmStand"), "km")) gefahren, Wartung bei \(mitEinheit(z.cent("wartungKm"), "km"))", systemImage: "wrench").foregroundStyle(.orange) }
+        if stand.wartungFaellig(z) { Label("Wartung fällig: \(mitEinheit(z.cent("kmStand"), "km")) gefahren, Wartung bei \(mitEinheit(z.cent("wartungKm"), "km"))", systemImage: "wrench").foregroundStyle(Farbe.gelb.farbe) }
       } }
       Section("Fahrzeugakte") {
         Picker("Anzeigen", selection: $art) { Text("Alles").tag(""); ForEach(fahrzeugEintraege) { Text($0.l).tag($0.k) } }
         ForEach(l.prefix(40)) { x in
-          HStack {
+          HStack(spacing: 8) {
             Button { bearbeite(x) } label: { Zeile(titel: fahrzeugEintraege.text(x.art), rechts: zeile([x.cent("betragCent") > 0 ? geld(x.cent("betragCent")) : "", datumText(x.text("datum"))]), unten: zeile([x.zahl("kmStand") == nil ? "" : mitEinheit(x.cent("kmStand"), "km"), x.cent("menge") > 0 ? literText(Double(x.cent("menge")) / 100) + " l" : "", x.text("werkstatt"), x.text("text")]), marke: auffaellig[x.id].map { ("Verbrauch \(dezimal($0)) l", .gelb) }) }.buttonStyle(.plain)
             Button { ansicht.frage("Eintrag löschen?", fahrzeugEintraege.text(x.art) + " vom " + datumText(x.text("datum")), "Löschen") { stand.entferne("fahrzeugeintraege", x) } } label: { Label("Löschen", systemImage: "trash").labelStyle(.iconOnly) }.buttonStyle(.borderless)
           }

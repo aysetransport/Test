@@ -60,7 +60,7 @@ struct PersonalImportBogen: View {
       Text("Vorhandene Angaben bleiben, leere Felder werden ergänzt. Bitte prüfen, wem die Abrechnungen zugeordnet werden.").foregroundStyle(.secondary)
       ForEach(d.leute.indices, id: \.self) { i in
         Picker(selection: $wahl[i]) { Text("neu anlegen").tag(Zuordnungsart.neu); Text("– nicht einlesen –").tag(Zuordnungsart.weg); ForEach(stand.personal) { Text($0.text("name")).tag(Zuordnungsart.person($0.id)) } } label: {
-          Text(d.leute[i].text("name")); if aehnlich[i] { Text("ähnlicher Name – bitte prüfen").foregroundStyle(.orange) }
+          Text(d.leute[i].text("name")); if aehnlich[i] { Text("ähnlicher Name – bitte prüfen").foregroundStyle(Farbe.gelb.farbe) }
         }
       }
       Text("\(d.anzahlLohn) Abrechnungen, \(d.anzahlDokumente) Dokumente" + (stand.istAdmin || d.anzahlLohn == 0 ? "" : " – Lohn wird nur mit Admin-Login übernommen"))
@@ -92,7 +92,7 @@ struct BenutzerVerwaltung: View {
     let ohne = stand.aktivesPersonal.filter { m in l?.contains { $0.mitarbeiterId == m.id } == false }
     Form {
       Text("Wer sich mit der Cloud-PIN anmeldet, ist Admin. Alle anderen bekommen hier eigene Zugangsdaten.").foregroundStyle(.secondary)
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.red) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       if !zugaenge.isEmpty {
         Section("Zugangsdaten – nur jetzt sichtbar, bitte gleich weitergeben") {
           ForEach(zugaenge) { z in
@@ -150,7 +150,7 @@ struct BenutzerBogen: View {
       HStack { TextField(b.id.isEmpty ? "Passwort" : "Neues Passwort", text: $pw, prompt: Text(b.id.isEmpty ? "" : "unverändert")); Button("Vorschlag") { pw = passwortVorschlag() } }
       Toggle("Login aktiv", isOn: $b.aktiv).help("Aus = sofort gesperrt, alle Geräte abgemeldet")
       if istHauptadmin, b.rolle == "ADMIN" { Toggle("Hauptadmin", isOn: $b.hauptadmin).disabled(warHauptadmin).help("Verwaltet alle Admins; es gibt nur einen") }
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.orange) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.gelb.farbe) }
       if !b.id.isEmpty, !warHauptadmin { Button("Benutzer löschen …", role: .destructive) { weg = true } }
     }
     .confirmationDialog("Login „\(b.login)“ löschen?", isPresented: $weg) { Button("Löschen", role: .destructive) { loesche(b); zu() } } message: { Text("Die Person bleibt im Personal, kann sich aber nicht mehr anmelden.") }

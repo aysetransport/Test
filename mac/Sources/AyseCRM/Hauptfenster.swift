@@ -2,13 +2,25 @@ import AyseKern
 import SwiftUI
 
 extension Farbe {
-  var farbe: Color { switch self { case .grau: .secondary; case .blau: .blue; case .gelb: .orange; case .gruen: .green; case .rot: .red } }
+  /// Hell und dunkel getrennt: Die Systemfarben sind als kleine Schrift auf Weiß zu blass (Kontrast unter 4,5).
+  var toene: (hell: Int, dunkel: Int)? { switch self { case .grau: nil; case .blau: (0x0A4AA5, 0xB0D6FF); case .gelb: (0x854200, 0xFFC56B); case .gruen: (0x14602A, 0x7BEA94); case .rot: (0x9C1A14, 0xFFC2BD) } }
+  var farbe: Color {
+    guard let t = toene else { return .secondary }
+    return Color(nsColor: NSColor(name: nil) { let n = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? t.dunkel : t.hell; return NSColor(srgbRed: Double(n >> 16) / 255, green: Double(n >> 8 & 255) / 255, blue: Double(n & 255) / 255, alpha: 1) })
+  }
+}
+/// Farbige Schrift in Listen; auf der blauen Auswahl wird sie weiß.
+struct Ampel: ViewModifier {
+  let farbe: Farbe
+  @Environment(\.backgroundProminence) private var grund
+  func body(content: Content) -> some View { content.foregroundStyle(grund == .increased ? .white : farbe.farbe) }
 }
 struct Marke: View {
   let marke: (text: String, farbe: Farbe)
+  @Environment(\.backgroundProminence) private var grund
   var body: some View {
     Text(marke.text).font(.caption.weight(.medium)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
-      .foregroundStyle(marke.farbe.farbe).background(marke.farbe.farbe.opacity(0.14), in: Capsule())
+      .modifier(Ampel(farbe: marke.farbe)).background((grund == .increased ? .white : marke.farbe.farbe).opacity(0.14), in: Capsule())
   }
 }
 
@@ -93,7 +105,7 @@ struct AbgleichZeile: View {
       if stand.token.isEmpty { Button("Anmelden …") { ansicht.blatt = .anmeldung } }
       else {
         if stand.laeuft { ProgressView().controlSize(.small) }
-        else { Image(systemName: stand.fehler.isEmpty ? "checkmark.icloud" : "exclamationmark.icloud").foregroundStyle(stand.fehler.isEmpty ? .green : .orange).accessibilityHidden(true) }
+        else { Image(systemName: !stand.fehler.isEmpty ? "exclamationmark.icloud" : stand.zuletzt == nil ? "icloud" : "checkmark.icloud").foregroundStyle((!stand.fehler.isEmpty ? Farbe.gelb : stand.zuletzt == nil ? .grau : .gruen).farbe).accessibilityHidden(true) }
         Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(3).help(stand.fehler)
       }
       Spacer(minLength: 0)
@@ -150,7 +162,7 @@ struct Kennzahlen: View {
     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
       GridRow {
         kachel("Offen (\(offen.count))", offen.reduce(0) { $0 + stand.offen($1) })
-        kachel("Überfällig (\(spaet.count))", spaet.reduce(0) { $0 + stand.offen($1) }, spaet.isEmpty ? .primary : .red)
+        kachel("Überfällig (\(spaet.count))", spaet.reduce(0) { $0 + stand.offen($1) }, spaet.isEmpty ? .primary : Farbe.rot.farbe)
       }
       GridRow { kachel("Umsatz Monat (netto)", umsatz(tag.prefix(7))); kachel("Umsatz \(tag.prefix(4)) (netto)", umsatz(tag.prefix(4))) }
     }.padding(.vertical, 6)

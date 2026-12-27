@@ -93,7 +93,7 @@ struct ZahlText: View {
   @FocusState private var aktiv: Bool
   var body: some View {
     let leer = text.trimmingCharacters(in: .whitespaces).isEmpty
-    TextField(titel, text: $text, prompt: hilfe.isEmpty ? nil : Text(hilfe)).focused($aktiv).foregroundStyle(!leer && (lesen(text) ?? -1) < 0 ? .red : .primary)
+    TextField(titel, text: $text, prompt: hilfe.isEmpty ? nil : Text(hilfe)).focused($aktiv).foregroundStyle(!leer && (lesen(text) ?? -1) < 0 ? Farbe.rot.farbe : .primary)
       .onAppear { text = wert.map(schreiben) ?? "" }
       .onChange(of: text) { if leer { wert = nil } else if let w = lesen(text), w >= 0 { wert = w } }
       .onChange(of: wert) { if !aktiv { text = wert.map(schreiben) ?? "" } }
@@ -133,7 +133,7 @@ struct SatzBogen<Zusatz: View>: View {
     Bogen(titel: titel, knopf: "Sichern", gesperrt: !fehlt.isEmpty || !uhr.isEmpty, breite: 560, ok: { sichern(d); zu() }) {
       zusatz($d)
       ForEach(abschnitte) { a in Section(a.titel) { ForEach(a.felder) { FeldEingabe(feld: $0, d: $d) } } }
-      if !uhr.isEmpty { Text("Uhrzeit bitte als HH:MM: " + uhr.joined(separator: ", ")).foregroundStyle(.red) }
+      if !uhr.isEmpty { Text("Uhrzeit bitte als HH:MM: " + uhr.joined(separator: ", ")).foregroundStyle(Farbe.rot.farbe) }
     }.frame(maxHeight: 720)
   }
 }
@@ -177,11 +177,21 @@ struct Hinweise: View {
   let l: [Hinweis]
   var body: some View { ForEach(l) { h in Label(h.text, systemImage: h.farbe == .rot ? "exclamationmark.triangle.fill" : "info.circle").foregroundStyle(h.farbe.farbe).font(.callout) } }
 }
+/// Kopf einer Detailansicht: worum es geht, groß und zuerst.
+struct Kopf: View {
+  let titel: String; var marke: (text: String, farbe: Farbe)?
+  var body: some View { HStack { Text(titel).font(.title2.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader); Spacer(); if let marke { Marke(marke: marke) } } }
+}
+/// Kacheln nebeneinander; in schmalen Fenstern brechen sie um, statt Text abzuschneiden.
+struct Kacheln<Inhalt: View>: View {
+  @ViewBuilder let inhalt: Inhalt
+  var body: some View { ViewThatFits(in: .horizontal) { HStack { inhalt }; LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) { inhalt } } }
+}
 struct Kachel: View {
   let titel: String, wert: String; var farbe = Color.primary
   var body: some View {
     VStack(alignment: .leading, spacing: 2) { Text(wert).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(farbe).lineLimit(1).minimumScaleFactor(0.6); Text(titel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-      .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
+      .frame(minWidth: 90, maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .combine)
   }
 }
 /// Liste links, ausgewählter Eintrag rechts.
@@ -268,7 +278,7 @@ struct SchreibenBogen: View {
       TextField("An", text: $s.an); TextField("Betreff", text: $s.betreff)
       TextEditor(text: $s.text).font(.body).frame(minHeight: 260).overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary)).accessibilityLabel("Text der Nachricht")
       if !anhaenge.isEmpty { Label(anhaenge.map(\.name).joined(separator: ", "), systemImage: "paperclip").font(.callout).foregroundStyle(.secondary) }
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.red) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       if offen { HStack { Text("Wurde die E-Mail abgeschickt?"); Button("Ja, vermerken") { vermerke?(s, "E-Mail"); schliesse() } } }
       HStack {
         Button("Text kopieren") { ansicht.kopiere(s.text) }

@@ -45,10 +45,10 @@ private struct MaDetail: View {
   var body: some View {
     let g = zeitraum.grenzen(), a = stand.auswertung(m, g.von, g.bis), u = stand.urlaubskonto(m), s = stand.tagesstatus(m)
     Form {
-      Section { LabeledContent(m.text("name")) { Marke(marke: (s.text, s.farbe)) }; ForEach(stand.fristen(mitarbeiter: m).filter { $0.tage <= fristVorlauf }) { f in Label("\(f.titel): \(f.text)", systemImage: "calendar.badge.exclamationmark").foregroundStyle(f.farbe.farbe) } }
+      Section { Kopf(titel: m.text("name"), marke: (s.text, s.farbe)); ForEach(stand.fristen(mitarbeiter: m).filter { $0.tage <= fristVorlauf }) { f in Label("\(f.titel): \(f.text)", systemImage: "calendar.badge.exclamationmark").foregroundStyle(f.farbe.farbe) } }
       Section("Auswertung") {
         Picker("Zeitraum", selection: $zeitraum) { ForEach(Zeitraum.allCases) { Text($0.rawValue).tag($0) } }
-        HStack { Kachel(titel: "Einsatztage", wert: "\(a.tage)"); Kachel(titel: "Touren", wert: "\(a.touren)"); Kachel(titel: "Krank", wert: "\(a.krank)"); Kachel(titel: "Schäden", wert: "\(a.schaeden.count)") }
+        Kacheln { Kachel(titel: "Einsatztage", wert: "\(a.tage)"); Kachel(titel: "Touren", wert: "\(a.touren)"); Kachel(titel: "Krank", wert: "\(a.krank)"); Kachel(titel: "Schäden", wert: "\(a.schaeden.count)") }
         LabeledContent("Urlaub \(heute().prefix(4))", value: "\(u.genommen) genommen, \(u.geplant) geplant, \(u.rest) von \(u.anspruch) übrig")
         if let k = stand.ueberstundenkonto(m) { LabeledContent("Überstundenkonto", value: stdText(k)) }
         if stand.istAdmin, a.kostenCent > 0 { LabeledContent("Lohnkosten", value: geld(a.kostenCent) + (a.kostenProTag.map { " · \(geld($0)) je Tag" } ?? "")) }
@@ -74,8 +74,11 @@ private struct MaDetail: View {
     }.formStyle(.grouped)
     .safeAreaInset(edge: .bottom) {
       HStack {
-        Button("Löschen …", role: .destructive) { ansicht.frage("„\(m.text("name"))“ löschen?", "Personalakte, Zeiten und Abwesenheiten werden auf allen Geräten gelöscht. Wer nur ausscheidet, bekommt besser ein Austrittsdatum.", "Löschen") { ansicht.satz = nil; stand.loescheMitarbeiter(m) } }
-        Button("Zusammenführen …") { ansicht.oeffneBogen { ZusammenBogen(a: m) } }
+        Menu("Mehr") {
+          Button("Zusammenführen …") { ansicht.oeffneBogen { ZusammenBogen(a: m) } }
+          Divider()
+          Button("Löschen …", role: .destructive) { ansicht.frage("„\(m.text("name"))“ löschen?", "Personalakte, Zeiten und Abwesenheiten werden auf allen Geräten gelöscht. Wer nur ausscheidet, bekommt besser ein Austrittsdatum.", "Löschen") { ansicht.satz = nil; stand.loescheMitarbeiter(m) } }
+        }.fixedSize()
         Spacer(); Button("Wochenplan …") { ansicht.oeffneBogen { TextBogen(titel: "Wochenplan", text: stand.wochenplanText(m), telefon: m.text("telefon")) } }; Button("Zeiten") { ansicht.zeige(.zeiten, m.id) }; Button("Bearbeiten …") { ansicht.oeffneBogen { MaBogen(m: m) } }.buttonStyle(.borderedProminent)
       }.padding(12).background(.bar)
     }
@@ -123,11 +126,11 @@ struct ZeitenAnsicht: View {
     let z = stand.zeitMonat(m, monat)
     return Form {
       Section {
-        HStack { Kachel(titel: "Arbeitszeit", wert: stdText(z.summe)); Kachel(titel: "Soll", wert: stdText(z.soll)); Kachel(titel: "Saldo", wert: stdText(z.ueber), farbe: (z.ueber ?? 0) < 0 ? .red : .primary); Kachel(titel: "Arbeitstage", wert: "\(z.arbeitstage)") }
+        Kacheln { Kachel(titel: "Arbeitszeit", wert: stdText(z.summe)); Kachel(titel: "Soll", wert: stdText(z.soll)); Kachel(titel: "Saldo", wert: stdText(z.ueber), farbe: (z.ueber ?? 0) < 0 ? Farbe.rot.farbe : .primary); Kachel(titel: "Arbeitstage", wert: "\(z.arbeitstage)") }
         LabeledContent("Sonntag / Feiertag / Nacht", value: [z.sonntag, z.feiertag, z.nacht].map { stdText($0) }.joined(separator: " / ")); LabeledContent("Tage mit Verpflegungspauschale", value: "\(z.vmaTage) (\(geld(z.vmaTage * vmaCent)))")
         if stand.istAdmin, let c = z.lohn { LabeledContent("Lohn (Stunden × Stundenlohn)", value: geld(c)) }
-        if z.unterMindestlohn { Label("Stundenlohn liegt unter dem Mindestlohn", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
-        ForEach(z.wochenUeber48, id: \.self) { Label("Mehr als 48 Stunden: \($0)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+        if z.unterMindestlohn { Label("Stundenlohn liegt unter dem Mindestlohn", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.rot.farbe) }
+        ForEach(z.wochenUeber48, id: \.self) { Label("Mehr als 48 Stunden: \($0)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.rot.farbe) }
         HStack {
           Button("Entwürfe aus dem Tourenplan") { let n = stand.zeitEntwuerfe(m, monat); if n == 0 { ansicht.meldung = "Für alle Einsatztage gibt es schon Zeiten." } }.help("Legt für Einsatztage ohne Zeit einen Entwurf an. Er zählt erst, wenn du ihn geprüft und gesichert hast.")
           Button("Zeit eintragen …", systemImage: "plus") { bearbeite(m, neu(m, monat == String(heute().prefix(7)) ? heute() : monat + "-01")) }

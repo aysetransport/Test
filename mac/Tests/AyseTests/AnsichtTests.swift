@@ -4,18 +4,28 @@ import XCTest
 @testable import AyseCRM
 @testable import AyseKern
 
-/// Öffnet jeden Bereich mit Daten in einem unsichtbaren Fenster. Mit BILDER=<Ordner> entstehen Bildschirmfotos, mit AYSE_PROBE=<Ordner> aus einem eigenen Stand.
+/// Öffnet jeden Bereich mit Daten in einem unsichtbaren Fenster. Mit BILDER=<Ordner> entstehen Bildschirmfotos, mit AYSE_PROBE=<Ordner> aus einem eigenen Stand, mit DUNKEL=1 dunkel, mit BREITE=<Punkte> in anderer Fensterbreite.
 @MainActor final class AnsichtTests: XCTestCase {
+  /// Marken stehen auf ihrem eigenen Farbton über Fenster, Karte oder ausgewählter Zeile.
+  func testFarbigeSchriftIstLesbar() {
+    func rgb(_ n: Int) -> [Double] { [16, 8, 0].map { Double(n >> $0 & 255) / 255 } }
+    func hell(_ c: [Double]) -> Double { zip(c, [0.2126, 0.7152, 0.0722]).reduce(0) { $0 + ($1.0 <= 0.04045 ? $1.0 / 12.92 : pow(($1.0 + 0.055) / 1.055, 2.4)) * $1.1 } }
+    for f in [Farbe.blau, .gelb, .gruen, .rot] { for (ton, gruende) in [(f.toene!.hell, [0xFFFFFF, 0xF7F7F7, 0xDCDCDC]), (f.toene!.dunkel, [0x1E1E1E, 0x2A2A2A, 0x464646])] { for g in gruende {
+      let s = rgb(ton), h = zip(s, rgb(g)).map { $0 * 0.14 + $1 * 0.86 }, l = [hell(s), hell(h)].sorted()
+      XCTAssertGreaterThanOrEqual((l[1] + 0.05) / (l[0] + 0.05), 4.5, "\(f) auf \(String(g, radix: 16))")
+    } } }
+  }
   func testAlleBereicheLassenSichZeigen() async throws {
     _ = NSApplication.shared; let u = ProcessInfo.processInfo.environment
+    NSApp.appearance = NSAppearance(named: u["DUNKEL"] == nil ? .aqua : .darkAqua)
     var o = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     if let p = u["AYSE_PROBE"] { o = URL(fileURLWithPath: p) } else {
       var j = try JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "betrieb", withExtension: "json")))) as! [String: Any]
       j["rolle"] = "ADMIN"; j["einstellungen"] = ["apiUrl": "http://127.0.0.1:9/exec"]; try FileManager.default.createDirectory(at: o, withIntermediateDirectories: true); try JSONSerialization.data(withJSONObject: j).write(to: o.appendingPathComponent("stand.json"))
     }
     let s = Stand(ordner: o, token: "T:probe") { _ in }, a = Ansicht(), p = Postfach(s) { _ in "" }; a.tag = u["AYSE_PROBE"] == nil ? "2025-03-05" : heute()
-    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua)
-    w.contentView = NSHostingView(rootView: Hauptfenster().environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))); w.setContentSize(NSSize(width: 1280, height: 820))
+    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSApp.appearance
+    w.contentView = NSHostingView(rootView: Hauptfenster().environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))); w.setContentSize(NSSize(width: u["BREITE"].flatMap(Double.init) ?? 1280, height: 820))
     let nur = u["NUR"]?.split(separator: ",").map(String.init)
     for (b, t) in [(Bereich.uebersicht, ""), (.kalender, ""), (.aufgaben, "aufgabenIntern"), (.postfach, ""), (.touren, "touren"), (.faelle, "faelle"), (.firmen, "auftraggeber"), (.personal, "mitarbeiter"), (.zeiten, "mitarbeiter"), (.fuhrpark, "fahrzeuge"), (.lager, "lager"), (.belege(.offen), "belege"), (.eingang, "eingang"), (.abrechnung, ""), (.tanken, ""), (.statistik, "")] where nur?.contains(b.titel) ?? true {
       a.bereich = b; try await Task.sleep(for: .milliseconds(150)); let erster = s.alle(t).filter { t != "touren" || $0.text("datum") == a.tag }.map(\.id).sorted().first
@@ -39,7 +49,7 @@ import XCTest
     let plan = [("Lagerplan", AnyView(VStack { Stellplaetze(da: [ware]) }.padding(20).frame(width: 700, height: 300)))]
     for (n, b) in boegen + neue + plan {
       let h = NSHostingView(rootView: b.environment(s).environment(p).environment(a).environment(\.locale, Locale(identifier: "de_DE"))), g = h.fittingSize, x = NSWindow(contentRect: NSRect(origin: .zero, size: g), styleMask: [.titled], backing: .buffered, defer: false)
-      x.isReleasedWhenClosed = false; x.appearance = NSAppearance(named: .aqua); x.contentView = h; try await Task.sleep(for: .milliseconds(100)); XCTAssertGreaterThan(g.width, 300, n); XCTAssertLessThan(g.height, 800, "\(n) passt nicht auf kleine Bildschirme")
+      x.isReleasedWhenClosed = false; x.appearance = w.appearance; x.contentView = h; try await Task.sleep(for: .milliseconds(100)); XCTAssertGreaterThan(g.width, 300, n); XCTAssertLessThan(g.height, 800, "\(n) passt nicht auf kleine Bildschirme")
       let r = try XCTUnwrap(h.bitmapImageRepForCachingDisplay(in: h.bounds)); h.cacheDisplay(in: h.bounds, to: r); if let z = u["BILDER"] { try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: z).appendingPathComponent("Dialog-\(n).png")) }; x.close()
     }
   }

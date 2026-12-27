@@ -9,7 +9,7 @@ public let chancenPhasen = [Option("ANFRAGE", "Anfrage", .blau), Option("ANGEBOT
 public let kontaktPauseTage = 60
 public let firmaFelder = [
   Abschnitt("Firma", [Feld("name", "Firma", pflicht: true), Feld("rechtsform", "Rechtsform", hilfe: "z. B. GmbH"), Feld("status", "Status", .wahl(firmenStatus)), Feld("telefon", "Telefon"), Feld("email", "E-Mail"), Feld("website", "Website"),
-    Feld("schlagworte", "Schlagworte", hilfe: "durch Komma getrennt"), Feld("aliase", "Frühere / andere Namen", hilfe: "durch Komma – Touren mit diesen Namen gehören zu dieser Firma")]),
+    Feld("schlagworte", "Schlagworte", hilfe: "durch Komma getrennt"), Feld("aliase", "Frühere / andere Namen", hilfe: "durch Komma getrennt")]),
   Abschnitt("Rechnung", [Feld("kundennummer", "Kundennummer"), Feld("ustId", "USt-IdNr."), Feld("zahlungszielTage", "Zahlungsziel in Tagen", hilfe: "leer = Standard"), Feld("leitwegId", "Leitweg-ID / Käuferreferenz"), Feld("eRechnungEmail", "E-Mail für E-Rechnungen"),
     Feld("rechnungBank", "Abweichende Bank"), Feld("rechnungIban", "Abweichende IBAN"), Feld("rechnungBic", "Abweichende BIC")]),
   Abschnitt("Hinweise", [Feld("fahrerHinweis", "Fester Hinweis für die Fahrer", .lang), Feld("notizen", "Notizen", .lang)]),

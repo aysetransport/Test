@@ -15,13 +15,13 @@ struct TourenAnsicht: View {
           Button { ansicht.tag = plusTage(tag, 1) } label: { Label("Nächster Tag", systemImage: "chevron.right").labelStyle(.iconOnly) }
           Button("Heute") { ansicht.tag = heute() }; Spacer()
         }.padding(10)
-        Text(datumMitTag(tag) + (stand.feiertag(tag).isEmpty ? "" : " · " + stand.feiertag(tag))).font(.headline)
+        Text(datumMitTag(tag) + (stand.feiertag(tag).isEmpty ? "" : " · " + stand.feiertag(tag))).font(.headline).padding(.bottom, 8)
         List(selection: $ansicht.satz) {
           ForEach(l) { t in
             let h = stand.hinweise(t), wer = team(t).map(stand.maName).joined(separator: ", ")
             VStack(alignment: .leading, spacing: 3) {
               Zeile(titel: stand.tourText(t).isEmpty ? "Neue Tour" : stand.tourText(t), unten: zeile([t.text("kennzeichen"), wer.isEmpty ? "ohne Team" : wer]), marke: t.status == "GEPLANT" || t.status.isEmpty ? nil : (tourStatus.wort(t.status).l, tourStatus.wort(t.status).farbe))
-              if let schlimm = h.first(where: { $0.farbe == .rot }) ?? h.first { Text(schlimm.text + (h.count > 1 ? " (+\(h.count - 1))" : "")).font(.caption).foregroundStyle(schlimm.farbe.farbe) }
+              if let schlimm = h.first(where: { $0.farbe == .rot }) ?? h.first { Text(schlimm.text + (h.count > 1 ? " (+\(h.count - 1))" : "")).font(.caption).modifier(Ampel(farbe: schlimm.farbe)) }
             }.tag(t.id)
           }.onMove { von, nach in if let i = von.first { stand.verschiebe(l[i], um: (nach > i ? nach - 1 : nach) - i) } }
         }.overlay { if l.isEmpty { Leer(titel: "Keine Touren an diesem Tag", bild: "map").allowsHitTesting(false) } }
@@ -96,7 +96,7 @@ private struct TourDetail: View {
   var body: some View {
     let e = stand.ergebnis(t), stopps = stand.stopps(t.id), schaeden = stand.schaeden(tour: t)
     Form {
-      let h = stand.hinweise(t); if !h.isEmpty { Section { Hinweise(l: h) } }
+      Section { Kopf(titel: stand.tourText(t).isEmpty ? "Neue Tour" : stand.tourText(t)); Hinweise(l: stand.hinweise(t)) }
       Section("Einsatz") {
         Picker("Auftraggeber", selection: Binding(get: { stand.firma(t.text("auftraggeberId"))?.id ?? "" }, set: { id in aendere { $0.setze("auftraggeberId", id); $0.setze("auftraggeber", stand.firma(id)?.text("name") ?? "") } })) { Text(t.text("auftraggeber").isEmpty || stand.firma(t.text("auftraggeberId")) != nil ? "–" : t.text("auftraggeber") + " (nicht in den Firmen)").tag(""); ForEach(stand.firmen) { Text(stand.firmaName($0.id)).tag($0.id) } }
         Picker("Einsatzart", selection: feld("einsatzart")) { Text("–").tag(""); ForEach(namen(stand.einsatzarten.map { $0.text("name") }, t.text("einsatzart")), id: \.self) { Text($0).tag($0) } }
@@ -125,7 +125,7 @@ private struct TourDetail: View {
       }
       Section("Ergebnis") {
         LabeledContent("Erlös (netto)") { VStack(alignment: .trailing) { Text(geld(e.erloes)); Text(e.quelle).font(.caption).foregroundStyle(.secondary) } }
-        LabeledContent("Kosten", value: geld(e.kosten)).help("Personal \(geld(e.personal)), Fahrzeug \(geld(e.fahrzeug)), Schäden \(geld(e.schaeden)), Gemeinkosten \(geld(e.gemein))"); LabeledContent("Deckungsbeitrag") { Text(geld(e.db)).bold().foregroundStyle(e.db < 0 ? .red : .primary) }
+        LabeledContent("Kosten", value: geld(e.kosten)).help("Personal \(geld(e.personal)), Fahrzeug \(geld(e.fahrzeug)), Schäden \(geld(e.schaeden)), Gemeinkosten \(geld(e.gemein))"); LabeledContent("Deckungsbeitrag") { Text(geld(e.db)).bold().foregroundStyle(e.db < 0 ? Farbe.rot.farbe : .primary) }
         if let b = stand.beleg(t.text("belegId")) { LabeledContent("Abgerechnet mit") { Button(b.nummer) { ansicht.zeigeBeleg(b) }.buttonStyle(.link) } }
       }.monospacedDigit()
       Section("Schäden") {
@@ -178,7 +178,7 @@ struct TourSenden: View {
           let bestaetigt = stand.bestaetigungen(t).first { $0.name == m.text("name") }
           HStack {
             Toggle(m.text("name"), isOn: Binding(get: { an.contains(m.id) }, set: { if $0 { an.insert(m.id) } else { an.remove(m.id) } })).toggleStyle(.checkbox)
-            if let bestaetigt { Text(bestaetigt.text).font(.caption).foregroundStyle(bestaetigt.da ? .green : .secondary) }; Spacer()
+            if let bestaetigt { Text(bestaetigt.text).font(.caption).foregroundStyle(bestaetigt.da ? Farbe.gruen.farbe : .secondary) }; Spacer()
             SendeKnoepfe(telefon: m.text("telefon"), text: stand.tourNachricht(t, an: m.id)) { an.insert(m.id) }
           }
         }

@@ -128,7 +128,7 @@ struct ExterneRechnung: View {
       Text("Für Rechnungen, die nicht hier geschrieben wurden – sie zählen zum Umsatz.").foregroundStyle(.secondary)
       Picker("Firma", selection: $firma) { Text("Bitte wählen").tag(""); ForEach(stand.firmen) { Text(stand.firmaName($0.id)).tag($0.id) } }
       Picker("Art", selection: $gv) { Text("Gutschrift des Auftraggebers (Gutschriftverfahren)").tag(true); Text("Eigene Rechnung aus einem anderen Programm").tag(false) }
-      TextField("Nummer", text: $nummer); if doppelt { Text("Diese Nummer gibt es bei der Firma schon.").foregroundStyle(.red) }
+      TextField("Nummer", text: $nummer); if doppelt { Text("Diese Nummer gibt es bei der Firma schon.").foregroundStyle(Farbe.rot.farbe) }
       DatumFeld(titel: "Datum", wert: $datum); DatumFeld(titel: "Fällig am", wert: $faellig)
       ZahlText(titel: "Netto (€)", wert: $netto, lesen: { geldLesen($0).map(Double.init) }, schreiben: { geldOhneSymbol(Int($0)) })
       ZahlText(titel: "MwSt. %", wert: $mwst, lesen: mengeLesen, schreiben: zahlText)
@@ -190,7 +190,7 @@ struct AbrechnungAnsicht: View {
         ForEach(alle, id: \.firma.id) { r in
           HStack {
             Toggle(isOn: Binding(get: { !ohne.contains(r.firma.id) }, set: { if $0 { ohne.remove(r.firma.id) } else { ohne.insert(r.firma.id) } })) {
-              Text(stand.voll(r.firma)); Text("\(r.gruppen.reduce(0) { $0 + $1.touren.count }) Touren" + (r.ohnePreis > 0 ? " · \(r.ohnePreis) ohne Preis" : "")).foregroundStyle(r.ohnePreis > 0 ? .orange : .secondary)
+              Text(stand.voll(r.firma)); Text("\(r.gruppen.reduce(0) { $0 + $1.touren.count }) Touren" + (r.ohnePreis > 0 ? " · \(r.ohnePreis) ohne Preis" : "")).foregroundStyle(r.ohnePreis > 0 ? Farbe.gelb.farbe : .secondary)
             }.toggleStyle(.checkbox)
             Spacer(); Text(geld(r.netto)).monospacedDigit(); Button("Einzeln …") { ansicht.oeffneBogen { AusTouren(firma: r.firma.id, von: von, bis: bis) } }
           }

@@ -22,15 +22,15 @@ struct PostfachAnsicht: View {
               if postfach.konten.count > 1 { Picker("Postfach", selection: Binding(get: { k }, set: { konto = $0; ordner = "INBOX"; ansicht.satz = nil })) { ForEach(postfach.konten) { Text($0.adresse).tag($0.art) } }.labelsHidden() }
               Picker("Ordner", selection: $ordner) { ForEach(postfach.ordner(k)) { o in Text(name(o) + (postfach.ungelesen(k, o.pfad) > 0 ? " (\(postfach.ungelesen(k, o.pfad)))" : "")).tag(o.pfad) } }.labelsHidden()
             }.padding(10)
-            if !postfach.fehler.isEmpty { Text(postfach.fehler).font(.caption).foregroundStyle(.red).padding(.horizontal, 10) }
+            if !postfach.fehler.isEmpty { Text(postfach.fehler).font(.caption).foregroundStyle(Farbe.rot.farbe).padding(.horizontal, 10) }
             List(selection: $ansicht.satz) {
               ForEach(l) { m in
                 let z = postfach.zuordnung(m), wo = stand.satz("faelle", z.fallId).map { "Fall " + $0.text("fallnummer") } ?? stand.firma(z.firmaId)?.text("name") ?? ""
                 HStack(alignment: .top, spacing: 6) {
                   Circle().fill(m.gelesen ? .clear : Color.accentColor).frame(width: 8, height: 8).padding(.top, 6).accessibilityLabel(m.gelesen ? "gelesen" : "ungelesen")
                   VStack(alignment: .leading, spacing: 2) {
-                    HStack { Text(m.eingehend ? (m.vonName.isEmpty ? m.von : m.vonName) : "An: " + m.an).fontWeight(m.gelesen ? .regular : .semibold).lineLimit(1); Spacer(); if m.markiert { Image(systemName: "star.fill").foregroundStyle(.orange).accessibilityLabel("markiert") }; Text(zeitText(m.zeitpunkt)).font(.caption).foregroundStyle(.secondary) }
-                    Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).lineLimit(1); if !wo.isEmpty { Text(wo).font(.caption).foregroundStyle(.blue) }
+                    HStack { Text(m.eingehend ? (m.vonName.isEmpty ? m.von : m.vonName) : "An: " + m.an).fontWeight(m.gelesen ? .regular : .semibold).lineLimit(1); Spacer(); if m.markiert { Image(systemName: "star.fill").foregroundStyle(Farbe.gelb.farbe).accessibilityLabel("markiert") }; Text(zeitText(m.zeitpunkt)).font(.caption).foregroundStyle(.secondary) }
+                    Text(m.betreff.isEmpty ? "(ohne Betreff)" : m.betreff).lineLimit(1); if !wo.isEmpty { Text(wo).font(.caption).modifier(Ampel(farbe: .blau)) }
                   }
                 }.padding(.vertical, 2).tag(m.id)
               }
@@ -149,7 +149,7 @@ struct MailBogen: View {
       TextField("An", text: $e.an); if mehr || !e.cc.isEmpty { TextField("Cc", text: $e.cc); TextField("Bcc", text: $e.bcc) }
       TextField("Betreff", text: $e.betreff); TextEditor(text: $e.text).font(.body).frame(minHeight: 280).overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary)).accessibilityLabel("Text der E-Mail")
       ForEach(e.anhaenge.indices, id: \.self) { i in HStack { Label(e.anhaenge[i].name, systemImage: "paperclip"); Button("Entfernen") { e.anhaenge.remove(at: i) }.buttonStyle(.link) } }
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.red) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       HStack {
         Button("Datei anhängen …", systemImage: "paperclip") { for u in waehleDateien() { if let d = try? Data(contentsOf: u) { e.anhaenge.append(MailAnhang(name: u.lastPathComponent, typ: UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream", daten: d)) } } }
         if !mehr, e.cc.isEmpty { Button("Cc/Bcc") { mehr = true } }
@@ -177,7 +177,7 @@ private struct KontoBogen: View {
       Section("Posteingang (IMAP)") { TextField("Server", text: $k.imapHost); TextField("Port", value: $k.imapPort, format: .number.grouping(.never)); sicherheit($k.imapSicherheit) }
       Section("Versand (SMTP)") { TextField("Server", text: $k.smtpHost); TextField("Port", value: $k.smtpPort, format: .number.grouping(.never)); sicherheit($k.smtpSicherheit) }
       TextField("Signatur", text: $k.signatur, axis: .vertical).lineLimit(3...8)
-      if !fehler.isEmpty { Text(fehler).foregroundStyle(.red) }
+      if !fehler.isEmpty { Text(fehler).foregroundStyle(Farbe.rot.farbe) }
       Text("Das Passwort liegt nur im Schlüsselbund dieses Macs, Mails werden nicht in die Cloud geladen.").font(.caption).foregroundStyle(.secondary)
     }.frame(maxHeight: 720)
   }
