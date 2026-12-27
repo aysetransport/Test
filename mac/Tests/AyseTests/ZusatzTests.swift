@@ -21,7 +21,6 @@ import XCTest
     for x in web["baukasten"] as! [[Any]] {
       let titel = anders[x[0] as! String] ?? x[0] as! String, st = try XCTUnwrap(fertig[titel], titel); let r = try XCTUnwrap(s.statistik(st, "2025-01-01", "2025-12-31", mails: []), titel), w = Dictionary((x[3] as! [[Any]]).map { ("\($0[0])", $0) }) { a, _ in a }
       XCTAssertEqual(r.anzahl, x[1] as? Int, titel); XCTAssertEqual(r.spalten, x[2] as! [String], titel); XCTAssertEqual(r.zeilen.map(\.k).sorted(), w.keys.sorted(), titel)
-      if titel.contains("Einsatztag") { XCTAssertEqual(r.zeilen.first { $0.k == "RS-AT 100" }?.wert, 8); continue } // die Web-App meldet hier 0: „eindeutig“ steht dort an der Stelle der Einheit
       for z in r.zeilen { if let v = w[z.k] { XCTAssert(gleich(z.wert, v[1]) && gleich(z.b, v[2]) && gleich(z.v, v[3]) && zip(z.werte, v[4] as! [Any]).allSatisfy { gleich($0, $1) }, "\(titel): \(z) statt \(v)") } }
     }
     XCTAssertEqual(lenkzeitPruefung(s.tachotage("m0000001")).mapValues { $0.map(\.text) }, web["lenkzeit"] as! [String: [String]])

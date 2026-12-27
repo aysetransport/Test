@@ -7919,7 +7919,7 @@ const QUELLEN = {
       mitarbeiter: ['Mitarbeiter (Team)', t => teamVon(t).map(maName).filter(Boolean)], einsatzart: ['Einsatzart', t => t.einsatzart || '(ohne)'], tour: ['Tour (Nr./Name)', tourGruppe],
       abgerechnet: ['Abgerechnet', t => jaNeinText(t.belegId && S.belege[t.belegId] && !S.belege[t.belegId].geloescht)], team: ['Teamgröße', t => teamVon(t).length + ' Personen'],
       gewicht: ['Gewichtsklasse', t => gewichtsklasse(fahrzeugZumKz(t.kennzeichen))], status: ['Status', t => (t.virtuell ? 'Rechnung ohne Tourbezug' : tourStatus(t)[0])], schaden: ['Mit Schaden', t => jaNeinText(schaedenVonTour(t).length)], ergebnis: ['Ergebnis', t => (tourRechnung(t).db >= 0 ? 'Gewinn' : 'Verlust')] },
-    masse: { anzahl: ['Anzahl Touren', t => (t.virtuell ? 0 : 1)], gefahren: ['Gefahrene Touren', t => (tourGefahren(t) ? 1 : 0)], einsatztage: ['Einsatztage', t => (t.virtuell ? null : t.datum), 'eindeutig'],
+    masse: { anzahl: ['Anzahl Touren', t => (t.virtuell ? 0 : 1)], gefahren: ['Gefahrene Touren', t => (tourGefahren(t) ? 1 : 0)], einsatztage: ['Einsatztage', t => (t.virtuell ? null : t.datum), 'zahl', 'eindeutig'],
       personal: ['Personaleinsätze', t => teamVon(t).length], schaeden: ['Schäden', t => schaedenVonTour(t).length],
       erloes: ['Erlös', t => tourRechnung(t).erloes, 'geld'], kosten: ['Kosten gesamt', t => tourRechnung(t).kosten, 'geld'], kostenPersonal: ['Personalkosten', t => tourRechnung(t).personal, 'geld'],
       kostenFahrzeug: ['Fahrzeugkosten', t => tourRechnung(t).fahrzeug, 'geld'], kostenSchaden: ['Schadenkosten', t => tourRechnung(t).schaeden, 'geld'], db: ['Deckungsbeitrag (Gewinn/Verlust)', t => tourRechnung(t).db, 'geld'],
