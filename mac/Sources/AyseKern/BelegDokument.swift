@@ -4,7 +4,7 @@ import Foundation
 // der Kunde bekommt dasselbe Dokument, egal aus welcher App.
 
 private let maskiert: [Character: String] = ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"]
-private func esc(_ s: String) -> String { s.reduce(into: "") { $0 += maskiert[$1] ?? String($1) } }
+func esc(_ s: String) -> String { s.reduce(into: "") { $0 += maskiert[$1] ?? String($1) } }
 private func mitFaellig(_ s: String, _ b: Datensatz) -> String {
   guard let r = s.range(of: "{FAELLIG}") else { return s }
   return s.replacingCharacters(in: r, with: datumText(b.text("faelligAm")))

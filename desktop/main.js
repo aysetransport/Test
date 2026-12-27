@@ -128,13 +128,18 @@ behandle('extern:oeffnen', adresse => {
 // ------------------------------ PDF (Angebote, Rechnungen) ------------------------------
 /** Erzeugt aus einer fertigen HTML-Seite ein PDF (A4) und liefert es als Base64. */
 behandle('pdf:erzeugen', async html => {
+  // Über eine Datei statt als data:-Adresse: Electron lehnt Adressen über 2 MB ab, das sind schon ein bis zwei Fotos.
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'schadensfaelle-'));
   const unsichtbar = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
   try {
-    await unsichtbar.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html)));
+    const datei = path.join(ordner, 'seite.html');
+    fs.writeFileSync(datei, '\ufeff' + String(html), { mode: 0o600 }); // BOM: immer als UTF-8 lesen
+    await unsichtbar.loadFile(datei);
     const pdf = await unsichtbar.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' } });
     return Buffer.from(pdf).toString('base64');
   } finally {
     unsichtbar.destroy();
+    fs.rm(ordner, { recursive: true, force: true, maxRetries: 3 }, () => {});
   }
 });
 /** Fragt nach dem Speicherort und legt die Datei dort ab (z. B. ein PDF oder eine Kalenderdatei). */

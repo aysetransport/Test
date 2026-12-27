@@ -17,13 +17,13 @@ struct BelegAnsicht: View {
     let b = b, frei = stand.bearbeitbar(b), s = b.summen, extern = b.wahr("extern")
     Form {
       Section {
+        Kopf(titel: "\(b.artName) \(b.nummer)", marke: stand.marke(b))
         LabeledContent("Firma", value: stand.firmaName(firmaId))
         verweise
-        LabeledContent("Status") { Marke(marke: stand.marke(b)) }
         if extern { Text(b.wahr("gutschriftverfahren") ? "Gutschrift des Auftraggebers (Gutschriftverfahren) – nicht im System erstellt" : "Externe Rechnung – nicht im System erstellt").foregroundStyle(.secondary) }
         else if !frei { Text("Versendete Belege sind geschützt. Änderungen laufen über „Korrigieren“.").font(.callout).foregroundStyle(.secondary) }
         if stand.einstellung("name").isEmpty, !extern {
-          HStack { Label("Eigene Firmendaten fehlen – sie stehen auf jeder Rechnung.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange); Spacer(); SettingsLink { Text("Eintragen …") } }
+          HStack { Label("Eigene Firmendaten fehlen – sie stehen auf jeder Rechnung.", systemImage: "exclamationmark.triangle").foregroundStyle(Farbe.gelb.farbe); Spacer(); SettingsLink { Text("Eintragen …") } }
         }
       }
       Section("Angaben") {
@@ -58,8 +58,7 @@ struct BelegAnsicht: View {
       }
     }
     .formStyle(.grouped)
-    .navigationTitle("\(b.artName) \(b.nummer)")
-    .toolbar { werkzeuge(b) }
+    .knopfleiste(werkzeuge(b))
     .confirmationDialog(frageTitel, isPresented: Binding(get: { frage != nil }, set: { if !$0 { frage = nil } }), presenting: frage) { f in
       switch f {
       case .storno: Button("Stornieren", role: .destructive) { stand.setzeStatus(b, "STORNIERT") }
@@ -84,8 +83,8 @@ struct BelegAnsicht: View {
 
   // MARK: Aktionen
 
-  @ToolbarContentBuilder private func werkzeuge(_ b: Datensatz) -> some ToolbarContent {
-    ToolbarItemGroup {
+  @ViewBuilder private func werkzeuge(_ b: Datensatz) -> some View {
+    Group {
       if !b.wahr("extern") {
         Button { sicherePdf(b) } label: { Label("PDF sichern", systemImage: "arrow.down.doc") }.help("Als PDF sichern")
         Button { Drucker.drucken(stand.belegHtml(b)) } label: { Label("Drucken", systemImage: "printer") }.help("Drucken")
@@ -98,8 +97,15 @@ struct BelegAnsicht: View {
   }
   @ViewBuilder private func mehr(_ b: Datensatz) -> some View {
     let rechnung = b.art == "RECHNUNG", verbucht = !["ENTWURF", "STORNIERT"].contains(b.status)
-    if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
+    if b.art != "ANGEBOT", !b.wahr("extern") { Button("E-Rechnung (ZUGFeRD-PDF) sichern …") { sichereZugferd(b) }; Button("E-Rechnung (XRechnung) sichern …") { sichereXml(b) } }
     if stand.istUeberfaellig(b), !b.wahr("extern") { Button("\(mahnstufen[min(b.cent("mahnstufe"), 3)]) per E-Mail …") { Task { await sendeMail(b, mahnung: true) } } }
+    if stand.istUeberfaellig(b) {
+      if !b.wahr("extern") { Button("Mahnung als Brief …") { let an = BriefAn.firma(firmaId), s = stand.brief("MAHNUNG", an: an, werte: stand.mahnWerte(b)); ansicht.oeffneBogen { SchreibenBogen(s: s, anschrift: stand.anschrift(an), vermerke: { s, _ in stand.vermerkeBrief(s, an: an); if var x = stand.beleg(b.id), x.cent("mahnstufe") == b.cent("mahnstufe"), b.cent("mahnstufe") < 4 { x.setze("mahnstufe", b.cent("mahnstufe") + 1); stand.speichereBeleg(x) } }) } } }
+      Button("Verzugszinsen …") { ansicht.oeffneBogen { ZinsenBogen(b: b) } }
+    }
+    if b.wahr("gutschriftverfahren") { Button("Gegen Touren prüfen …") { ansicht.oeffneBogen { GutschriftPruefen(b: b) } } }
+    if !b.wahr("extern") { Button("Kopieren") { let id = stand.kopiere(beleg: b); if let k = stand.beleg(id) { ansicht.zeigeBeleg(k) } } }
+    if rechnung, !b.wahr("extern") { Picker("Wiederholen", selection: Binding(get: { stand.wiederholung(b) }, set: { stand.setzeWiederholung(b, $0) })) { Text("nie").tag(""); ForEach(wiederholungen, id: \.self) { Text($0).tag($0) } } }
     if rechnung, verbucht { Button("Gutschrift schreiben …") { ansicht.blatt = .gutschrift(id) } }
     if b.art == "GUTSCHRIFT", b.status == "OFFEN" { Button("Als ausgezahlt / verrechnet markieren") { stand.ausgezahlt(b) } }
     if b.art == "ANGEBOT", !["ANGENOMMEN", "ABGELEHNT"].contains(b.status) {
@@ -117,15 +123,23 @@ struct BelegAnsicht: View {
     guard let ziel = frageZiel(stand.dateiname(b) + ".pdf", .pdf) else { return }
     Task { do { try await Drucker.pdf(stand.belegHtml(b), nach: ziel) } catch { ansicht.meldung = error.localizedDescription } }
   }
+  /// PDF mit eingebetteter E-Rechnung: lesbar für Menschen und Buchhaltungsprogramme.
+  private func sichereZugferd(_ b: Datensatz) {
+    let fehlt = stand.eRechnungLuecken(b)
+    guard fehlt.isEmpty else { ansicht.meldung = "Für eine gültige E-Rechnung fehlt noch:\n" + fehlt.map { "• " + $0 }.joined(separator: "\n"); return }
+    guard let ziel = frageZiel(stand.dateiname(b) + "_ZUGFeRD.pdf", .pdf) else { return }
+    Task {
+      do {
+        let roh = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf"); defer { try? FileManager.default.removeItem(at: roh) }
+        try await Drucker.pdf(stand.belegHtml(b), nach: roh); try stand.zugferdPdf(Data(contentsOf: roh), b).write(to: ziel, options: .atomic)
+      } catch { ansicht.meldung = error.localizedDescription }
+    }
+  }
   private func sichereXml(_ b: Datensatz) {
     let fehlt = stand.eRechnungLuecken(b)
     guard fehlt.isEmpty else { ansicht.meldung = "Für eine gültige E-Rechnung fehlt noch:\n" + fehlt.map { "• " + $0 }.joined(separator: "\n"); return }
     guard let ziel = frageZiel(stand.dateiname(b) + "_XRechnung.xml", .xml) else { return }
     do { try Data(stand.eRechnungXml(b).utf8).write(to: ziel) } catch { ansicht.meldung = error.localizedDescription }
-  }
-  private func frageZiel(_ name: String, _ typ: UTType) -> URL? {
-    let p = NSSavePanel(); p.nameFieldStringValue = name; p.allowedContentTypes = [typ]
-    return p.runModal() == .OK ? p.url : nil
   }
   /// Öffnet die fertige E-Mail mit PDF (und E-Rechnung) im Mailprogramm des Macs.
   private func sendeMail(_ b: Datensatz, mahnung: Bool) async {
@@ -215,7 +229,7 @@ struct ZahlFeld: View {
   @State private var text = ""
   @FocusState private var aktiv: Bool
   var body: some View {
-    TextField(titel, text: $text).focused($aktiv).multilineTextAlignment(.trailing).foregroundStyle(aktiv && lesen(text) == nil ? .red : .primary)
+    TextField(titel, text: $text).focused($aktiv).multilineTextAlignment(.trailing).foregroundStyle(aktiv && lesen(text) == nil ? Farbe.rot.farbe : .primary)
       .onAppear { text = schreiben(wert) }
       .onChange(of: text) { if aktiv, let w = lesen(text) { wert = w } }
       .onChange(of: wert) { if !aktiv { text = schreiben(wert) } }

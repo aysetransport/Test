@@ -13,8 +13,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
 /// Alles, was die App weiß: die Tabellen der Cloud, Einstellungen dieses Macs und der Abgleich.
 @MainActor @Observable public final class Stand {
   public private(set) var tabellen: [String: [String: Datensatz]] = [:]
-  public var einstellungen: [String: String] = [:] { didSet { planeSpeichern() } }
-  public private(set) var rolle = ""
+  public var einstellungen: [String: String] = [:] { didSet { puffer = [:]; planeSpeichern() } }
+  public internal(set) var rolle = ""
   public private(set) var name = ""
   public private(set) var laeuft = false
   public private(set) var fehler = ""
@@ -22,20 +22,34 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   /// Sitzungs-Token der Cloud; leer = nicht angemeldet.
   public private(set) var token: String
 
+  /// Meldung aus dem Hintergrund, die Oberfläche zeigt sie einmal
+  public var hinweis = ""
+  /// Neuere Fassung dieser App, falls eine bereitliegt
+  public var neueApp: (version: String, adresse: URL)?
+  /// Die letzten 300 Änderungen auf diesem Mac
+  @ObservationIgnored public private(set) var protokoll: [Protokollzeile] = []
   @ObservationIgnored private var seit = 0.0
   @ObservationIgnored private var kennung = ""
   @ObservationIgnored private var sichtRolle = ""
   @ObservationIgnored private var neuAngelegt = 0
   @ObservationIgnored private var nochmal = false
   @ObservationIgnored private var apiGeprueft = false
+  /// Fassung des Cloud-Skripts, 0 vor dem ersten Abgleich.
+  public internal(set) var cloudApi = 0.0
   @ObservationIgnored private var speicherAufgabe: Task<Void, Never>?
   @ObservationIgnored private var abgleichAufgabe: Task<Void, Never>?
   @ObservationIgnored private let datei: URL
   @ObservationIgnored private let tokenMerken: (String) -> Void
   @ObservationIgnored var gutschriftenJeRechnung: [String: [Datensatz]]?
+  /// Zwischenergebnisse teurer Auswertungen; jede Datenänderung verwirft sie.
+  @ObservationIgnored private var puffer: [String: Any] = [:]
+  /// Tagesstände für „Rückgängig“ in der Tourenplanung.
+  @ObservationIgnored var tourSchritte: [(tag: String, touren: [Datensatz])] = []
+  /// Ordner der App auf diesem Mac (Anlagen, Postfach).
+  @ObservationIgnored public let ordner: URL
 
   public init(ordner: URL, token: String, tokenMerken: @escaping (String) -> Void) {
-    datei = ordner.appendingPathComponent("stand.json"); self.token = token; self.tokenMerken = tokenMerken
+    self.ordner = ordner; datei = ordner.appendingPathComponent("stand.json"); self.token = token; self.tokenMerken = tokenMerken
     try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     lade()
   }
@@ -47,17 +61,52 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
 
   /// Datensatz ändern oder anlegen; geht nach kurzer Pause auf die Platte und in die Cloud.
   public func merke(_ tabelle: String, _ d: Datensatz) {
-    var d = d
+    var d = d; let alt = tabellen[tabelle]?[d.id]
+    let n = ["name", "titel", "nummer", "fallnummer", "kennzeichen", "artikel", "anzeigename", "lieferant", "text", "datum"].lazy.map { d.geloescht ? alt?.text($0) ?? "" : d.text($0) }.first { !$0.isEmpty } ?? ""
+    if let v = protokoll.first, v.satz == d.id, v.was == "geändert", !d.geloescht, let z = alsZeitpunkt(v.zeit), Date().timeIntervalSince(z) < 60 { protokoll.removeFirst() } // Tippen im Formular nicht zwanzigmal zählen
+    protokoll.insert(Protokollzeile(zeit: jetztIso(), tabelle: tabelle, was: d.geloescht ? "gelöscht" : alt == nil ? "angelegt" : "geändert", name: String(n.prefix(80)), satz: d.id), at: 0); if protokoll.count > 300 { protokoll.removeLast() }
     d.setze("geaendertAm", jetztIso())
     d.geaendert = true; d.zaehler = (tabellen[tabelle]?[d.id]?.zaehler ?? 0) + 1
     lege(tabelle, d.id, d); planeSpeichern(); planeAbgleich()
   }
   /// Löschvermerk – das Löschen muss auch bei den anderen Geräten ankommen.
   public func entferne(_ tabelle: String, _ d: Datensatz) {
-    merke(tabelle, Datensatz(["id": .text(d.id), "firmaId": .text(d.text("firmaId")), "geloescht": .bool(true)]))
+    var weg = Datensatz(["id": .text(d.id), "firmaId": .text(d.text("firmaId")), "geloescht": .bool(true)])
+    for k in ["fallId", "tourId", "fahrzeugId"] where !d.text(k).isEmpty { weg.setze(k, d.text(k)) } // daran prüft die Cloud, wozu der Eintrag gehört
+    if tabelle != "anlagen" { halte(tabelle, d) }
+    merke(tabelle, weg)
   }
+  /// Zuletzt Gelöschtes; alles aus einem Klick gehört zusammen.
+  public private(set) var geloescht: [(tabelle: String, d: Datensatz)] = []
+  @ObservationIgnored private var geloeschtUm = Date.distantPast
+  /// Solange „Rückgängig“ angeboten wird, geht der Löschvermerk noch nicht in die Cloud – dort bliebe Gelöschtes gelöscht.
+  var haelt: Bool { !geloescht.isEmpty && Date().timeIntervalSince(geloeschtUm) < 8 }
+  private func halte(_ tabelle: String, _ d: Datensatz) {
+    if Date().timeIntervalSince(geloeschtUm) > 0.5 { geloescht = [] }
+    geloescht.append((tabelle, d)); geloeschtUm = Date(); let um = geloeschtUm
+    Task { [weak self] in try? await Task.sleep(for: .seconds(8)); if self?.geloeschtUm == um { self?.geloescht = []; self?.planeAbgleich(.zero) } }
+  }
+  public func holeZurueck() { let l = geloescht; geloescht = []; for (t, d) in l { merke(t, d) } }
+  /// Vermerk der Cloud übernehmen, ohne ihn als eigene Änderung hochzuladen.
+  func uebernimmStill(_ tabelle: String, _ d: Datensatz) { lege(tabelle, d.id, d); planeSpeichern() }
+  /// Nur hier entfernen – die Cloud löscht den Eintrag selbst mit (Verlauf eines Falls, Einträge einer Firma).
+  func vergiss(_ tabelle: String, _ id: String) { if tabelle != "anlagen", let d = satz(tabelle, id) { halte(tabelle, d) }; lege(tabelle, id, nil); planeSpeichern() }
+
+  /// Ergebnis merken, bis sich Daten, Einstellungen oder der Tag ändern.
+  func gepuffert<T>(_ k: String, _ rechne: () -> T) -> T {
+    _ = tabellen.count; _ = einstellungen.count // auch bei gefülltem Puffer lesen, sonst bemerkt SwiftUI Änderungen nicht
+    let k = heute() + k
+    if let w = puffer[k] as? T { return w }
+    let w = rechne(); puffer[k] = w; return w
+  }
+  /// Einträge einer Tabelle, deren Feld k den Wert w hat.
+  func mitFeld(_ tabelle: String, _ k: String, _ w: String) -> [Datensatz] {
+    gepuffert("feld:\(tabelle):\(k)") { Dictionary(grouping: alle(tabelle)) { $0.text(k) } }[w] ?? []
+  }
+
   private func lege(_ tabelle: String, _ id: String, _ d: Datensatz?) {
     tabellen[tabelle, default: [:]][id] = d
+    puffer = [:]
     if tabelle == "belege" { gutschriftenJeRechnung = nil }
   }
 
@@ -78,6 +127,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
     }
     einstellungen = j["einstellungen"] as? [String: String] ?? [:]
     seit = j["seit"] as? Double ?? 0; kennung = j["kennung"] as? String ?? ""; sichtRolle = j["sichtRolle"] as? String ?? ""
+    protokoll = (j["protokoll"] as? String).flatMap { try? JSONDecoder().decode([Protokollzeile].self, from: Data($0.utf8)) } ?? []
     rolle = j["rolle"] as? String ?? ""; name = j["name"] as? String ?? ""
   }
   // shortcut: schreibt immer den ganzen Stand auf dem Haupt-Thread, ab einigen zehntausend Datensätzen auf SQLite umstellen
@@ -87,7 +137,8 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
       var f = d.felder.mapValues(\.any); if d.geaendert { f["_geaendert"] = true }; return f
     } }
     do {
-      let daten = try JSONSerialization.data(withJSONObject: ["tabellen": t, "einstellungen": einstellungen, "seit": seit, "kennung": kennung, "sichtRolle": sichtRolle, "rolle": rolle, "name": name])
+      let daten = try JSONSerialization.data(withJSONObject: ["tabellen": t, "einstellungen": einstellungen, "seit": seit, "kennung": kennung, "sichtRolle": sichtRolle, "rolle": rolle, "name": name,
+        "protokoll": String(decoding: try JSONEncoder().encode(protokoll), as: UTF8.self)])
       try daten.write(to: datei, options: .atomic)
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: datei.path)
     } catch { fehler = "Speichern auf diesem Mac fehlgeschlagen: \(error.localizedDescription)" }
@@ -113,10 +164,11 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   }
   /// Abmelden entfernt auch die Firmendaten von diesem Mac. @return false, wenn noch Änderungen auf den Abgleich warten
   public func abmelden(trotzdem: Bool = false) async -> Bool {
-    if !trotzdem { await abgleichen(); if wartend > 0 { return false } }
+    if !trotzdem { await abgleichen(sofort: true); if wartend > 0 || !anlagenOhneCloud.isEmpty { return false } }
     abgleichAufgabe?.cancel()
     _ = try? await cloudAufruf(adresse, "abmelden", [token])
-    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""
+    token = ""; tokenMerken(""); tabellen = [:]; gutschriftenJeRechnung = nil; puffer = [:]; seit = 0; kennung = ""; sichtRolle = ""; rolle = ""; name = ""; zuletzt = nil; fehler = ""; tourSchritte = []; protokoll = []
+    for k in ["Anlagen", "Postfach", "Sicherungen"] { try? FileManager.default.removeItem(at: ordner.appendingPathComponent(k)) }
     speichere(); return true
   }
 
@@ -131,21 +183,23 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
   /// Hat ein anderes Gerät etwas geändert? (schnelle Nachfrage ohne die ganzen Daten)
   public func pruefeStand() async {
     guard !token.isEmpty, !laeuft else { return }
-    if wartend > 0 || zuletzt == nil || !fehler.isEmpty { await abgleichen(); return }
+    if wartend > 0 || !anlagenOhneCloud.isEmpty || zuletzt == nil || !fehler.isEmpty { await abgleichen(); return }
     guard let r = try? await cloudAufruf(adresse, "stand", [token]) as? [String: Any] else { return }
     if r["rev"] as? Double != seit || r["kennung"] as? String != kennung { await abgleichen() }
   }
 
   /// Änderungen hochladen und Neues übernehmen – gleiche Regeln wie abgleich() in web/index.html.
-  public func abgleichen() async {
+  public func abgleichen(sofort: Bool = false) async {
     guard !token.isEmpty else { return }
     if laeuft { nochmal = true; return }
+    if haelt, !sofort { return } // der Abgleich kommt nach Ablauf von „Rückgängig“ von selbst
     laeuft = true; nochmal = false
     defer { laeuft = false; if nochmal { planeAbgleich(.milliseconds(300)) } }
     do {
       if !apiGeprueft {
         let st = try await cloudAufruf(adresse, "status", []) as? [String: Any]
-        guard st?["api"] as? Double ?? 0 >= mindestApi else { throw CloudFehler("Das Cloud-Skript ist veraltet – bitte aktualisieren") }
+        cloudApi = st?["api"] as? Double ?? 0
+        guard cloudApi >= mindestApi else { throw CloudFehler("Das Cloud-Skript ist veraltet – bitte aktualisieren") }
         apiGeprueft = true
       }
       let mit = token, gesendet = tabellen.mapValues { $0.values.filter(\.geaendert) }
@@ -167,6 +221,7 @@ public let standardCloud = "https://script.google.com/macros/s/AKfycbw_wOlZk2pXC
       } else { seit = r["rev"] as? Double ?? seit; neuAngelegt = 0 }
       sichtRolle = neueRolle; rolle = neueRolle; kennung = neueKennung
       fehler = ""; zuletzt = Date(); speichere()
+      try await ladeAnlagenHoch()
     } catch let e as URLError { fehler = e.code == .timedOut ? "Die Cloud braucht zu lange" : "Offline" }
     catch {
       let m = error.localizedDescription

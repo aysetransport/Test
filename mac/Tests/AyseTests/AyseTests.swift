@@ -35,6 +35,13 @@ import XCTest
     XCTAssertEqual(geldLesen("-12,50"), -1250)
   }
 
+  func testRundetAufDenCentGenau() {
+    for h in 1...2000 { for c in stride(from: 50, through: 60_000, by: 149) {
+      let soll = (h * c + 50) / 100
+      if Position(menge: Double(h) / 100, einzelCent: c).summe != soll || Position(menge: Double(h) / 100, einzelCent: -c).summe != -soll { return XCTFail("\(h)/100 × \(c)") }
+    } }
+  }
+
   func testKorrekturrechnungErsetztErstBeimVersenden() {
     let s = leer()
     s.merke("auftraggeber", Datensatz(["id": .text("f0000001"), "name": .text("Test")]))
@@ -82,7 +89,7 @@ import XCTest
     XCTAssertEqual(b.beleg(r)?.positionen, x.positionen); XCTAssertEqual(b.firmaName(f), "Möbel Krause")
     b.versendet(b.beleg(r)!, wie: "Post"); await b.abgleichen(); await a.pruefeStand(); XCTAssertEqual(a.beleg(r)?.status, "OFFEN")
     let e = a.neuerBeleg("RECHNUNG", firma: f); await a.abgleichen(); await b.abgleichen(); XCTAssertNotNil(b.beleg(e))
-    a.loesche(a.beleg(e)!); await a.abgleichen(); await b.abgleichen(); XCTAssertNil(b.beleg(e))
+    a.loesche(a.beleg(e)!); await a.abgleichen(sofort: true); await b.abgleichen(); XCTAssertNil(b.beleg(e))
     let ab = await a.abmelden(); XCTAssertTrue(ab); XCTAssertTrue(a.alle("belege").isEmpty)
   }
   func testFremdeAdresseBekommtNichts() async {
@@ -98,9 +105,16 @@ import XCTest
     let pdf = try XCTUnwrap(PDFDocument(url: ziel)), text = pdf.string ?? ""
     XCTAssertEqual(pdf.pageCount, 1); XCTAssertEqual(pdf.page(at: 0)!.bounds(for: .mediaBox).height, 842, accuracy: 1)
     XCTAssertTrue(text.contains("8.045,00") && text.contains("Jana Krüger"), text)
+    let titel = try XCTUnwrap(pdf.findString("Rechnung R2026-0001", withOptions: []).first)
+    XCTAssertEqual(titel.bounds(for: pdf.page(at: 0)!).minX, 70.87, accuracy: 1, "linker Rand 25 mm")
     var lang = s.beleg("b0000001")!; lang.setzePositionen((1...60).map { Position(bez: "Position \($0)", einzelCent: 100) })
     try await Drucker.pdf(s.belegHtml(lang), nach: ziel.appendingPathExtension("lang.pdf"))
     let viele = try XCTUnwrap(PDFDocument(url: ziel.appendingPathExtension("lang.pdf")))
     XCTAssertGreaterThan(viele.pageCount, 1); XCTAssertTrue(viele.string?.contains("Position 60") == true)
+    XCTAssertEqual(viele.findString("Position ", withOptions: []).count, 60, "Zeile am Seitenwechsel zerschnitten")
+    for i in 0..<viele.pageCount {
+      let seite = viele.page(at: i)!, inhalt = try XCTUnwrap(seite.selection(for: seite.bounds(for: .mediaBox))).bounds(for: seite)
+      XCTAssertLessThan(inhalt.maxY, 842 - 20, "Seite \(i + 1): oben angeschnitten"); XCTAssertGreaterThan(inhalt.minY, 15, "Seite \(i + 1): unten angeschnitten")
+    }
   }
 }

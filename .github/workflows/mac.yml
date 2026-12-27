@@ -3,7 +3,7 @@ name: Mac-App
 on:
   push:
     branches: [claude/android-schadensfall-app-krncja, claude/gifted-pasteur-4gyr4x]
-    paths: ['mac/**', '.github/workflows/mac.yml']
+    paths: ['mac/**', 'web/sprachen.json', '.github/workflows/mac.yml']
   workflow_dispatch:
 
 concurrency:
@@ -47,6 +47,20 @@ jobs:
           APP=$!; sleep 12; screencapture -x dist-test/app.png || true
           kill -0 $APP || { cat dist-test/app.log; echo "App ist abgestürzt"; exit 1; }
           kill $APP
+
+      # Update-Hinweis der installierten Apps (Aktualisierung.swift): Release „mac-app“ im öffentlichen Repository
+      # aysetransport/schaden, mit demselben Secret SCHADEN_TOKEN wie bei Windows.
+      - name: App-Update veröffentlichen
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ secrets.SCHADEN_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "Kein SCHADEN_TOKEN hinterlegt – App-Update wird nicht veröffentlicht."; exit 0; }
+          R=aysetransport/schaden; DMG=$(ls mac/dist/Ayse-CRM-*.dmg); NEU=$(basename "$DMG")
+          gh release view mac-app -R $R >/dev/null 2>&1 || gh release create mac-app -R $R --latest=false --title "Mac-App" --notes "Neueste Mac-App (DMG für Apple Silicon und Intel)"
+          if gh release view mac-app -R $R --json assets -q '.assets[].name' | grep -qxF "$NEU"; then echo "::warning::$NEU ist schon veröffentlicht – für ein Update mac/VERSION erhöhen"; exit 0; fi
+          gh release upload mac-app -R $R "$DMG"
+          gh release view mac-app -R $R --json assets -q '.assets[].name' | while read -r ALT; do [ "$ALT" = "$NEU" ] || gh release delete-asset mac-app "$ALT" -R $R -y; done
 
       - uses: actions/upload-artifact@v4
         if: always()

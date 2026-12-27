@@ -10,8 +10,9 @@ public struct Position: Equatable, Sendable {
 }
 public struct Summen: Equatable, Sendable { public let netto, mwst, brutto: Int }
 
-/// Halbe Cent immer weg von der Null.
-public func rundeCent(_ x: Double) -> Int { x.isFinite && abs(x) < 1e15 ? Int(x.rounded(.toNearestOrAwayFromZero)) : 0 }
+/// Halbe Cent immer weg von der Null; der kleine Zuschlag gleicht Rechenungenauigkeit aus (1,15 × 50 ergibt 57,49999…).
+/// shortcut: genau bis etwa 1 Mio. € je Position, darüber mit ganzen Zahlen rechnen. Gleich in web/index.html.
+public func rundeCent(_ x: Double) -> Int { x.isFinite && abs(x) < 1e15 ? Int((x + (x < 0 ? -1e-7 : 1e-7)).rounded(.toNearestOrAwayFromZero)) : 0 }
 
 public let mahnstufen = ["Zahlungserinnerung", "1. Mahnung", "2. Mahnung", "Letzte Mahnung"]
 public let artNamen = ["ANGEBOT": "Angebot", "RECHNUNG": "Rechnung", "GUTSCHRIFT": "Gutschrift"]
@@ -53,7 +54,7 @@ public enum BelegFilter: String, CaseIterable, Identifiable, Sendable {
     return [f.text("name"), f.text("rechtsform")].filter { !$0.isEmpty }.joined(separator: " ")
   }
   var firmen: [Datensatz] { alle("auftraggeber").sorted { $0.text("name").localizedStandardCompare($1.text("name")) == .orderedAscending } }
-  func vonFirma(_ tabelle: String, _ id: String) -> [Datensatz] { alle(tabelle).filter { $0.text("firmaId") == id } }
+  func vonFirma(_ tabelle: String, _ id: String) -> [Datensatz] { mitFeld(tabelle, "firmaId", id) }
   func einstellung(_ k: String, _ vorgabe: String = "") -> String { let w = einstellungen[k] ?? ""; return w.isEmpty ? vorgabe : w }
 
   func gutschriftenZu(_ r: Datensatz) -> [Datensatz] {
@@ -178,7 +179,7 @@ public enum BelegFilter: String, CaseIterable, Identifiable, Sendable {
     for var t in alle("touren") where t.text("belegId") == von { t.setze("belegId", nach); merke("touren", t) }
   }
   /// Eintrag in der Kontakthistorie der Firma.
-  private func vermerke(_ b: Datensatz, _ text: String, am: String = heute()) {
+  func vermerke(_ b: Datensatz, _ text: String, am: String = heute()) {
     merke("aktivitaeten", Datensatz(["id": .text(UUID().uuidString.lowercased()), "firmaId": .text(b.text("firmaId")), "datum": .text(am), "art": .text("SONSTIGES"), "kontakt": .text(""), "text": .text(text)]))
   }
 

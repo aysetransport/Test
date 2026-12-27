@@ -377,7 +377,7 @@ test('Benutzer-Logins: Admin legt Fahrer an, Fahrer sieht nur Eigenes und änder
   const F1 = 'f1f1f1f1-0000-4000-8000-000000000001', F2 = 'f2f2f2f2-0000-4000-8000-000000000002';
   const T1 = 'd1d1d1d1-0000-4000-8000-000000000001', T2 = 'd2d2d2d2-0000-4000-8000-000000000002';
   const heute = new Date().toISOString().slice(0, 10), jetzt = new Date().toISOString();
-  const ma = (id, name) => ({ id, firmaId: '', name, rolle: 'FAHRER', aktiv: true, stundenlohnCent: 1500, geaendertAm: jetzt });
+  const ma = (id, name) => ({ id, firmaId: '', name, rolle: 'FAHRER', aktiv: true, stundenlohnCent: 1500, tagessatzCent: 12000, geaendertAm: jetzt });
   u.sync({ seit: 0, auftraggeber: [{ id: F1, name: 'Möbel Krause', status: 'AKTIV', geaendertAm: jetzt }, { id: F2, name: 'Geheim GmbH', status: 'AKTIV', geaendertAm: jetzt }],
     mitarbeiter: [ma(ALI, 'Ali'), ma(BEN, 'Ben'), ma(CEM, 'Cem')],
     touren: [{ id: T1, firmaId: '', datum: heute, kennzeichen: 'RS-AT 100', auftraggeberId: F1, fahrerId: ALI, beifahrerIds: BEN, name: 'Küche', geaendertAm: jetzt },
@@ -440,7 +440,7 @@ test('Benutzer-Logins: Admin legt Fahrer an, Fahrer sieht nur Eigenes und änder
   const akte = u.aufruf('sync', PIN, { seit: 0 }).personaleintraege;
   assert.deepEqual(akte.map(x => [x.art, x.bruttoCent ?? null]).sort(), [['GESPRAECH', null], ['LOHN', 300000]], 'Gespräch gespeichert ohne Betrag, Lohn unverändert, kein neuer Lohn');
   assert.deepEqual(u.aufruf('sync', buero.token, { seit: 0 }).personaleintraege.map(x => x.art), ['GESPRAECH']);
-  assert.ok(rd.mitarbeiter.every(m => m.stundenlohnCent === undefined));
+  assert.ok(rd.mitarbeiter.every(m => m.stundenlohnCent === undefined && m.tagessatzCent === undefined));
   // Lohnabrechnungen in der Personalakte sieht und lädt nur der Admin
   const LA = 'e6e6e6e6-0000-4000-8000-000000000001', FS = 'e6e6e6e6-0000-4000-8000-000000000002';
   u.aufruf('sync', PIN, { seit: 0, anlagen: [{ id: LA, fallId: ALI, anzeigename: 'Lohnabrechnung – Oktober 2026.pdf', mimeType: 'application/pdf', groesseBytes: 3, hinzugefuegtAm: jetzt },
@@ -448,9 +448,9 @@ test('Benutzer-Logins: Admin legt Fahrer an, Fahrer sieht nur Eigenes und änder
   assert.deepEqual(u.aufruf('sync', buero.token, { seit: 0 }).anlagen.map(x => x.id), [FS]);
   assert.equal(u.aufruf('sync', PIN, { seit: 0 }).anlagen.length, 2);
   assert.throws(() => u.aufruf('anlageLaden', buero.token, LA), /Kein Zugriff/);
-  u.aufruf('sync', buero.token, { seit: 0, mitarbeiter: [{ ...ma(ALI, 'Ali D.'), stundenlohnCent: 1, geaendertAm: new Date(Date.now() + 2000).toISOString() }] });
+  u.aufruf('sync', buero.token, { seit: 0, mitarbeiter: [{ ...ma(ALI, 'Ali D.'), stundenlohnCent: 1, tagessatzCent: 1, geaendertAm: new Date(Date.now() + 2000).toISOString() }] });
   const nachDispo = u.aufruf('sync', PIN, { seit: 0 }).mitarbeiter.find(m => m.id === ALI);
-  assert.deepEqual([nachDispo.name, nachDispo.stundenlohnCent], ['Ali D.', 1500], 'Disposition ändert Namen, aber nicht den Lohn');
+  assert.deepEqual([nachDispo.name, nachDispo.stundenlohnCent, nachDispo.tagessatzCent], ['Ali D.', 1500, 12000], 'Disposition ändert Namen, aber nicht den Lohn');
 
   // Sperren beendet die Sitzung sofort; Abmelden ebenso
   const liste = u.aufruf('benutzerListe', PIN), aliB = liste.find(b => b.login === 'ali.demir');
@@ -729,6 +729,39 @@ test('API 20: Fahrer bestätigt die Tour per Link, lädt eigene Unterschrift/Fü
   assert.deepEqual([u.aufruf('vorschussLaden', PIN).eintraege[0].betragCent, u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift], [6000, sig]);
   u.aufruf('vorschussSpeichern', PIN, [{ id: V, mitarbeiterId: ALI, datum: heute, betragCent: 6000, unterschrift: 'javascript:alert(1)', geaendertAm: new Date(Date.now() + 4000).toISOString() }]);
   assert.equal(u.aufruf('vorschussLaden', PIN).eintraege[0].unterschrift, '');
+});
+
+test('Büro mit altem Stand überschreibt keine Meldung des Fahrers – und der Fahrer keine neue Notiz des Büros', () => {
+  const u = eingerichtet(), heute = new Date().toISOString().slice(0, 10);
+  const ALI = 'a1a1a1a1-0000-4000-8000-000000000001', T = 'd1d1d1d1-0000-4000-8000-000000000001', S = 'd3d3d3d3-0000-4000-8000-000000000001', CODE = 'Ab12Cd34Ef56Gh78Ij90';
+  const am = () => { u.zeitVor(1000); return u.kontext.zeitpunkt_('x'); }; // jede Änderung eine Sekunde später, nach der Uhr der Cloud
+  u.sync({ seit: 0, mitarbeiter: [{ id: ALI, firmaId: '', name: 'Ali', rolle: 'FAHRER', aktiv: true, geaendertAm: am() }],
+    touren: [{ id: T, firmaId: '', datum: heute, fahrerId: ALI, name: 'Küche', fahrerCode: CODE, gesendetHash: 'abc', geaendertAm: am() }],
+    stopps: [{ id: S, firmaId: '', tourId: T, kundeName: 'Becker', geaendertAm: am() }] });
+  u.aufruf('benutzerSpeichern', PIN, { login: 'ali', name: 'Ali', rolle: 'FAHRER', mitarbeiterId: ALI, passwort: 'fahrer-123' });
+  const tok = u.aufruf('einloggen', 'ali', 'fahrer-123').token, stand = () => { const r = u.sync({ seit: 0 }); return { t: r.touren[0], s: r.stopps[0] }; };
+  const buero = extra => u.sync({ seit: 0, touren: [{ ...extra, geaendertAm: am() }] }), fahrer = d => { u.zeitVor(1000); u.aufruf('sync', tok, { seit: 0, ...d }); };
+  const alt = stand();
+  u.zeitVor(1000); u.aufruf('tourBestaetigen', CODE, ALI);
+  fahrer({ touren: [{ ...alt.t, status: 'ERLEDIGT', empfaenger: 'Frau Becker', abgeliefertAm: '12:00', notiz: 'Problem (11:50): Klingel defekt' }], stopps: [{ ...alt.s, status: 'ERLEDIGT', empfaenger: 'Frau Becker' }] });
+
+  buero({ ...alt.t, notiz: 'Tor 3', name: 'Küche Becker' });
+  u.sync({ seit: 0, stopps: [{ ...alt.s, zeitfenster: '10–12', geaendertAm: am() }] });
+  let n = stand();
+  assert.deepEqual([n.t.status, n.t.empfaenger, n.t.abgeliefertAm, n.t.name, n.t.notiz], ['ERLEDIGT', 'Frau Becker', '12:00', 'Küche Becker', 'Tor 3\nProblem (11:50): Klingel defekt']);
+  assert.ok(n.t.bestaetigtAm && n.t.bestaetigtVon, 'Bestätigung bleibt');
+  assert.deepEqual([n.s.status, n.s.empfaenger, n.s.zeitfenster], ['ERLEDIGT', 'Frau Becker', '10–12']);
+
+  // Fahrer mit altem Stand: Status kommt an, die Notiz des Büros bleibt
+  fahrer({ touren: [{ ...alt.t, status: 'UNTERWEGS' }] });
+  assert.deepEqual([stand().t.status, stand().t.notiz], ['UNTERWEGS', 'Tor 3\nProblem (11:50): Klingel defekt']);
+  // Mit aktuellem Stand ändert das Büro alles, auch zurück; eine Absage gilt auch mit altem Stand; neue Nachricht = neu bestätigen
+  buero({ ...stand().t, status: 'GEPLANT', empfaenger: '', notiz: '' });
+  assert.deepEqual([stand().t.status, stand().t.empfaenger, stand().t.notiz], ['GEPLANT', '', '']);
+  buero({ ...alt.t, status: 'STORNIERT' });
+  assert.equal(stand().t.status, 'STORNIERT');
+  buero({ ...stand().t, gesendetHash: 'neu', bestaetigtAm: '', bestaetigtVon: '' });
+  assert.deepEqual([stand().t.bestaetigtAm, stand().t.bestaetigtVon], ['', '']);
 });
 
 test('Firma löschen: Rechnungen und Lagerposten bleiben erhalten – auch eine neue Rechnung von einem Gerät, das die Löschung noch nicht kannte', () => {

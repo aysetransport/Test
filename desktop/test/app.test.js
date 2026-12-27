@@ -274,6 +274,9 @@ test('Windows-App: Rechnung als PDF speichern und per E-Mail mit PDF-Anhang send
     // PDF erzeugen und (im Test ohne Dialog) speichern
     const pdf = await s.evaluate(async i => (await belegPdf(S.belege[i])).pdf, id);
     assert.ok(Buffer.from(pdf, 'base64').subarray(0, 5).toString() === '%PDF-', 'echtes PDF');
+    // Fotos machen die Seite schnell größer als 2 MB (Grenze für Adressen in Electron)
+    const gross = await s.evaluate(() => window.desktop.pdf('<!doctype html><meta charset="utf-8"><p>Grün</p><!--' + 'x'.repeat(3 * 1024 * 1024) + '-->'));
+    assert.equal(Buffer.from(gross, 'base64').subarray(0, 5).toString(), '%PDF-', 'PDF aus einer 3-MB-Seite');
     await s.locator('[data-beleg-akt=pdf]').click();
     await s.getByText('Gespeichert:').waitFor({ timeout: 30000 });
     assert.ok(fs.readdirSync(daten).some(n => n.startsWith('Rechnung_R') && n.endsWith('.pdf')));
